@@ -2452,7 +2452,7 @@ async def get_balance_history(
             from app.fork.projection_consistency import scheduled_balance_moves
             current_start += sum((await scheduled_balance_moves(
                 session, workspace_id, today + timedelta(days=1), month_start, account_ids,
-                primary_currency, skip_account_ids=loan_ids,
+                primary_currency, skip_account_ids=loan_ids, rates=rates,
             )).values())
 
         proj_start = max(month_start, today + timedelta(days=1))
@@ -2489,7 +2489,7 @@ async def get_balance_history(
         from app.fork.projection_consistency import scheduled_balance_moves
         for move_date, signed in (await scheduled_balance_moves(
             session, workspace_id, proj_start, month_end, account_ids,
-            primary_currency, skip_account_ids=loan_ids,
+            primary_currency, skip_account_ids=loan_ids, rates=rates,
         )).items():
             proj_deltas[move_date.day] = proj_deltas.get(move_date.day, 0) + signed
 
