@@ -5,9 +5,9 @@ Finds the newest stable upstream tag already in `main` (the base) and the newest
 (the target), trial-merges the target tag into a copy of `main` in a temporary worktree, and reports: security
 advisories, a release-notes summary, upstream files the fork also changed (cross-checked with the patch
 inventory), new upstream migrations and the migration checks of both lines. With `--apply` it also fast-forwards
-`upstream-main`, pushes `sync/<tag>` and opens or updates the one proposal for that tag: a pull request (clean
-merge) or an issue (conflicts, or a write GitHub refused). It never resolves a conflict, force-pushes, merges a pull
-request, tags or deploys.
+`upstream-main`, pushes the release's own tag and `sync/<tag>`, and opens or updates the one proposal for that tag:
+a pull request (clean merge) or an issue (conflicts, or a write GitHub refused). It never resolves a conflict,
+force-pushes, merges a pull request, creates a tag or deploys.
 
 Dry run by default: fetches and the trial merge are local, nothing is pushed and nothing is written on GitHub.
 Stdlib only; needs `git`, and `gh` for GitHub (upstream reads always, fork writes with `--apply`). A missing
@@ -56,8 +56,10 @@ INVENTORY_DOC = "docs/fork/UPSTREAM.md"
 BEFORE_UPDATE_LIMIT = 1500
 # Tokens never reach a command that runs upstream's code (chain checks, uv, alembic).
 TOKEN_VARS = ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "FORK_SYNC_TOKEN")
-# Logins gh reports for the Actions bot (proposals made with the default token); the owner is added per repository.
+# Logins gh reports for the Actions bot (proposals made with the default token); the owner is added per repository,
+# and the sync's GitHub App when the workflow names it (FORK_SYNC_APP_SLUG, docs/fork/UPSTREAM.md).
 TRUSTED_BOTS = ("app/github-actions", "github-actions[bot]", "github-actions")
+APP_SLUG_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
 
 
 def version(tag: str) -> tuple[int, int, int] | None:
@@ -676,8 +678,9 @@ def sync(git: Git, args, out: Path, rep: Report) -> int:
                 return 0  # the write job publishes the failure and fails
             return 1 if rep.checks_failed else 0
 
-        # 4. Writes. upstream-main only fast-forwards; plain pushes, never tags.
+        # 4. Writes. upstream-main only fast-forwards; plain pushes; the one tag pushed is the release synced.
         update_mirror(git, remote, up_main, mirror, rep)
+        push_release_tag(git, remote, target, rep)
         pushed = refused = False
         if not rep.conflicts:
             if changed:
@@ -861,6 +864,31 @@ def update_mirror(git: Git, remote: str, up_main: str, mirror: str | None, rep: 
         rep.actions.append(f"fast-forwarded `upstream-main` to {target[:10]}")
 
 
+def push_release_tag(git: Git, remote: str, tag: str, rep: Report) -> None:
+    """Put the synced release's own tag on the fork: the release build requires the upstream base tag there.
+
+    Only that tag, with a plain push (never forced): a tag of that name already on the fork with another object
+    is left alone and reported.
+    """
+    ref = f"refs/tags/{tag}"
+    local = git("rev-parse", "--verify", "--quiet", ref, check=False)
+    if not local:
+        rep.warnings.append(f"tag `{tag}` is not in the local clone: not pushed")
+        return
+    listed = git("ls-remote", "--tags", remote, ref, check=False).split()
+    if listed:
+        if listed[0] == local:
+            rep.actions.append(f"tag `{tag}` already on the fork")
+        else:
+            rep.warnings.append(f"tag `{tag}` on the fork is another object: not touched, look at it by hand")
+        return
+    push = run(["git", "push", "--no-follow-tags", remote, f"{ref}:{ref}"], cwd=git.cwd, check=False)
+    if push.returncode:
+        rep.warnings.append(f"push of tag `{tag}` refused: {push.stderr.strip()}")
+    else:
+        rep.actions.append(f"pushed upstream's tag `{tag}`")
+
+
 def title(rep: Report, kind: str) -> str:
     marks = (" [security]" if rep.security else "") + (
         " [checks failed]" if rep.checks_failed else ""
@@ -969,8 +997,16 @@ def load_proposals(repo: str) -> list[Proposal]:
             "number,url,body,state,author",
         ]
     )
+    return classify(prs or [], issues or [], trusted_authors(repo, os.environ.get("FORK_SYNC_APP_SLUG", "")))
+
+
+def trusted_authors(repo: str, app_slug: str = "") -> set[str]:
+    """The owner, the Actions bot and, when the workflow minted its token from the sync's GitHub App, that app."""
     trusted = {repo.split("/")[0].lower(), *TRUSTED_BOTS}
-    return classify(prs or [], issues or [], trusted)
+    slug = app_slug.strip().lower()
+    if APP_SLUG_RE.fullmatch(slug):
+        trusted |= {f"app/{slug}", f"{slug}[bot]"}
+    return trusted
 
 
 def ci_runs_line(repo: str, branch: str, run_url: str) -> str:

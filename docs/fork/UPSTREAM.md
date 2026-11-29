@@ -24,8 +24,10 @@ conflict, its resolution by hand, and today's state.
    the newest published upstream release after it (drafts and prereleases skipped). No newer release: report and
    change nothing, even when upstream `main` has moved (it holds unreleased work, often migrations).
 2. Mirror: `git fetch upstream --tags`, then fast-forward `upstream-main` to `upstream/main` with a plain push
-   (only when `origin/upstream-main` is an ancestor; a plain push refuses anything else). Done only when a release
-   is synced.
+   (only when `origin/upstream-main` is an ancestor; a plain push refuses anything else), and push the target's
+   own tag (`refs/tags/<tag>`, upstream's tag object; the release build requires the base tag on the fork). A tag
+   of that name already on the fork with another object is left alone and reported. Done only when a release is
+   synced.
 3. Trial merge: `sync/<tag>` from `origin/main`, `git merge --no-ff <tag>` (the tag, never upstream `main`). The tool
    merges in a temporary detached worktree, so no local branch moves. When `sync/<tag>` already exists it builds on
    it and merges the newer `main` in, so the branch only moves forward.
@@ -89,68 +91,112 @@ the PostgreSQL service: it trial-merges and runs the chain checks and alembic (`
 `checks.json` on. `propose` has the write permissions and runs only git and `gh` from `main`'s copy of the tool: it
 redoes the merge, refuses unless the tree equals the one `check` tested, then pushes and proposes
 (`--apply --checks-from`). The tool also keeps tokens out of the environment of every command that runs upstream
-code, and its pushes never carry tags (`--no-follow-tags`).
+code, and its pushes carry no tag (`--no-follow-tags`) except the one push of the synced release's own tag.
 
-Pull requests by the workflow: the default token cannot open one here (see Repository settings below), so a clean
-sync pushes `sync/<tag>` and opens an issue with the link that opens the pull request in one click; the next run
-adopts that pull request, fills in its description and closes the issue.
+Which token the write job uses (the first that is set up; "Sync access and repository rules" below):
 
-Token for pushes: GitHub refuses a push by the
-default `GITHUB_TOKEN` that creates or updates a file under `.github/workflows/`, and upstream changed its workflow
-files in three of the four releases before `v0.22.0`. Then the job opens an issue asking for a local run
-(`python3 fork/tools/sync_upstream.py --tag <tag> --apply`, with a `gh` login that has the `workflow` scope).
-With the default token the tool dispatches `ci.yml` on the sync branch and links that run in the pull request body,
-because a pull request opened by that token starts no workflow run.
+- **The sync app** (decided 2026-11-29, #41): a GitHub App of Matheus's, installed on this repository only, with
+  read and write on Contents, Pull requests, Issues and Workflows and nothing else. The job asks GitHub for a token
+  that lasts one hour and is limited to those four permissions (`actions/create-github-app-token`, pinned by
+  commit). It pushes upstream workflow files, opens the pull request itself, and CI starts on it. The app's pull
+  requests and issues count as the tool's own (`trusted_authors`, from the app's name the job passes on).
+- **`FORK_SYNC_TOKEN`**, the fallback: a fine-grained personal access token with the same four permissions. It
+  works the same, but acts as Matheus and lasts until it expires.
+- **The default token**: GitHub refuses its push of a file under `.github/workflows/` (upstream changed them in
+  three of the four releases before `v0.22.0`), so the job opens an issue asking for a local run
+  (`python3 fork/tools/sync_upstream.py --tag <tag> --apply`, with a `gh` login that has the `workflow` scope). It
+  cannot open pull requests here either, so a clean sync pushes `sync/<tag>` and opens an issue with the link that
+  opens the pull request in one click; the next run adopts that pull request, fills in its description and closes
+  the issue. It dispatches `ci.yml` on the sync branch and links that run, because a pull request opened by the
+  default token starts no workflow run.
 
-Optional, not set up (2026-11-26, Matheus decides later): a secret `FORK_SYNC_TOKEN` removes the local step. The
-workflow already uses it when it exists, and then pushes and pull requests appear as made by Matheus and CI starts
-on the pull request by itself (no dispatch). It must be a secret of the `fork-sync` environment, never a repository
-secret: once a sync branch is pushed, the release's own workflows run on it in the fork, and a repository secret
-would reach them. An environment secret limited to `main` reaches only the sync's write job. To create it:
-
-1. github.com, Settings, Developer settings, Personal access tokens, Fine-grained tokens, Generate new token.
-2. Resource owner `delarosa1312`; Repository access: Only select repositories, `securo-custom`.
-3. Repository permissions, Read and write: Contents, Pull requests, Issues, Workflows (Metadata read-only is added
-   by GitHub). Nothing else, no account permissions.
-4. Expiration of his choice (GitHub mails before it expires; an expired token makes the job fail at checkout, so
-   renew it or delete the secret).
-5. In the repository: Settings, Environments, `fork-sync` (GitHub creates it on the workflow's first run; New
-   environment with that name before then). Deployment branches and tags: Selected branches and tags, add `main`.
-   Environment secrets, Add environment secret, name `FORK_SYNC_TOKEN`, value the token. Deleting the secret
-   returns the workflow to the default token.
+Every key and token lives in the `fork-sync` environment, limited to `main`, never as a repository secret: once a
+sync branch is pushed, the release's own workflows run on it in the fork, and a repository secret would reach
+them. An environment secret reaches only the sync's write job, which runs `main`'s copy of the tool.
 
 Quoted upstream text in a proposal has `@user`, `#123`, `owner/repo#123`, `GH-123` and issue or pull request URLs
 put in code (code spans stay as they are), so it pings nobody, links none of our issues and creates no
 cross-reference on upstream. Tool output is quoted in fenced blocks. The tool refuses to run against
 `securo-finance/securo`. Nothing is ever written to upstream.
 
-### Repository settings for the sync (Matheus's clicks; the tool works with either choice)
+### Sync access and repository rules (Matheus's clicks, decided 2026-11-29, #41)
 
-| Setting | State (2026-11-26) | Decision |
-| --- | --- | --- |
-| Allow GitHub Actions to create and approve pull requests | off | stays off |
-| Ruleset on `main` requiring a pull request | none | recommended, Matheus clicks it when he likes |
+Nothing here is pasted into a chat or committed; the private key goes straight from the downloaded file into the
+environment secret. Each part works on its own; without Part 1 the sync keeps the default token's issues.
 
-**Allow GitHub Actions to create and approve pull requests.** On, it lets the default token of every workflow in
-the repository open pull requests and approve them; the sync job would then open its pull request with no click.
-Kept off (coordinator, 2026-11-26) because the same switch allows approvals by workflows. Where it lives: Settings,
-Actions, General, section "Workflow permissions", checkbox "Allow GitHub Actions to create and approve pull
-requests", Save. With an optional `FORK_SYNC_TOKEN` the setting does not matter: that token acts as Matheus.
+**Part 1: the sync app.**
 
-**Ruleset on `main`.** Today `main` is unprotected: any token with `contents: write` can push to it or force-push
-it. The sync's write job never does, but a ruleset makes it a rule instead of a property of our code, so even a
-compromised release that reached a write token could not change `main`. Clicks:
+1. github.com, your picture, Settings, Developer settings, GitHub Apps, New GitHub App.
+2. GitHub App name: a name of your choice that GitHub accepts (it must be unique on GitHub, for example
+   `securo-custom-sync-` and a word of yours). Homepage URL: `https://github.com/delarosa1312/securo-custom`.
+3. Webhook: untick Active.
+4. Permissions, Repository permissions, set to Read and write: Contents, Issues, Pull requests, Workflows.
+   Metadata turns Read-only by itself. Leave every other repository, organization and account permission at No
+   access. Subscribe to events: none.
+5. Where can this GitHub App be installed: Only on this account. Create GitHub App.
+6. On the app's page, General: note the Client ID (it is not a secret).
+7. Same page, Private keys, Generate a private key: the browser downloads a `.pem` file.
+8. Left menu, Install App, Install next to `delarosa1312`, Only select repositories, `securo-custom`, Install.
+9. The repository: Settings, Environments, `fork-sync`. Deployment branches and tags must say Selected branches and
+   tags with `main` only (already so).
+10. Environment secrets, Add environment secret: name `FORK_SYNC_APP_KEY`; value the whole `.pem` file opened in a
+    text editor, from `-----BEGIN` to the last `-----` line. Add secret.
+11. Environment variables, Add environment variable: name `FORK_SYNC_APP_CLIENT_ID`, value the Client ID. Add
+    variable.
+12. Delete the `.pem` file from the computer (empty the trash too). GitHub keeps no copy; a lost key is replaced by
+    generating a new one.
+13. Check, once this change (#41) and the `v0.23.0` sync are merged: the repository's Actions, Fork upstream
+    sync, Run workflow, tick "Report only", Run; it ends green. Then once more without "Report only": the step
+    "Token from the sync app" runs (not skipped) and the run finds nothing to sync.
 
-1. Settings, Rules, Rulesets, New ruleset, New branch ruleset.
-2. Ruleset name `main`; Enforcement status Active; Bypass list empty.
+Rotation: an app key does not expire. Generate a new key once a year (step 7), put it in `FORK_SYNC_APP_KEY` (step
+10, Update), then delete the old key on the app's page. A key that may have leaked: delete it on the app's page
+first, which stops it at once. To stop the app entirely: uninstall it (Settings, Applications) or delete the secret;
+the workflow then falls back to the default token.
+
+Fallback, only if the app is not wanted: a fine-grained token instead of steps 1 to 12. github.com, your picture,
+Settings, Developer settings, Personal access tokens, Fine-grained tokens, Generate new token; Resource owner
+`delarosa1312`; Expiration 90 days (GitHub mails before; an expired token fails the job at checkout); Only select
+repositories, `securo-custom`; Repository permissions Read and write: Contents, Issues, Pull requests, Workflows;
+nothing else. Store it in `fork-sync` as the environment secret `FORK_SYNC_TOKEN`. It acts as Matheus: his pull
+requests, which he cannot approve himself.
+
+**Part 2: ruleset for `main`.** Today `main` is unprotected: any token with `contents: write` can push or
+force-push it. With the ruleset, `main` changes only by merging a pull request whose CI passed, with a merge
+commit (`gh pr merge <n> --merge -R delarosa1312/securo-custom` or the Merge button, as in `PROCESS.md` step 9).
+
+1. The repository: Settings, Rules, Rulesets, New ruleset, New branch ruleset.
+2. Ruleset name `main`; Enforcement status Active; Bypass list: leave empty.
 3. Target branches: Add target, Include default branch.
-4. Branch rules: keep "Restrict deletions" and "Block force pushes" ticked; tick "Require a pull request before
-   merging" with Required approvals 0 (Matheus is the only maintainer and cannot approve his own pull request).
-5. Create.
+4. Branch rules: keep "Restrict deletions" and "Block force pushes" ticked.
+5. Tick "Require a pull request before merging": Required approvals 0 (Matheus is the only maintainer and cannot
+   approve his own pull request); Allowed merge methods: Merge only (untick Squash and Rebase).
+6. Tick "Require status checks to pass": leave "Require branches to be up to date before merging" unticked; Add
+   checks, typing each name and picking the one from GitHub Actions: `Backend Tests`, `Frontend Checks`,
+   `Migration Chain`, `Doc Paths`, `Installer Script`, `Helm Checks`. Each runs on every pull request to `main`
+   (`Backend Tests` stands for the lint and test shards).
+7. Leave every other rule unticked (no linear history: our merges are merge commits). Create.
 
-With the ruleset, `main` changes only by merging a pull request: the Merge button or `gh pr merge <n> --merge -R
-delarosa1312/securo-custom` (merge commit, as in `PROCESS.md` step 9); a direct `git push` to `main` is refused.
-`upstream-main` and `sync/<tag>` are not covered, so the sync works the same.
+**Part 3: ruleset for `upstream-main`.** The sync only fast-forwards it; nothing may rewrite or delete it.
+
+1. New ruleset, New branch ruleset; name `upstream-main`; Active; Bypass list empty.
+2. Target branches: Add target, Include by pattern, `upstream-main`.
+3. Keep "Restrict deletions" and "Block force pushes" ticked, nothing else. Create.
+
+**Part 4: ruleset for release tags.** Coolify deploys released tags, so a released tag never moves or disappears.
+
+1. New ruleset, New tag ruleset; name `release tags`; Active; Bypass list empty.
+2. Target tags: Add target, Include by pattern, `v*-custom.*`.
+3. Tick "Restrict updates", "Restrict deletions" and "Block force pushes"; leave "Restrict creations" unticked, so
+   the coordinator still pushes a new tag. Create. Upstream's own tags (`v0.23.0`), which the sync pushes, do not
+   match the pattern.
+
+A wrong tag then stays; the next release takes the next number. Removing one means setting this ruleset to Disabled
+for that moment, on purpose.
+
+Settings that stay as they are: Settings, Actions, General, Workflow permissions: "Read repository contents and
+packages permissions", and "Allow GitHub Actions to create and approve pull requests" off (on, it would let every
+workflow's default token open and approve pull requests; the app makes it unnecessary).
 
 ## Sync records
 
@@ -309,6 +355,7 @@ One row per downstream change. Add the row in the pull request that adds the cha
 | F-007 delete scope on the account page and dashboard (frontend) | #10 | `pages/account-detail.tsx`, `pages/dashboard.tsx` (delete mutation takes a scope; `onDelete` goes through `useInstallmentDelete`; `InstallmentDeleteScopeDialog` rendered; one type import each); fork code in `src/fork/installments/` | upstream's `transactions.installmentScope*` strings and `isManualInstallmentSeriesRow` | only the Transactions page asked which installments to delete; the other two deleted one parcel at once (Q25) | upstream asks on every page |
 | MCP delete and cancel parcels | #33 | `mcp_server/tools/__init__.py` (import), `app/main.py` (router include after `transactions_router`), `mcp_server/tools/proposals.py` (`propose_create_transaction`: `allow_duplicate` parameter, a sentence in the description, repeats listed in the preview and an exact repeat refused on apply, through `app/fork/repeat_guard.py`), `tests/api_contract/baseline.json` (two routes); fork code in `app/fork/transaction_delete*.py`, `app/fork/api/transaction_delete.py`, `mcp_server/tools/fork_transaction_delete.py` | F-007 (`installment_lifecycle.series_figures`), upstream's `delete_transaction` and `bulk_delete_transactions` | upstream's MCP cannot delete a transaction or cancel the rest of an installment purchase, and records a repeated refund twice (D-020) | upstream ships deletion with a preview over REST and MCP: drop the routes and tools, remove the import and include |
 | MCP delete and cancel parcels (frontend) | #33 | `components/agents/proposal-card.tsx` (title, summary, pill, the row list and apply for two kinds), `lib/agent-proposals.ts` (two kinds); fork code in `fork/transaction-delete/` | backend row | the in-app chat has no card for the two delete tools | same; drop the two kinds and the hooks |
+| Carried upstream commit `47a00415` (upstream #2026, test dates relative to today) | #48 | `backend/tests/test_provider_plugins.py` (`_txn`: date `app_today()` minus one day instead of 2026-11-14; `app_today` import), upstream's bytes, cherry-picked with `-x` | none | two upstream tests aged out of the 14-day complete-feed window on 2026-11-28 and failed CI's "Backend Tests" on every branch; upstream fixed them after `v0.23.0` | the next sync: the release carries the same change, so the merge takes it with no conflict; delete this row then |
 
 Not patched on purpose: the Helm chart (`charts/securo`) still runs `alembic upgrade head`, which fails from the
 first sync that brings an upstream migration (two heads). We deploy with Compose; a Helm deploy of the fork needs
