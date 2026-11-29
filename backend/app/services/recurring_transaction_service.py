@@ -790,6 +790,7 @@ async def generate_pending(
         # Fork F-004: lock the row and re-read its pointer; another run may have advanced it.
         if not await fork_generation.lock_schedule(session, recurring):
             continue
+        await fork_generation.recheck_category(session, recurring, own_categories)  # fork F-004
         account = await session.get(Account, recurring.account_id)
         # Sync can move the account to another workspace. Nothing this bill
         # generates may land there, so it waits, pointer untouched, until the

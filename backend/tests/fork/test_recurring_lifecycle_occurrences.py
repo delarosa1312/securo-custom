@@ -375,3 +375,17 @@ async def test_untouched_schedules_project_as_before(session, test_user, test_wo
     assert dates[:3] == [month_day(1, 10).isoformat(), month_day(2, 10).isoformat(), month_day(3, 10).isoformat()]
     assert (await session.execute(select(Transaction).where(Transaction.recurring_transaction_id == rec.id))).first() is None
     assert far() > app_today()
+
+
+@pytest.mark.parametrize(("amount", "message"), [
+    ("0.004", "at least 0.01"), ("1e13", "at most"), ("NaN", "finite"),
+])
+def test_record_refuses_an_amount_the_column_cannot_hold(amount, message):
+    """Upstream's bound on a schedule's amount (#1873) holds for one occurrence too."""
+    from pydantic import ValidationError
+
+    from app.fork.recurring_lifecycle_schemas import RecordOccurrence
+
+    with pytest.raises(ValidationError, match=message):
+        RecordOccurrence(amount=amount)
+    assert RecordOccurrence(amount="10.005").amount == Decimal("10.01")

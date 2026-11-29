@@ -541,6 +541,19 @@ async def record(
     return row
 
 
+async def own_category(session: AsyncSession, rec: RecurringTransaction) -> Optional[uuid.UUID]:
+    """The schedule's category, or None when it belongs to another workspace.
+
+    Upstream's generation writes such a legacy schedule's rows uncategorized (#1890); every row
+    F-005 writes from a schedule follows the same rule.
+    """
+    from app.services.category_service import get_category
+
+    if rec.category_id is None or await get_category(session, rec.category_id, rec.workspace_id):
+        return rec.category_id
+    return None
+
+
 async def _write_row(
     session: AsyncSession, rec: RecurringTransaction, account: Account, day: date, amount: Decimal
 ) -> Transaction:
@@ -559,7 +572,7 @@ async def _write_row(
         user_id=rec.user_id,
         workspace_id=rec.workspace_id,
         account_id=rec.account_id,
-        category_id=rec.category_id,
+        category_id=await own_category(session, rec),
         description=rec.description,
         amount=amount,
         currency=rec.currency,
