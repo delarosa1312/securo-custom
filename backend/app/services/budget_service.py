@@ -40,6 +40,7 @@ from app.services.dashboard_service import (
     _get_recurring_projections,
 )
 from app.services.fx_rate_service import convert
+from app.fork import budget_parts as fork_parts  # fork #34
 from app.core.config import get_settings
 
 
@@ -452,6 +453,7 @@ async def get_budget_vs_actual(
         if proj["type"] != "debit":
             converted = -converted
         projected_spending_map[cat_id] = projected_spending_map.get(cat_id, Decimal("0")) + converted
+        fork_parts.add(cat_id, fork_parts.RECURRING, converted)  # fork #34
 
     forecast_transactions = await _get_forecast_transactions(
         session, workspace_id, month_start, month_end,
@@ -480,6 +482,7 @@ async def get_budget_vs_actual(
         for part_category_id, _, ratio in parts:
             cat_id = str(part_category_id)
             projected_spending_map[cat_id] = projected_spending_map.get(cat_id, Decimal("0")) + converted * ratio
+            fork_parts.add(cat_id, fork_parts.row_part(tx), converted * ratio)  # fork #34
     # A negative owner share can pull a category below zero; like posted
     # spending, a category that ends up nonpositive drops out.
     for cat_id, total in list(projected_spending_map.items()):

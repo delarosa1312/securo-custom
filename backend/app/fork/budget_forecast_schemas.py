@@ -24,6 +24,10 @@ class BudgetForecastCategory(BaseModel):
     budget: Decimal
     posted: Decimal
     scheduled: Decimal
+    # `scheduled` in parts (#34): they add up to it exactly.
+    scheduled_payments: Decimal = Decimal("0")
+    recurring: Decimal = Decimal("0")
+    refunds_posted: Decimal = Decimal("0")
     # Never below zero. `forecast` is the part spread over the horizon: it is
     # zero when no day of the month is left (the last day of a month).
     remaining: Decimal
@@ -38,6 +42,10 @@ class BudgetForecastMonth(BaseModel):
     budget: Decimal
     posted: Decimal
     scheduled: Decimal
+    # `scheduled` in parts (#34): they add up to it exactly.
+    scheduled_payments: Decimal = Decimal("0")
+    recurring: Decimal = Decimal("0")
+    refunds_posted: Decimal = Decimal("0")
     remaining: Decimal
     forecast: Decimal
     categories: list[BudgetForecastCategory]
