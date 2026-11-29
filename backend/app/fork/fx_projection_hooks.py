@@ -133,6 +133,37 @@ def predictive_rules(rules, accounts, view):
             yield viewed
 
 
+async def opening_rate(session, currency: str, primary: str, date_from: Optional[date], today_rate: Decimal) -> Decimal:
+    """The rate of an account summary's opening balance, its balance the day before the window: that day's
+    stored rate when the day is past (upstream: today's, ``today_rate``)."""
+    from app.services.fx_rate_service import _resolve_rate
+
+    day = (date_from or app_today().replace(day=1)) - timedelta(days=1)
+    if not HOOKS_ON or day >= app_today():
+        return today_rate
+    rate = await _resolve_rate(session, currency, primary, day, allow_fetch=False)
+    return today_rate if rate is None else rate
+
+
+async def fill_balances_primary(session, user_id: uuid.UUID, rows: list[dict]) -> None:
+    """MCP ``list_accounts``: each account's balance in the user's currency, as the app's account list fills it.
+
+    Upstream reads ``balance_primary`` from rows that never carry it.
+    """
+    if not HOOKS_ON:
+        return
+    from app.api.accounts import _convert_to_primary
+    from app.models.user import User
+
+    user = await session.get(User, user_id)
+    if user is None:
+        return
+    for row in rows:
+        await _convert_to_primary(session, row, user.primary_currency)
+        if code(row.get("currency")) == code(user.primary_currency):
+            row["balance_primary"] = row.get("current_balance")
+
+
 def rule_stamp(rule):
     """The conversion a schedule's occurrences show: none, so each reads at today's rate.
 
@@ -331,5 +362,5 @@ async def today_rates(session, workspace_id, primary: str, account_ids) -> tuple
 
 __all__ = [
     "HOOKS_ON", "ONLY_OWN", "CashFlowPast", "DayRates", "RateBook", "dated_ahead", "posted_flow", "add_fx_change", "calendar_past", "cash_flow_past",
-    "chart_past", "forecast_item", "forecast_row", "posted_item", "predictive_rules", "rule_stamp", "today_rates", "unstamped_row", "view_currencies",
+    "chart_past", "forecast_item", "forecast_row", "fill_balances_primary", "opening_rate", "posted_item", "predictive_rules", "rule_stamp", "today_rates", "unstamped_row", "view_currencies",
 ]

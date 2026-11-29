@@ -2740,7 +2740,9 @@ async def test_cash_flow_currency_conversion_uses_amount_primary_when_present(
 
     report = await get_cash_flow_report(session, test_workspace.id, test_user.id, months=1, interval="daily")
     proj_income = next(b for b in report.summary.breakdowns if b.key == "projectedIncome")
-    assert proj_income.value == 777.77
+    # Fork #20 (D-019): a row dated after today reads its own amount at today's rate, not the conversion
+    # saved with it; no rate is stored here, so 1:1.
+    assert proj_income.value == 100.0
 
 
 # ---------------------------------------------------------------------------

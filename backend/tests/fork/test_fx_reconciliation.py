@@ -112,3 +112,45 @@ async def test_single_currency_workspace_answers_as_before(session, test_user, t
     with_rule = await _responses(session, test_workspace, test_user)
     monkeypatch.setattr(fx_projection_hooks, "HOOKS_ON", False)
     assert await _responses(session, test_workspace, test_user) == with_rule
+
+
+@pytest.mark.asyncio
+async def test_account_page_and_assistant_read_balances_by_the_rule(
+    session, test_user, test_workspace, monkeypatch, client, auth_headers
+):
+    import uuid
+
+    import mcp_server.tools  # noqa: F401
+    from mcp_server.auth import CallContext
+    from mcp_server.registry import REGISTRY
+
+    data.pin_today(monkeypatch)
+    b = await fx.build(session, test_user, test_workspace)
+    summary = (await client.get(f"/api/accounts/{b.travel.id}/summary", headers=auth_headers)).json()
+    assert summary["opening_balance_primary"] == 540.0  # 100 USD held on 31 Oct, at 31 Oct's 5.40
+    assert summary["current_balance_primary"] == 588.0  # 98 USD at today's 6.00
+
+    listed = await REGISTRY["list_accounts"].handler(
+        session=session, ctx=CallContext(user_id=test_user.id, conversation_id=uuid.uuid4()),
+    )
+    by_currency = {item["currency"]: item["balance_primary"] for item in listed["items"]}
+    assert by_currency["USD"] == 588.0
+    assert by_currency["EUR"] == 800.0
+    assert by_currency["BRL"] is not None
+
+
+@pytest.mark.asyncio
+async def test_screens_read_todays_rate_of_each_foreign_currency_in_view(
+    session, test_user, test_workspace, monkeypatch, client, auth_headers
+):
+    data.pin_today(monkeypatch)
+    b = await fx.build(session, test_user, test_workspace)
+    body = (await client.get("/api/fx-rates/projection-rates", headers=auth_headers)).json()
+    assert body == {
+        "date": "2026-11-20", "primary_currency": "BRL",
+        "rates": [{"currency": "EUR", "rate": 8.0}, {"currency": "USD", "rate": 6.0}],
+    }
+    only_checking = await client.get(
+        "/api/fx-rates/projection-rates", params={"account_ids": str(b.checking.id)}, headers=auth_headers,
+    )
+    assert only_checking.json()["rates"] == []

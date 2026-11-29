@@ -125,27 +125,43 @@ def native_walk(
 
 
 async def load_day_rates(session, primary: str, currencies: Iterable[str], start: date, end: date) -> DayRates:
-    """Stored USD rates for ``currencies`` and ``primary`` from the last one on or before ``start`` to ``end``.
-
-    With nothing stored on or before ``start``, the first rate after it is kept (it answers every earlier day).
+    """Stored USD rates for ``currencies`` and ``primary`` from the last one on or before ``start`` to ``end``,
+    in one query. With nothing stored on or before ``start``, the first one stored answers the earlier days
+    (`_resolve_rate`'s closest rate).
     """
-    from sqlalchemy import func, select
+    from sqlalchemy import and_, func, or_, select
+    from sqlalchemy.orm import aliased
 
     from app.models.fx_rate import FxRate
 
-    wanted = {code(c) for c in currencies} | {code(primary)}
-    wanted.discard(USD)
-    usd: dict[str, UsdRates] = {}
-    for currency in sorted(wanted):
-        pair = (FxRate.base_currency == USD, FxRate.quote_currency == currency)
-        floor = await session.scalar(select(func.max(FxRate.date)).where(*pair, FxRate.date <= start))
-        if floor is None:
-            floor = await session.scalar(select(func.min(FxRate.date)).where(*pair))
-        if floor is None:
-            continue
-        rows = await session.execute(
-            select(FxRate.date, FxRate.rate).where(*pair, FxRate.date >= floor, FxRate.date <= max(end, floor))
+    wanted = sorted({code(c) for c in currencies} | {code(primary)} - {USD})
+    if not wanted:
+        return DayRates(code(primary), {})
+    earlier = aliased(FxRate)
+    floor = (
+        select(func.max(earlier.date))
+        .where(earlier.base_currency == USD, earlier.quote_currency == FxRate.quote_currency, earlier.date <= start)
+        .correlate(FxRate)
+        .scalar_subquery()
+    )
+    first = (
+        select(func.min(earlier.date))
+        .where(earlier.base_currency == USD, earlier.quote_currency == FxRate.quote_currency)
+        .correlate(FxRate)
+        .scalar_subquery()
+    )
+    rows = await session.execute(
+        select(FxRate.quote_currency, FxRate.date, FxRate.rate).where(
+            FxRate.base_currency == USD,
+            FxRate.quote_currency.in_(wanted),
+            or_(
+                and_(FxRate.date > start, FxRate.date <= end),
+                FxRate.date == floor,
+                and_(floor.is_(None), FxRate.date == first),
+            ),
         )
-        usd[currency] = UsdRates.of(rows.all())
-    return DayRates(code(primary), usd)
-
+    )
+    points: dict[str, list[tuple[date, Decimal]]] = {}
+    for currency, day, rate in rows.all():
+        points.setdefault(currency, []).append((day, rate))
+    return DayRates(code(primary), {currency: UsdRates.of(found) for currency, found in points.items()})

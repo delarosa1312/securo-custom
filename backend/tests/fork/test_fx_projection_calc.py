@@ -67,7 +67,7 @@ def test_native_walk_backward_from_the_end_balances():
 
 
 @pytest.mark.asyncio
-async def test_loader_reads_stored_rates_from_the_last_one_before_the_window(session):
+async def test_loader_reads_stored_rates_from_the_last_one_before_the_window(session, clean_db):
     for when, rate in ((SEP1, "5.00"), (OCT10, "5.20"), (OCT31, "5.40"), (NOV20, "6.00"), (date(2026, 12, 1), "6.50")):
         await data.usd_rate(session, "BRL", rate, when=when)
     await data.usd_rate(session, "EUR", "0.80", when=date(2026, 10, 15))
