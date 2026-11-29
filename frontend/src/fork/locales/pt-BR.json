@@ -329,5 +329,11 @@
     "done_one": "{{count}} parcela excluída",
     "done_other": "{{count}} parcelas excluídas",
     "nothingToCome": "Nenhuma parcela a vencer neste intervalo: as lançadas, pagas e vencidas ficam. Use \"Apenas esta\" para excluir uma delas."
+  },
+  "repeatGuard": {
+    "alreadyRecorded": "Já registrada",
+    "similar": "Parecidas em até 3 dias",
+    "addAnyway": "Adicionar mesmo assim",
+    "addAnywayNote": "Uma transação idêntica já está registrada. \"Adicionar mesmo assim\" registra uma segunda."
   }
 }

@@ -329,5 +329,11 @@
     "done_one": "{{count}} installment deleted",
     "done_other": "{{count}} installments deleted",
     "nothingToCome": "No installment still to come in this range: posted, paid and due ones stay. Use \"This one\" to delete one of them."
+  },
+  "repeatGuard": {
+    "alreadyRecorded": "Already recorded",
+    "similar": "Alike within 3 days",
+    "addAnyway": "Add anyway",
+    "addAnywayNote": "An identical transaction is already recorded. \"Add anyway\" records a second one."
   }
 }
