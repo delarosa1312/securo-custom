@@ -111,3 +111,29 @@ async def test_a_scoped_and_a_bulk_delete_at_once_both_land(
     assert await _left(session, series[0].installment_series_id) == (
         [1, 3, 4, 5, 6, 7], {7}, {Decimal("900.00")},
     )
+
+
+async def test_a_parcel_marked_paid_while_a_scope_delete_waits_is_kept(session, postgres_sessions, test_user, test_workspace):
+    """#44: the scope delete reads the parcels under upstream's row lock, so a parcel another request marked paid
+    while the delete waited for that lock is kept."""
+    series = await _laptop(session, test_user, test_workspace)
+    marked = series[8].id
+
+    async with postgres_sessions() as marking:
+        row = (await marking.execute(select(Transaction).where(Transaction.id == marked).with_for_update())).scalar_one()
+        row.is_paid = True
+        await marking.flush()
+
+        async def scope_delete():
+            async with postgres_sessions() as run_session:
+                return await delete_transaction(run_session, series[7].id, test_workspace.id, apply_to="future")
+
+        waiting = asyncio.create_task(scope_delete())
+        await asyncio.sleep(0.5)
+        assert not waiting.done()
+        await marking.commit()
+        assert await asyncio.wait_for(waiting, timeout=30) is True
+
+    assert await _left(session, series[0].installment_series_id) == (
+        [1, 2, 3, 4, 5, 6, 7, 9], {9}, {Decimal("1200.00")},
+    )
