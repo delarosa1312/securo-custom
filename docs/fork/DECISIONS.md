@@ -311,7 +311,7 @@ to Matheus with both sides and an example. The resolutions and their reasons are
 
 One conflict of intent: upstream #1930 makes the dashboard chart (Balance Evolution) a reporting-date view in
 credit-card accrual mode, where F-006 (D-012) kept every balance view but the Cash Flow report on the row's own date.
-Decision (coordinator, provisional until Matheus answers in this phase's batch): keep upstream's (option A). In
+Decision (Matheus, Q31, 2026-11-29): keep upstream's (option A). In
 accrual the chart joins the Cash Flow as a bill-date view, and F-006's scheduled moves follow it so a schedule's card
 purchase lands on its bill's due date like the rows. Cash mode, the default, is unchanged. Option B, a hook that keeps
 the chart on cash dates, would undo an upstream fix and grow the patch; it stays one revert plus that hook away.

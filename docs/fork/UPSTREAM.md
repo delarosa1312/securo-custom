@@ -187,8 +187,8 @@ After the merge, in their own commits on `sync/v0.23.0`:
   (#1890); the fork repeats upstream's create checks for the successor and had no copy of the new one.
 - F-006's scheduled moves in the chart read upstream's rate book (#1894), one lookup per currency like the rows.
 - Accrual mode, dashboard chart: upstream made Balance Evolution a reporting-date view (#1930), against F-006's
-  "every balance view but Cash Flow on the row's own date". Kept upstream's (option A, pending Matheus's
-  confirmation, D-018); a schedule's card purchase follows the same rule in the chart. `PROJECTIONS.md` and the
+  "every balance view but Cash Flow on the row's own date". Kept upstream's (option A, Matheus's
+  choice, Q31, D-018); a schedule's card purchase follows the same rule in the chart. `PROJECTIONS.md` and the
   harness say so; one commit, so option B (a hook keeping the chart on cash dates) stays a revert plus a hook.
 - Two new upstream tests (`test_report_income_expenses_reads.py`) count past occurrences of a rule; Q12 counts
   occurrences only after today, so they pin today before their window, as five older ones do.
