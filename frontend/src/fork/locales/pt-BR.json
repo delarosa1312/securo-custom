@@ -59,7 +59,9 @@
   },
   "projections": {
     "invoiceExpected": "Cobrança {{number}} (prevista)",
-    "invoiceExpectedNoNumber": "Cobrança (prevista)"
+    "invoiceExpectedNoNumber": "Cobrança (prevista)",
+    "fxRule": "{{currencies}} após hoje à cotação de hoje: {{rates}} ({{date}}). Saldos passados usam a cotação de cada dia.",
+    "fxChange": "Variação cambial"
   },
   "recurringLifecycle": {
     "tabs": {

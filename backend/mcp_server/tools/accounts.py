@@ -46,6 +46,8 @@ async def list_accounts(
 ) -> dict[str, Any]:
     ws_id = await resolve_workspace_id(session, ctx)
     rows = await account_service.get_accounts(session, ws_id, include_closed=include_closed)
+    from app.fork.fx_projection_hooks import fill_balances_primary  # fork #20
+    await fill_balances_primary(session, ctx.user_id, rows)
     # rows is already a list of dicts (per service contract), but normalize keys.
     items: list[dict[str, Any]] = []
     for r in rows:

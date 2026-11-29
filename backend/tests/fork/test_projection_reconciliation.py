@@ -47,6 +47,8 @@ MOVES: dict[str, list[tuple[date, str, str]]] = {
     "card_rule": [(D(2026, 11, 28), "-60", "card"), (D(2026, 12, 28), "-60", "card")],
     "invoice_claim": [(D(2026, 11, 27), "400", "claim")],
     "foreign_pending": [(D(2026, 9, 1), "500", "usd"), (D(2026, 11, 25), "-50", "usd")],
+    # #20: 100 USD held when the rate moves to 6.00 today; the pending 10 USD moves at today's rate.
+    "foreign_rate_moved": [(D(2026, 9, 1), "500", "usd"), (D(2026, 11, 20), "100", "usd"), (D(2026, 11, 25), "-60", "usd")],
     # Not in the balance yet: counted from tomorrow, the first projected day.
     "pending_overdue_and_today": [(D(2026, 11, 21), "-50", "checking"), (D(2026, 11, 21), "-20", "checking")],
     # The provider's 300 holds its own pending 15; our recurring placeholder of 25 is not in it.

@@ -47,6 +47,7 @@ import { formatCompactCurrency, formatCurrency, ltrAmount } from '@/lib/format'
 import { cashFlowBar, cashFlowTopSeries } from '@/lib/cash-flow-bars'
 import { EstimatePanel, EstimateSettingsButton, EstimateSettingsDialog, cashFlowWithEstimateAndBudgets, useEstimateCombinesWithBudgets, type CashFlowEstimateResponse } from '@/fork/discretionary-estimate'
 import { BUDGET_COLOR, BUDGET_RANGE_KEY, BUDGET_RANGE_OPTION, BudgetForecastPanel, BudgetForecastToggle, budgetCashFlowBar, cashFlowTooltip, cashFlowWithBudgets, isBudgetCompositionGroup, type CashFlowBudgetResponse } from '@/fork/cash-flow-budget'
+import { FxChangeRow, FxRuleLine } from '@/fork/fx-projection'
 import { localDateString, todayInTimezone } from '@/lib/date-utils'
 import { monthLabel } from '@/lib/month-utils'
 import { clampPeriodWindow, explicitWindow, periodWindow, windowMonths, type PeriodPreset } from '@/lib/report-period'
@@ -1306,6 +1307,7 @@ export default function ReportsPage() {
                                 {privacyMode ? MASK : ltrAmount(`-${formatCurrency(outflow, userCurrency, locale)}`)}
                               </p>
                             )}
+                            <FxChangeRow value={point.fx_change} currency={userCurrency} locale={locale} masked={privacyMode} mask={MASK} />
                           </div>
                         )
                       }}
@@ -1478,6 +1480,9 @@ export default function ReportsPage() {
             </p>
           )}
         </div>
+        {meta?.type === 'cash_flow' && (
+          <FxRuleLine accountIds={acctIds} locale={locale} dateLocale={dateLocale} />
+        )}
       </div>
 
       {budgetForecast && (

@@ -63,6 +63,7 @@ from app.services.dashboard_service import (
     _open_on,
 )
 from app.fork.discretionary_estimate_service import securo_exclusion_clauses  # fork F-003
+from app.fork import fx_projection_hooks as fork_fx  # fork #20
 
 CATEGORY_TREND_TOP_N = 11
 
@@ -962,14 +963,12 @@ async def get_income_expenses_report(
             {} if filtered
             else await forecast_owner_share_fractions(session, user_id, forecast_transactions)
         )
+        fx_today = fork_fx.TodayRates(session)  # fork #20: one rate per currency for the forecast rows
         for tx in forecast_transactions:
             parts = user_pnl_parts(tx)
             if not parts:
                 continue
-            stamped = await viewer.convert(
-                session, tx.user_id, tx.amount_primary, tx.date,
-                currency=tx.currency, amount=tx.amount,
-            )
+            stamped = await fork_fx.forecast_row(session, viewer, tx, fx_today)  # fork #20
             if stamped is not None:
                 amount = abs(float(stamped))
             else:
@@ -1715,6 +1714,7 @@ async def get_cash_flow_report(
                 Transaction.currency,
                 case((counts_as_pnl(line_category_id()), True), else_=False),
                 Transaction.date,
+                Account.currency,  # fork #20
             ).select_from(Transaction)
         )
         .join(Account, Transaction.account_id == Account.id)
@@ -1732,18 +1732,20 @@ async def get_cash_flow_report(
             *acct_filter,
         )
     )
-    for report_date, balance_date, tx_type, amt, amt_primary, ccy, is_pnl, moved_on in posted_result.all():
+    for report_date, balance_date, tx_type, amt, amt_primary, ccy, is_pnl, moved_on, acct_ccy in posted_result.all():  # fork #20: acct_ccy
         if not is_pnl:
             balance_date = moved_on
-        if amt_primary is not None:
-            amount_primary = float(amt_primary)
-        else:
-            amount_primary = await _to_primary(Decimal(str(amt or 0)), ccy)
+        amount_primary = await fork_fx.posted_flow(  # fork #20: after today at today's rate
+            session, amt, amt_primary, ccy, acct_ccy, primary_currency, balance_date, moved_on, _to_primary,
+        )
+        bar_primary = await fork_fx.posted_flow(  # fork #20: the bar on its own day, in the row's own amount
+            session, amt, amt_primary, ccy, ccy, primary_currency, report_date, moved_on, _to_primary,
+        )
         if amount_primary == 0:
             continue
         amount_primary = abs(amount_primary)
         if is_pnl and chart_start <= report_date <= end:
-            _add_flow(report_date, amount_primary, tx_type == "credit")
+            _add_flow(report_date, abs(bar_primary), tx_type == "credit")  # fork #20: bar_primary
         if chart_start < balance_date <= end:
             _add_balance_flow(balance_date, amount_primary, tx_type == "credit")
 
@@ -1773,6 +1775,7 @@ async def get_cash_flow_report(
         )
         pending_by_id.update((tx.id, tx) for tx in rows)
     pending_forecast = list(pending_by_id.values())
+    fx_today = fork_fx.TodayRates(session)  # fork #20: one rate per currency for the forecast rows
     for tx in pending_forecast:
         # Fork F-006: a pending row moves its account by the full amount, as
         # posted rows do; the bars count only the user's P&L share of it.
@@ -1783,8 +1786,9 @@ async def get_cash_flow_report(
         report_date = tx.reporting_date_override or balance_date
         if not pnl_ratio:
             balance_date = tx.date
-        full_amount_primary = await _row_primary(tx)
-        amount_primary = full_amount_primary * float(pnl_ratio)
+        shown_primary = await _row_primary(tx)  # fork #20: the balance move and the bar, each by the rule
+        full_amount_primary = await fork_fx.balance_item(session, tx, primary_currency, shown_primary, fx_today)
+        amount_primary = await fork_fx.forecast_item(session, tx, primary_currency, shown_primary, fx_today) * float(pnl_ratio)
         if not full_amount_primary:
             continue
         if amount_primary and today < report_date <= end:
@@ -1816,7 +1820,9 @@ async def get_cash_flow_report(
             if balance_date <= today or balance_date > end:
                 continue
             # Only the part the booked flow above counts is moved back.
-            amount_primary = await _row_primary(tx) * float(pnl_ratio)
+            amount_primary = await fork_fx.balance_item(  # fork #20: billed after today, at today's rate
+                session, tx, primary_currency, await _row_primary(tx), fx_today,
+            ) * float(pnl_ratio)
             if tx.type == "debit":
                 current_balance += amount_primary
             else:
@@ -1959,6 +1965,12 @@ async def get_cash_flow_report(
         prev_bucket = flows.get(cursor_d, {"inflow": 0.0, "outflow": 0.0})
         daily_inflow[cursor_d] = prev_bucket["inflow"]
         daily_outflow[cursor_d] = prev_bucket["outflow"]
+    # Fork #20: the days before today at their own day's rate.
+    fx_past = await fork_fx.cash_flow_past(
+        session, workspace_id, primary_currency, chart_start, end, account_ids, accrual, pending_forecast,
+    )
+    if fx_past is not None:
+        daily_balance.update(fx_past.balances)
 
     # Forward walk: balance(d+1) = balance(d) + net_flow(d+1). Pending rows
     # already due are part of the projected starting position, not a second
@@ -2033,6 +2045,8 @@ async def get_cash_flow_report(
                     "outflow": round(g["outflow"], 2),
                 },
             ))
+
+    fork_fx.add_fx_change(trend, fx_past, interval)  # fork #20
 
     # 6. Summary. "Projected income/expenses" sums only the forward portion,
     #    not the past actuals that the chart now also includes.
