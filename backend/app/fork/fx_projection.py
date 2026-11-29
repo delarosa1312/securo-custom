@@ -134,7 +134,7 @@ async def load_day_rates(session, primary: str, currencies: Iterable[str], start
 
     from app.models.fx_rate import FxRate
 
-    wanted = sorted({code(c) for c in currencies} | {code(primary)} - {USD})
+    wanted = sorted(({code(c) for c in currencies} | {code(primary)}) - {USD})
     if not wanted:
         return DayRates(code(primary), {})
     earlier = aliased(FxRate)

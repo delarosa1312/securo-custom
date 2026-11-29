@@ -22,7 +22,8 @@ export function useProjectionRates(accountIds?: string[], enabled = true) {
   return useQuery({
     queryKey: ['fork', 'projection-rates', accountIds ?? null],
     queryFn: () => projectionRates(accountIds),
-    enabled,
+    // No account in view (an empty collection): an empty filter would reach the server as no filter at all.
+    enabled: enabled && (accountIds === undefined || accountIds.length > 0),
     staleTime: 5 * 60 * 1000,
   })
 }

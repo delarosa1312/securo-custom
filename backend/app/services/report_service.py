@@ -963,7 +963,7 @@ async def get_income_expenses_report(
             {} if filtered
             else await forecast_owner_share_fractions(session, user_id, forecast_transactions)
         )
-        fx_today = fork_fx.RateBook(session)  # fork #20: one rate per currency for the forecast rows
+        fx_today = fork_fx.TodayRates(session)  # fork #20: one rate per currency for the forecast rows
         for tx in forecast_transactions:
             parts = user_pnl_parts(tx)
             if not parts:
@@ -1734,12 +1734,9 @@ async def get_cash_flow_report(
     for report_date, balance_date, tx_type, amt, amt_primary, ccy, is_pnl, moved_on in posted_result.all():
         if not is_pnl:
             balance_date = moved_on
-        if amt_primary is not None and not fork_fx.dated_ahead(moved_on, ccy, primary_currency):  # fork #20
-            amount_primary = float(amt_primary)
-        else:
-            amount_primary = await fork_fx.posted_flow(  # fork #20: unstamped at its own date
-                session, amt, ccy, primary_currency, moved_on, _to_primary,
-            )
+        amount_primary = await fork_fx.posted_flow(  # fork #20: after today at today's rate
+            session, amt, amt_primary, ccy, primary_currency, balance_date, moved_on, _to_primary,
+        )
         if amount_primary == 0:
             continue
         amount_primary = abs(amount_primary)
@@ -1774,7 +1771,7 @@ async def get_cash_flow_report(
         )
         pending_by_id.update((tx.id, tx) for tx in rows)
     pending_forecast = list(pending_by_id.values())
-    fx_today = fork_fx.RateBook(session)  # fork #20: one rate per currency for the forecast rows
+    fx_today = fork_fx.TodayRates(session)  # fork #20: one rate per currency for the forecast rows
     for tx in pending_forecast:
         # Fork F-006: a pending row moves its account by the full amount, as
         # posted rows do; the bars count only the user's P&L share of it.
@@ -1820,7 +1817,9 @@ async def get_cash_flow_report(
             if balance_date <= today or balance_date > end:
                 continue
             # Only the part the booked flow above counts is moved back.
-            amount_primary = await _row_primary(tx) * float(pnl_ratio)
+            amount_primary = await fork_fx.forecast_item(  # fork #20: billed after today, at today's rate
+                session, tx, primary_currency, await _row_primary(tx), fx_today,
+            ) * float(pnl_ratio)
             if tx.type == "debit":
                 current_balance += amount_primary
             else:

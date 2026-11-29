@@ -46,9 +46,10 @@ accounts in several currencies gets the same balance for the same day everywhere
 | Item | Converted |
 | --- | --- |
 | A posted row | with the conversion saved with it (never rewritten to make views agree) |
-| A posted row saved without a conversion (no rate then) | at its own date's stored rate (before: today's) |
+| A posted row saved without a conversion (no rate then) | in the balances, the calendar and the Cash Flow, at its own date's stored rate (before: today's); see Known limits for the monthly totals |
 | A balance on a day before today | each currency held that day at that day's stored rate (the last one on or before it) |
-| Today's balance, and every item after today: pending rows, future-dated rows, overdue pending rows, recurring occurrences, each leg of a transfer, open invoices | at today's rate, from the item's own amount (a balance moves by its account's amount); a transfer between accounts in different currencies moves the total by the difference of its two amounts |
+| Today's balance, and every item after today: pending rows, future-dated rows, overdue pending rows, recurring occurrences, each leg of a transfer, open invoices, and in accrual mode a card purchase billed after today (the chart and the Cash Flow) | at today's rate, from the item's own amount (a balance moves by its account's amount); a transfer between accounts in different currencies moves the total by the difference of its two amounts |
+| An item after today in a currency with no rate for today (no provider configured, or a currency it lacks) | with the conversion saved with it, as upstream; never 1:1 in its place. The line below leaves that currency out |
 | Remaining budget (F-002), spending estimate (F-003) | already in the primary currency |
 
 On screen, only when an account in another currency is in view: a line under the Cash Flow chart and the
@@ -56,10 +57,12 @@ calendar, and in the net worth tooltip on the dashboard, "USD after today at tod
 (20 Nov). Past balances use each day's rate." (`GET /api/fx-rates/projection-rates`); the Cash Flow tooltip adds
 "Exchange-rate change" on a day the rate moved (the `fx_change` breakdown: what the money held the day before
 gained or lost, the part of the line's move no flow explains). A view with no foreign currency is unchanged,
-byte for byte.
+byte for byte (the card, chart, Cash Flow, calendar, budgets, spending, trend and income and expenses report are
+compared in a test).
 
-The account page converts its opening balance (the balance the day before the window) at that day's rate; the
-assistant's `list_accounts` fills `balance_primary` as the accounts list does.
+The account page converts its opening balance (the balance the day before the window, for a calendar-month
+window) at that day's rate; the assistant's `list_accounts` fills `balance_primary` as the accounts list does,
+in every workspace (upstream left it empty, also with one currency).
 
 Code: `backend/app/fork/fx_projection.py` (rates by day, the walk) and `fx_projection_hooks.py` (where the views
 call it). Past days are rebuilt per currency through each view's own helpers, so each view keeps its own dates.
@@ -129,15 +132,23 @@ Each one answers a different question than the other views, so making it equal w
   bar shows the saved figure and the line moves by the day's rate; the gap is not in "Exchange-rate change".
   A future row with a typed conversion reads at today's rate until its date.
 - **A row in another currency than its account's, dated after today:** the card, chart and calendar move the
-  balance by its account amount, the Cash Flow by its own amount, both at today's rate.
+  balance by its account amount, the Cash Flow by its own amount, both at today's rate. The line names account
+  currencies only, so a USD purchase on a BRL card changes the figures with no line to explain it.
+- **Monthly totals and a row saved without a conversion:** the card's income and expenses, spending by category,
+  budget actuals, the monthly trend and the income and expenses report read it as upstream does (its own amount,
+  unconverted: 2 USD as R$ 2), while the balances, calendar and Cash Flow read it at its own date's rate.
 - **Cash Flow past days, accrual mode:** a split card row with a part treated as a transfer moves whole on its
   bill date in the rebuilt past (the report's bars still split it).
 - **Account page:** monthly and projected income and expenses convert at today's rate (upstream); only the
-  opening balance reads at its own day's rate.
+  opening balance of a calendar-month window reads at its own day's rate (by bill, today's).
 - **Chart baseline band** (several comparison months): a shape of past months' daily moves, converted at today's
   rate.
 - **Past rates are stored rates only** (no provider call per day); a day before the first stored rate uses the
-  first one, as `_resolve_rate` does.
+  first one, as `_resolve_rate` does. The card for a past month converts through upstream's lookup, which may
+  fetch the provider's exact rate for a day with none stored, so it can differ from the chart on such a day. A
+  past day with no rate at all reads 1:1 without a flag, as upstream's chart.
+- **Cost:** the rebuild reads each view's balance helpers once per currency in view (with three currencies the
+  calendar runs about twice upstream's queries), never once per day.
 - **Rules without an account** (legacy) count everywhere except the calendar, which lists only rules with an
   account.
 - **Baseline mode** (`baseline=true` on the Cash Flow report) with the Securo default method replaces recurring
@@ -155,7 +166,8 @@ Each one answers a different question than the other views, so making it equal w
 - Exchange rates (#20): `test_fx_reconciliation.py` (three currencies with moving rates, a cross-currency transfer
   and pending transfer, a future installment, an unstamped row: every view gives the same balance at the seven
   dates in both modes and scopes; items, bars, budgets and the `fx_change` breakdown; the account page and the
-  assistant; the rates route; a single-currency workspace answers byte for byte as without the rule),
+  assistant; the rates route; a single-currency workspace answers byte for byte as without the rule; no rate for
+  today keeps the saved conversions; an accrual card purchase billed after today at today's rate),
   `test_fx_past_days.py` (the per-currency rebuild forced on every harness component gives the harness's
   balances), `test_fx_projection_calc.py`, the harness component `foreign_rate_moved`, and
   `frontend/src/fork/fx-projection/fx-rule.test.tsx` (the line in English and pt-BR).

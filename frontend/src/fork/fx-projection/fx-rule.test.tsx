@@ -31,6 +31,11 @@ describe('the exchange-rate line (#20)', () => {
     )
   })
 
+  it('keeps the significant digits of a rate below one', () => {
+    const peso = { date: '2026-11-20', primary_currency: 'BRL', rates: [{ currency: 'CLP', rate: 0.0062 }] }
+    expect(fxRuleText(peso, 'en-US', 'en-US', i18n.getFixedT('en'))).toContain('1 CLP = R$0.0062 (Nov 20)')
+  })
+
   it('shows nothing without a foreign currency in view', () => {
     expect(fxRuleText({ ...data, rates: [] }, 'en-US', 'en-US', i18n.getFixedT('en'))).toBeNull()
     renderWithProviders(<FxRuleLine accountIds={['checking']} locale="en-US" dateLocale="en-US" />)

@@ -21,6 +21,7 @@ from app.services import (
 )
 from tests.fork import _budget_data as data
 from tests.fork import _fx_data as fx
+from tests.fork import _projection_data as pdata
 from tests.fork import _projection_views as views
 from tests.fork.test_projection_reconciliation import DATES
 
@@ -154,3 +155,63 @@ async def test_screens_read_todays_rate_of_each_foreign_currency_in_view(
         "/api/fx-rates/projection-rates", params={"account_ids": str(b.checking.id)}, headers=auth_headers,
     )
     assert only_checking.json()["rates"] == []
+
+
+@pytest.mark.asyncio
+async def test_without_a_rate_today_future_items_keep_the_conversion_saved_with_them(
+    session, clean_db, test_user, test_workspace, monkeypatch, client, auth_headers
+):
+    """No USD rate stored at all: today's rate is unknown, so nothing is read 1:1 in its place."""
+    data.pin_today(monkeypatch)
+    ws, user = test_workspace, test_user
+    b = await pdata.Base(session, user, ws).build()
+    travel = await data.account(session, user, ws, "Travel", currency="USD")
+    trips = await b.category("Trips")
+    await b.txn(travel, "10", D(2026, 11, 28), status="pending", amount_primary="50.00", cat=trips)
+    await b.rule(travel, "10", D(2026, 11, 25), cat=trips, amount_primary=Decimal("50.00"))
+
+    calendar = await transaction_calendar_service.get_transaction_calendar(session, ws.id, user.id, month=D(2026, 11, 1))
+    items = {d.date: [i.amount_primary for i in d.items] for d in calendar.days}
+    assert items[D(2026, 11, 28)] == [50.0]
+    assert items[D(2026, 11, 25)] == [50.0]
+    report = await report_service.get_cash_flow_report(session, ws.id, user.id, months=1)
+    assert {p.date: p for p in report.trend}["2026-11-28"].breakdowns["outflow"] == 50.0
+    rates = (await client.get("/api/fx-rates/projection-rates", headers=auth_headers)).json()
+    assert rates["rates"] == []
+
+    async def totals():
+        summary = await dashboard_service.get_summary(session, ws.id, user.id, month=D(2026, 11, 1))
+        budgets = await budget_service.get_budget_vs_actual(session, ws.id, user.id, D(2026, 11, 1))
+        return summary.projected_expenses_primary, [_dump(row) for row in budgets]
+
+    with_rule = await totals()
+    monkeypatch.setattr(fx_projection_hooks, "HOOKS_ON", False)
+    assert await totals() == with_rule
+
+
+@pytest.mark.asyncio
+async def test_accrual_card_purchase_billed_after_today_leaves_at_todays_rate(
+    session, test_user, test_workspace, monkeypatch
+):
+    """A USD card purchase made on 15 Nov (saved at 5.40), billed on 10 Dec. The two bill-date views (the chart
+    and the Cash Flow in accrual mode) take it out on 10 Dec, after today, so at today's 6.00, and today's balance
+    carries no residue of the saved rate. The card, calendar and predictive date it at the purchase, as upstream."""
+    data.pin_today(monkeypatch)
+    await admin_service.set_app_setting(session, "credit_card_accounting_mode", "accrual")
+    ws, user = test_workspace, test_user
+    b = await pdata.Base(session, user, ws).build()
+    await data.usd_rate(session, "BRL", "5.40", when=D(2026, 11, 1))
+    await data.usd_rate(session, "BRL", "6.00", when=data.TODAY)
+    card = await data.account(
+        session, user, ws, "Card", currency="USD", acct_type="credit_card", statement_close_day=1, payment_due_day=10,
+    )
+    await b.txn(card, "100", D(2026, 11, 15), amount_primary="540.00", effective_date=D(2026, 12, 10))
+    want = {D(2026, 11, 19): Decimal("1500.00"), D(2026, 11, 20): Decimal("1500.00"),
+            D(2026, 11, 30): Decimal("1500.00"), D(2026, 12, 10): Decimal("900.00")}
+    wrong = []
+    for on, value in want.items():
+        for view in ("balance_history", "cash_flow"):
+            got = await views.READERS[view](session, ws, user, on, None)
+            if got is not None and got != value:
+                wrong.append(f"{on} {view}: {got} != {value}")
+    assert not wrong, "\n".join(wrong)

@@ -19,7 +19,7 @@ from typing import Optional
 from sqlalchemy import case, select
 
 from app.core.app_clock import app_today
-from app.services.fx_rate_service import RateBook
+from app.services.fx_rate_service import RateBook, _resolve_rate
 from app.fork.fx_projection import BalancePoint, DayRates, balances_in_primary, code, load_day_rates, native_walk
 
 HOOKS_ON = True
@@ -57,8 +57,26 @@ def _foreign(currencies: list[str], primary: str) -> bool:
     return any(code(c) != code(primary) for c in currencies)
 
 
-def _today_rates(session, rates):
-    return rates if rates is not None else RateBook(session)
+class TodayRates(RateBook):
+    """Today's rates for one read, like upstream's book, but ``known`` answers None where no rate resolves
+    (upstream's book answers 1, which would replace a conversion the user typed with a 1:1 one)."""
+
+    def __init__(self, session) -> None:
+        super().__init__(session)
+        self._known: dict[tuple[str, str], Optional[Decimal]] = {}
+
+    async def known(self, from_currency: str, to_currency: str) -> Optional[Decimal]:
+        key = (code(from_currency), code(to_currency))
+        if key not in self._known:
+            self._known[key] = await _resolve_rate(self._session, key[0], key[1], None)
+        return self._known[key]
+
+
+async def _at_today(session, rates, amount, currency: str, primary: str) -> Optional[Decimal]:
+    """``amount`` at today's rate; None when there is none (each hook then keeps upstream's answer)."""
+    book = rates if isinstance(rates, TodayRates) else TodayRates(session)
+    rate = await book.known(currency, primary)
+    return None if rate is None else (Decimal(str(amount)) * rate).quantize(Decimal("0.01"))
 
 
 async def forecast_row(session, viewer, tx, rates=None) -> Optional[Decimal]:
@@ -67,10 +85,9 @@ async def forecast_row(session, viewer, tx, rates=None) -> Optional[Decimal]:
     Upstream reads the conversion saved with the row, at the rate of the day it was saved.
     """
     if HOOKS_ON and code(tx.currency) != code(viewer.currency):
-        converted, _ = await _today_rates(session, rates).convert(
-            Decimal(str(tx.amount)), code(tx.currency), viewer.currency,
-        )
-        return converted
+        converted = await _at_today(session, rates, tx.amount, tx.currency, viewer.currency)
+        if converted is not None:
+            return converted
     return await viewer.convert(
         session, tx.user_id, tx.amount_primary, tx.date, currency=tx.currency, amount=tx.amount,
     )
@@ -80,10 +97,8 @@ async def forecast_item(session, tx, primary: str, shown: float, rates=None) -> 
     """A listed pending or future-dated row's amount: its own amount at today's rate (upstream: ``shown``)."""
     if not HOOKS_ON or code(tx.currency) == code(primary):
         return shown
-    converted, _ = await _today_rates(session, rates).convert(
-        abs(Decimal(str(tx.amount))), code(tx.currency), code(primary),
-    )
-    return float(converted)
+    converted = await _at_today(session, rates, abs(Decimal(str(tx.amount))), tx.currency, primary)
+    return shown if converted is None else float(converted)
 
 
 async def posted_item(session, tx, primary: str, shown: float) -> float:
@@ -94,15 +109,21 @@ async def posted_item(session, tx, primary: str, shown: float) -> float:
     return shown if own_date is None else float(own_date)
 
 
-def dated_ahead(moved_on: date, currency: str, primary: str) -> bool:
-    """A posted foreign row dated after today: it moves at today's rate, not the one saved with it."""
-    return HOOKS_ON and moved_on > app_today() and code(currency) != code(primary)
-
-
-async def posted_flow(session, amount, currency: str, primary: str, moved_on: date, to_primary) -> float:
-    """A posted row the Cash Flow converts itself: saved without a conversion, at its own date; dated ahead,
-    at today's rate (``to_primary``, upstream's conversion for both)."""
-    own_date = await unstamped_row(session, amount, currency, primary, moved_on)
+async def posted_flow(
+    session, amount, stamp, currency: str, primary: str, moves_on: date, dated: date, to_primary,
+) -> float:
+    """A posted row's Cash Flow amount. ``moves_on`` is the day it moves the balance (in accrual mode a card
+    purchase's bill date). After today, its own amount at today's rate; before, the saved conversion, or the
+    rate of its own date (``dated``) when none was saved. Upstream: the saved one, else ``to_primary``."""
+    if not HOOKS_ON or code(currency) == code(primary):
+        return float(stamp) if stamp is not None else await to_primary(Decimal(str(amount or 0)), currency)
+    if moves_on > app_today():
+        converted = await _at_today(session, None, abs(Decimal(str(amount or 0))), currency, primary)
+        if converted is not None:
+            return float(converted)
+    if stamp is not None:
+        return float(stamp)
+    own_date = await unstamped_row(session, amount, currency, primary, dated)
     if own_date is not None:
         return float(own_date)
     return await to_primary(Decimal(str(amount or 0)), currency)
@@ -164,12 +185,16 @@ async def fill_balances_primary(session, user_id: uuid.UUID, rows: list[dict]) -
             row["balance_primary"] = row.get("current_balance")
 
 
-def rule_stamp(rule):
-    """The conversion a schedule's occurrences show: none, so each reads at today's rate.
+async def rule_stamp(session, rule, primary: str, rates=None):
+    """The conversion a schedule's occurrences show: its own amount at today's rate, or the saved one when
+    there is no rate today.
 
     Upstream shows the one saved at the schedule's start, and a transfer leg inherits its schedule's.
     """
-    return None if HOOKS_ON else rule.amount_primary
+    if not HOOKS_ON or code(rule.currency) == code(primary):
+        return rule.amount_primary
+    converted = await _at_today(session, rates, abs(Decimal(str(rule.amount))), rule.currency, primary)
+    return rule.amount_primary if converted is None else converted
 
 
 async def unstamped_row(session, amount, currency: str, primary: str, on: date) -> Optional[Decimal]:
@@ -350,17 +375,22 @@ def add_fx_change(trend, past: Optional[CashFlowPast], interval: str) -> None:
 
 
 async def today_rates(session, workspace_id, primary: str, account_ids) -> tuple[date, list[tuple[str, Decimal]]]:
-    """Today's rate of each foreign currency in view, the one every future item uses (the screen line)."""
+    """Today's rate of each foreign currency in view, the one every future item uses (the screen line).
+
+    A currency with no rate is left out: its items keep their saved conversion, so there is no rule to state.
+    """
     today = app_today()
-    book = RateBook(session)
+    book = TodayRates(session)
     rates = []
     for currency in sorted({code(c) for c in await view_currencies(session, workspace_id, account_ids)}):
         if currency != code(primary):
-            rates.append((currency, await book.rate(currency, code(primary))))
+            rate = await book.known(currency, primary)
+            if rate is not None:
+                rates.append((currency, rate))
     return today, rates
 
 
 __all__ = [
-    "HOOKS_ON", "ONLY_OWN", "CashFlowPast", "DayRates", "RateBook", "dated_ahead", "posted_flow", "add_fx_change", "calendar_past", "cash_flow_past",
+    "HOOKS_ON", "ONLY_OWN", "CashFlowPast", "DayRates", "RateBook", "TodayRates", "posted_flow", "add_fx_change", "calendar_past", "cash_flow_past",
     "chart_past", "forecast_item", "forecast_row", "fill_balances_primary", "opening_rate", "posted_item", "predictive_rules", "rule_stamp", "today_rates", "unstamped_row", "view_currencies",
 ]

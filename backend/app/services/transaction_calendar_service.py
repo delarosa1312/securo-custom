@@ -30,7 +30,7 @@ from app.services._query_filters import reporting_date_col, reporting_date_value
 from app.fork import fx_projection_hooks as fork_fx  # fork #20
 from app.fork import recurring_transfers as fork_transfers
 from app.services.admin_service import get_credit_card_accounting_mode
-from app.services.fx_rate_service import RateBook, convert as fx_convert  # fork #20: RateBook
+from app.services.fx_rate_service import convert as fx_convert
 from app.services.viewer_currency import ViewerCurrency, viewer_currency
 from app.services.recurring_transaction_service import (
     adjust_weekend_date,
@@ -195,7 +195,7 @@ async def get_transaction_calendar(
         range_date_col=activity_date_col,
         future_date_col=Transaction.date,
     )
-    fx_today = RateBook(session)  # fork #20: one rate per currency for the forecast rows
+    fx_today = fork_fx.TodayRates(session)  # fork #20: one rate per currency for the forecast rows
     for tx in forecast_rows:
         activity_date = _activity_date(tx, date_basis, accounting_mode)
         if activity_date not in days:
@@ -646,6 +646,7 @@ async def _project_recurring_items(
     deltas: dict[date, float] = {}
     carried_delta = 0.0
     tomorrow = app_today() + timedelta(days=1)
+    fx_rule = fork_fx.TodayRates(session)  # fork #20: one rate per currency for the schedules
     for rec in recurring_rows:
         if rec.account_id is None:
             continue
@@ -661,7 +662,8 @@ async def _project_recurring_items(
         category = rec.category
         account = rec.account
         amount_primary = await _positive_primary_amount(
-            session, rec.amount, rec.currency, primary_currency, fork_fx.rule_stamp(rec)  # fork #20
+            session, rec.amount, rec.currency, primary_currency,
+            await fork_fx.rule_stamp(session, rec, primary_currency, fx_rule),  # fork #20
         )
         signed_delta = amount_primary if rec.type == "credit" else -amount_primary
         is_transfer = bool(category and category.treat_as_transfer) or fork_transfers.is_transfer_leg(rec)

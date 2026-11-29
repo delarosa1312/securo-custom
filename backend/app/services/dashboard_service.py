@@ -751,7 +751,7 @@ async def get_summary(
             projected_income_primary += float(proj_converted)
         else:
             projected_expenses_primary += float(proj_converted)
-    fx_today = RateBook(session)  # fork #20: one rate per currency for the forecast rows
+    fx_today = fork_fx.TodayRates(session)  # fork #20: one rate per currency for the forecast rows
     for tx in forecast_transactions:
         pnl_ratio = user_pnl_ratio(tx)
         if not pnl_ratio:
@@ -1057,7 +1057,7 @@ async def get_spending_by_category(
         {} if filtered
         else await forecast_owner_share_fractions(session, user_id, forecast_transactions)
     )
-    fx_today = RateBook(session)  # fork #20: one rate per currency for the forecast rows
+    fx_today = fork_fx.TodayRates(session)  # fork #20: one rate per currency for the forecast rows
     for tx in forecast_transactions:
         if tx.type != "debit":
             continue
@@ -1178,7 +1178,7 @@ async def get_monthly_trend(
         {} if filtered
         else await forecast_owner_share_fractions(session, user_id, forecast_transactions)
     )
-    fx_today = RateBook(session)  # fork #20: one rate per currency for the forecast rows
+    fx_today = fork_fx.TodayRates(session)  # fork #20: one rate per currency for the forecast rows
     for tx in forecast_transactions:
         pnl_ratio = user_pnl_ratio(tx)
         if not pnl_ratio:

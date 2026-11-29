@@ -39,7 +39,7 @@ from app.services.dashboard_service import (
     _get_forecast_transactions,
     _get_recurring_projections,
 )
-from app.services.fx_rate_service import RateBook, convert  # fork #20: RateBook
+from app.services.fx_rate_service import convert
 from app.fork import fx_projection_hooks as fork_fx  # fork #20
 from app.core.config import get_settings
 
@@ -461,7 +461,7 @@ async def get_budget_vs_actual(
     forecast_fractions = await forecast_owner_share_fractions(
         session, user_id, forecast_transactions
     )
-    fx_today = RateBook(session)  # fork #20: one rate per currency for the forecast rows
+    fx_today = fork_fx.TodayRates(session)  # fork #20: one rate per currency for the forecast rows
     for tx in forecast_transactions:
         parts = [part for part in user_pnl_parts(tx) if part[0] is not None]
         if not parts:
@@ -579,7 +579,7 @@ async def get_budget_vs_actual(
     prev_forecast_fractions = await forecast_owner_share_fractions(
         session, user_id, prev_forecast_transactions
     )
-    fx_today = RateBook(session)  # fork #20: one rate per currency for the forecast rows
+    fx_today = fork_fx.TodayRates(session)  # fork #20: one rate per currency for the forecast rows
     for tx in prev_forecast_transactions:
         parts = [part for part in user_pnl_parts(tx) if part[0] is not None]
         if not parts:
