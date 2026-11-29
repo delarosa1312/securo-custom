@@ -334,7 +334,7 @@ s() { docker ps -aq --filter "label=com.docker.compose.project=$U" --filter "lab
 docker exec "$(s db)" psql -U postgres -d securo -Atc 'select version_num from alembic_version order by 1'
 docker ps -a --filter "label=com.docker.compose.project=$U" --format '{{.Label "com.docker.compose.service"}} | {{.Image}} | {{.Status}}'
 docker exec "$(s db)" psql -U postgres -d securo -Atc 'select count(*) from users'
-docker logs "$(s migrate)" > ~/securo-migrate-$(date +%Y%m%d-%H%M).log 2>&1; grep -E 'Running|Error|FAILED' ~/securo-migrate-*.log | tail -20
+L=~/securo-migrate-$(date +%Y%m%d-%H%M).log; docker logs "$(s migrate)" > "$L" 2>&1; grep -E 'Running|Error|FAILED' "$L" | tail -20
 docker exec "$(s db)" psql -U postgres -d securo -Atc "select pid, state, wait_event_type, now() - xact_start, left(query, 60) from pg_stat_activity where datname = 'securo' and pid <> pg_backend_pid()"
 ```
 
