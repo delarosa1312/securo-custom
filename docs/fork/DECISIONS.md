@@ -322,6 +322,45 @@ consequence for later syncs: the fork's copies of upstream code (F-005's success
 estimate's read) must be compared with upstream's at every sync; this one lacked the workspace-category rule (#1890),
 the viewer's currency (#1849) and the amount bound (#1873), added here.
 
+## D-020 MCP deletion: upstream's delete services, a preview that names side effects, pending parcels only (2026-11-29, #33)
+
+An assistant connected through MCP could record refunds but not cancel the rest of an installment purchase: no
+tool deleted a transaction. Two proposals now do, through the services the screen uses, so no deletion rule exists
+only for MCP:
+
+- `propose_delete_transaction` is the screen's single delete (`delete_transaction`, scope "this"). The screen deletes
+  without a warning; the preview lists the rows that go (a transfer's other leg too), the count and total the
+  purchase will store (D-017), and what else follows: an invoice it pays reopens, a bank row may come back on the
+  next sync, a recurring occurrence reads as removed, group balances change. Refusals stay the service's (a
+  mortgage principal row) and the write gate is every proposal's (an external caller with a write role).
+- `propose_cancel_installments` is the screen's "Delete selected" (`bulk_delete_transactions`) over the parcels
+  still to come of one series made in Securo: pending, dated after today and not marked paid; from one parcel on,
+  or the ones named. Securo creates every parcel after the first as pending and nothing posts it when its date
+  passes, so a pending parcel dated today or earlier may already be on a bill: it is kept and the preview says why.
+  No posted parcel, no "all" scope (the screen's "This and future" keeping paid parcels is #44). It refuses a
+  parcel whose delete reaches beyond its row (a transfer leg, an invoice payment, a mortgage breakdown, a recurring
+  match, a bank row): that one goes through the single delete, whose preview names the side effect.
+- The apply picks the parcels again with the series locked in parcel order (as F-007's recompute locks them) and
+  reads them fresh; the response describes that pick, so a parcel posted meanwhile is kept and not reported as
+  cancelled. Confirming with the preview's `transaction_ids` turns such a change into a refusal. Before calling
+  upstream's service the session's identity map is emptied: the session does not expire objects on commit, so
+  the service's locked read would otherwise get the preview's copy (a transfer linked meanwhile would lose only one
+  leg). A transfer whose other leg is in another workspace is refused: upstream finds the leg by pair id alone.
+  PostgreSQL tests hold these races.
+- Over REST the same code answers `GET /api/transactions/{id}/delete-impact` (the preview of upstream's delete) and
+  `POST /api/transactions/{id}/cancel-installments` (with `preview`), so the cancellation's rules are not MCP's
+  alone; plain `bulk-delete` stays upstream's "Delete selected".
+- A repeated refund (a retried call) is the risk of recording refunds through MCP. `propose_create_transaction`'s
+  preview lists a row already recorded with the same account, type, amount, currency, date and description
+  (`already_recorded`) and rows of the same account, type and amount within three days (`similar_recorded`); its
+  apply refuses the exact repeat unless `allow_duplicate=true` (Matheus, 2026-11-29). Check then insert: two
+  applies at the same moment are not serialized. The screen still lets people type identical rows.
+- In Securo's own chat the two tools render a card like F-005's, marked "Deletes": the rows that go, for a
+  cancellation the parcels that stay and why, the purchase's count and total after, and Apply, which calls the
+  previewed route only (the cancellation with the parcels it listed). Matheus's choice, 2026-11-29.
+- No refund action and no new model: a credit in the purchase's category plus the cancellation nets the purchase
+  to 0.00 in every view. A refund-to-purchase link would need a table of its own (findings on #33).
+
 ## D-021 Recovery starts from the database revision; production's starting point is read (2026-11-29, #40)
 
 Context: `DEPLOY.md` said a failed `migrate` changed nothing and assumed production ran stock `v0.22.0` (D-001).
