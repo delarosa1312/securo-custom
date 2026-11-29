@@ -38,6 +38,7 @@ def test_methods_on_the_outlier_dataset(method, expected):
 def test_marked_transaction_leaves_the_mean():
     lines = _lines(catering_left_out="transaction")
     assert est.estimate("mean", _totals(lines)) == D("1213.33")
+    assert est.estimate("median", _totals(lines)) == D("1205.00")  # (1,200 + 1,210) / 2
     aug = est.month_history(lines, WINDOW)[3]
     assert (aug.spending, aug.left_out_total, aug.counted()) == (D("6400"), D("5200"), D("1200"))
 

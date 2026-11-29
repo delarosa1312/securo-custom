@@ -102,6 +102,7 @@ November so far: Living 900.
 | Median | the two middle months (1,210 + 1,240) / 2 = 1,225.00 | 325.00, 32.50 a day | 1,225.00 |
 | Trimmed mean | without 1,150 and 6,400: 1,232.50 | 332.50, 33.25 a day | 1,232.50 |
 | Mean, catering marked | 7,280 / 6 = 1,213.33 | 313.33, 31.33 or 31.34 a day | 1,213.33 |
+| Median, catering marked | (1,200 + 1,210) / 2 = 1,205.00 | 305.00, 30.50 a day | 1,205.00 |
 
 Rent keeps counting 1,500 on the 5th of each month from its rule, once.
 

@@ -252,9 +252,14 @@ days / 90, on top of the schedules). One exceptional expense moves both for mont
 - **Exclusions never write to a transaction or category.** A mark is a row in `forecast_transaction_exclusions`
   (unique per transaction, deleted with it); category exclusions likewise. Both also apply to `securo`, which then
   averages without them; no report of the past reads them.
-- **Refunds** net per category and month, floored at zero; uncategorized credits never net (Q-A). The current
-  month adds the monthly amount minus what was already spent, from tomorrow (Q-B). Amounts spread evenly per day,
-  as F-002.
+- **Refunds** net per category and month, floored at zero; uncategorized credits never net, and a reimbursement
+  booked in another category does not net (the user marks the purchase instead) (Q21). The current month adds the
+  monthly amount minus what was already spent, from tomorrow, never below zero (Q22). Amounts spread evenly per
+  day, as F-002.
+- **Screens.** A settings button beside "Include estimate" on the Cash Flow opens "Estimate settings" with the
+  resulting monthly figure; no Workspace settings section (Q23). "Leave out of forecasts" sits under "Exclude from
+  reports" in the transaction dialog, and Estimate settings lists the period's ten largest expenses with tick
+  boxes (Q24).
 - **Explanation.** Responses carry `discretionary_estimate` only when F-003 changed the number (D-009 pattern);
   `GET /api/forecast/discretionary-estimate` and MCP `get_discretionary_estimate` explain and preview.
 
