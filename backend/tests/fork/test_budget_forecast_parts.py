@@ -7,6 +7,7 @@ import pytest
 
 from app.fork import budget_parts
 from app.fork.budget_forecast import scheduled_parts
+from app.fork.budget_forecast_schemas import CashFlowBudgetResponse
 from app.services import budget_service
 from app.services.report_service import get_cash_flow_report
 
@@ -22,6 +23,7 @@ def today(monkeypatch):
 
 async def _explanation(session, ws, user, months=2):
     report = await get_cash_flow_report(session, ws.id, user.id, months=months, budget_forecast=True)
+    assert isinstance(report, CashFlowBudgetResponse)
     return report.budget_forecast
 
 
@@ -110,7 +112,8 @@ async def test_refunds_posted_above_the_months_spending(session, test_user, test
 
 @pytest.mark.asyncio
 async def test_a_scheduled_refund_larger_than_the_months_spending(session, test_user, test_workspace, today):
-    """Posted 50; a pending refund of 80. The month nets below zero and the service floors it."""
+    """Posted 50; a pending refund of 80. The month nets below zero and the service floors it: the refund nets
+    only down to zero, and nothing reads as a refund posted."""
     ws, user = test_workspace, test_user
     acct = await _account(session, user, ws)
     restaurants = await data.category(session, user, ws, "Restaurants")
@@ -119,7 +122,7 @@ async def test_a_scheduled_refund_larger_than_the_months_spending(session, test_
     await data.txn(session, user, ws, acct, "80", D(2026, 11, 25), "credit", cat=restaurants, status="pending")
 
     november = _category(await _explanation(session, ws, user, months=1), "2026-11", "Restaurants")
-    assert _parts(november) == (Decimal("-80.00"), Decimal("0.00"), Decimal("30.00"), Decimal("-50.00"))
+    assert _parts(november) == (Decimal("-50.00"), Decimal("0.00"), Decimal("0.00"), Decimal("-50.00"))
 
 
 @pytest.mark.asyncio
@@ -181,7 +184,11 @@ async def test_the_budgets_page_is_unchanged_and_records_nothing(session, test_u
         ("33.33", "11.111", "22.224", ("11.11", "22.22", "0.00")),
         ("33.34", "11.111", "22.224", ("11.11", "22.23", "0.00")),
         ("30.00", "0", "60", ("0.00", "60.00", "-30.00")),
-        ("-50.00", "-80", "0", ("-80.00", "0.00", "30.00")),
+        # Floored at zero: the rest comes off the scheduled credits, never shows as a refund posted.
+        ("-50.00", "-80", "0", ("-50.00", "0.00", "0.00")),
+        ("-20.00", "-15", "-40", ("0.00", "-20.00", "0.00")),
+        # A posted refund of 30 covering a recurring 20: floored at zero, the refund explains it.
+        ("0.00", "0", "20", ("0.00", "20.00", "-20.00")),
     ],
 )
 def test_scheduled_parts_add_up_to_the_cent(scheduled, payments, recurring, want):

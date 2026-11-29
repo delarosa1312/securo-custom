@@ -11,6 +11,9 @@ export interface BudgetForecastCategory {
   budget: string
   posted: string
   scheduled: string
+  scheduled_payments: string
+  recurring: string
+  refunds_posted: string
   remaining: string
   forecast: string
 }
@@ -23,6 +26,9 @@ export interface BudgetForecastMonth {
   budget: string
   posted: string
   scheduled: string
+  scheduled_payments: string
+  recurring: string
+  refunds_posted: string
   remaining: string
   forecast: string
   categories: BudgetForecastCategory[]

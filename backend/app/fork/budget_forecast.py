@@ -15,8 +15,8 @@ Rules (decided by Matheus, ledger Q4):
 
 Scheduled spending is shown in parts (#34): scheduled payments (pending and
 future rows, installments), recurring occurrences, and refunds posted (what
-posted refunds above the month's spending, or a month that nets below zero,
-take off it). The parts add up exactly to the scheduled figure.
+posted refunds above the month's spending take off it). The parts add up
+exactly to the scheduled figure.
 """
 from __future__ import annotations
 
@@ -109,13 +109,21 @@ class CategoryPlan:
 def scheduled_parts(scheduled: Decimal, payments: Decimal, recurring: Decimal) -> tuple[Decimal, Decimal, Decimal]:
     """Scheduled payments, recurring and refunds posted, to the cent, adding up exactly to ``scheduled``.
 
-    What the two parts do not explain is refunds posted (the posted net below zero, or a month that nets below
-    zero, floored by the budget service). Under a cent it is rounding, and goes to the larger part.
+    What the two parts do not explain is refunds posted: the posted net below zero. A month the service floors
+    at zero leaves a positive rest instead; it comes off the parts holding the scheduled credits, so a scheduled
+    refund nets only down to zero. Under a cent it is rounding, and goes to the larger part.
     """
     rest = scheduled - payments - recurring
     if abs(rest) >= CENT:
         payments, recurring = to_cents(payments), to_cents(recurring)
-        return payments, recurring, scheduled - payments - recurring
+        rest = scheduled - payments - recurring
+        if rest > ZERO:
+            # The credits exceed |rest| whenever the floor caused it, so nothing is left over.
+            taken = min(rest, max(-payments, ZERO))
+            payments, rest = payments + taken, rest - taken
+            taken = min(rest, max(-recurring, ZERO))
+            recurring, rest = recurring + taken, rest - taken
+        return payments, recurring, rest
     payments, recurring = to_cents(payments), to_cents(recurring)
     residue = scheduled - payments - recurring
     if abs(recurring) > abs(payments):

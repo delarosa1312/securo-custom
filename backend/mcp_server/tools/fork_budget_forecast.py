@@ -13,7 +13,10 @@ BUDGET_FORECAST_PARAMETER: dict[str, Any] = {
         "scheduled spending, never below zero, spread evenly per day (this month from tomorrow, later "
         "months over all their days) and subtracted from the projected balance. Each trend point gains "
         "`budget_outflow`, the summary gains `budgetExpenses`, and `budget_forecast` explains every month "
-        "and category (budget, posted, scheduled, remaining, forecast). Nothing is written."
+        "and category (budget, posted, scheduled, remaining, forecast). `scheduled` is the sum of "
+        "`scheduled_payments` (pending and future rows, installments), `recurring` (the rules' occurrences and "
+        "the pending rows they generated) and `refunds_posted` (posted refunds above the month's spending). "
+        "Nothing is written."
     ),
 }
 

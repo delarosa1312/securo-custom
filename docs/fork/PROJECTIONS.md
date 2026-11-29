@@ -105,6 +105,30 @@ Each one answers a different question than the other views, so making it equal w
   rules and adds the estimate as spending, so every scheduled move counts as above
   (`test_discretionary_estimate_reconciliation.py`).
 
+## Budget explanation in the Cash Flow (F-002, #34)
+
+With "Include budgets", the Cash Flow explains each month and budgeted category as budget, posted, scheduled
+payments, recurring, refunds posted (only in a month that has some), remaining and in forecast (screen, `GET
+/api/reports/cash-flow?budget_forecast=true` field `budget_forecast`, MCP `get_cash_flow`). The three parts add up
+to `scheduled` to the cent, which REST and MCP still return; no total changes.
+
+- **Scheduled payments:** pending and future-dated rows of the category in the month, installments included. A
+  scheduled refund nets inside it.
+- **Recurring:** the month's recurring occurrences, and a pending row a rule already generated (source
+  `recurring`), since it is that rule's occurrence (Q2). A recurring refund nets inside it.
+- **Refunds posted:** posted refunds above the month's spending (posted shows 0 and the refund shows here).
+  Example: Restaurants posted net -30 after a refund, plus a recurring 60: posted 0, recurring 60, refunds posted
+  -30, scheduled 30.
+- **A month that nets below zero** is floored at zero by the budget, so a scheduled refund larger than the month's
+  spending nets only down to zero: posted 50 and a pending refund of 80 read as scheduled payments -50, not -80.
+- A difference under a cent is rounding and goes to the larger part.
+- **Not in any part:** card bill and loan payments, which are transfers that budgets never count.
+
+The parts are recorded as `budget_service.get_budget_vs_actual` adds each amount to the month's projection (fork
+code `app/fork/budget_parts.py`), so they follow its conversion, splits and group shares exactly. Example: Food
+budget 600 in December, a pending one-off order of 40, a weekly box of 25 from the 7th: scheduled payments 40,
+recurring 100, remaining 460.
+
 ## Tests
 
 - `backend/tests/fork/test_projection_reconciliation.py`: one synthetic base plus one component at a time; every
@@ -119,6 +143,7 @@ Each one answers a different question than the other views, so making it equal w
   spending, refunds and bill payments, detector scope), `test_projection_rate_lookups.py`,
   `test_projection_reconciliation_postgres.py` (the harness on PostgreSQL),
   `test_budget_forecast_report.py` (scheduled and recurring refunds, occurrences dated today or earlier),
+  `test_budget_forecast_parts.py` (the explanation's parts, #34),
   `test_calendar_invoice_items.py` (invoice rows), `test_net_worth_order.py`,
   `frontend/src/fork/projection-consistency/upcoming-widget.test.tsx` (workspace date),
   `calendar-item-description.test.ts` (invoice row in English and pt-BR).
