@@ -23,6 +23,8 @@ import type { ProposalKind, ProposalData, TransferLeg } from '@/lib/agent-propos
 import { applySetAccountAvailable, setAccountAvailableSummary } from '@/fork/available-balance/proposal'
 import { applyRecurringTransfer, isRecurringTransferKind, recurringTransferSummary, recurringTransferTitle } from '@/fork/recurring-transfers/proposal'
 import { applyRecurringLifecycle, isRecurringLifecycleKind, recurringLifecycleSummary, recurringLifecycleTitle } from '@/fork/recurring-lifecycle/proposal'
+import { applyTransactionDelete, isTransactionDeleteKind, transactionDeleteSummary, transactionDeleteTitle } from '@/fork/transaction-delete/proposal'
+import { TransactionDeleteList } from '@/fork/transaction-delete/preview-list'
 
 interface Props {
   toolCallId: string
@@ -121,11 +123,12 @@ export function ProposalCard({ toolCallId, data }: Props) {
                   : 'bg-amber-200/70 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200',
               )}
             >
-              {isApplied ? t('agents.proposal.applied') : t('agents.proposal.label')}
+              {isApplied ? t('agents.proposal.applied') : isTransactionDeleteKind(kind) ? t('fork.transactionDelete.proposal.pill') : t('agents.proposal.label')}
             </span>
           </div>
           <div className="mt-1 text-muted-foreground text-[13px] leading-snug">{summary}</div>
           <SplitPreview proposed={data.proposed} />
+          {isTransactionDeleteKind(kind) && <TransactionDeleteList kind={kind} data={data} />}{/* fork #33 */}
         </div>
         <div className="shrink-0 flex items-center gap-1.5">
           {isApplied ? (
@@ -171,6 +174,7 @@ function kindTitle(kind: ProposalKind, t: ReturnType<typeof useTranslation>['t']
   if (kind === 'set_account_available') return t('fork.availableBalance.proposal.title')
   if (isRecurringTransferKind(kind)) return recurringTransferTitle(kind, t) // fork F-004
   if (isRecurringLifecycleKind(kind)) return recurringLifecycleTitle(kind, t) // fork F-005
+  if (isTransactionDeleteKind(kind)) return transactionDeleteTitle(kind, t) // fork #33
   return t(`agents.proposal.kind.${kind}`)
 }
 
@@ -217,6 +221,7 @@ function renderSummary(
   const tgt = (d.target || {}) as Record<string, unknown>
   if (isRecurringTransferKind(kind)) return recurringTransferSummary(kind, d, t, fmt) // fork F-004
   if (isRecurringLifecycleKind(kind)) return recurringLifecycleSummary(kind, d, t, fmt) // fork F-005
+  if (isTransactionDeleteKind(kind)) return transactionDeleteSummary(kind, d, t, fmt) // fork #33
   switch (kind) {
     case 'categorize':
       return t('agents.proposal.summary.categorize', {
@@ -471,6 +476,7 @@ async function applyProposal(data: ProposalData): Promise<string | void> {
   const p = (data.proposed || {}) as Record<string, unknown>
   if (isRecurringTransferKind(data.kind)) return applyRecurringTransfer(data.kind, data) // fork F-004
   if (isRecurringLifecycleKind(data.kind)) return applyRecurringLifecycle(data) // fork F-005
+  if (isTransactionDeleteKind(data.kind)) return applyTransactionDelete(data.kind, data) // fork #33
   switch (data.kind) {
     case 'categorize': {
       const ids = (data.affected || []).map((a) => a.id)

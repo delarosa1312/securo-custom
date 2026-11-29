@@ -47,6 +47,14 @@ def takes_new_split(row: Transaction, anchor_id: uuid.UUID, apply_to: str) -> bo
     return row.id == anchor_id or not _paid_ahead(row, apply_to)
 
 
+def series_figures(rows: list[Transaction]) -> tuple[int, Decimal] | None:
+    """The count and total a series stores from the parcels it has (Q26); None when no parcel is left."""
+    numbers = [row.installment_number for row in rows if row.installment_number is not None]
+    if not numbers:
+        return None
+    return max(numbers), sum((row.amount for row in rows), Decimal("0"))
+
+
 async def series_to_resync(
     session: AsyncSession, workspace_id: uuid.UUID, transaction_ids: list[uuid.UUID]
 ) -> set[uuid.UUID]:
@@ -95,11 +103,10 @@ async def resync_after_delete(
                 .with_for_update()
             )
             rows = list(result.scalars().all())
-            numbers = [row.installment_number for row in rows if row.installment_number is not None]
-            if not numbers or any(row.source == "sync" for row in rows):
+            figures = series_figures(rows)
+            if figures is None or any(row.source == "sync" for row in rows):
                 continue
-            count = max(numbers)
-            total = sum((row.amount for row in rows), Decimal("0"))
+            count, total = figures
             for row in rows:
                 row.total_installments = count
                 row.installment_total_amount = total
