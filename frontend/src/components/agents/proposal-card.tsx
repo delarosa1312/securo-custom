@@ -25,6 +25,9 @@ import { applyRecurringTransfer, isRecurringTransferKind, recurringTransferSumma
 import { applyRecurringLifecycle, isRecurringLifecycleKind, recurringLifecycleSummary, recurringLifecycleTitle } from '@/fork/recurring-lifecycle/proposal'
 import { applyTransactionDelete, isTransactionDeleteKind, transactionDeleteSummary, transactionDeleteTitle } from '@/fork/transaction-delete/proposal'
 import { TransactionDeleteList } from '@/fork/transaction-delete/preview-list'
+import { createChecked } from '@/fork/repeat-guard/create-checked'
+import { RecordedList } from '@/fork/repeat-guard/recorded-list'
+import { useRepeatGuard } from '@/fork/repeat-guard/use-repeat-guard'
 
 interface Props {
   toolCallId: string
@@ -54,9 +57,10 @@ export function ProposalCard({ toolCallId, data }: Props) {
   const initiallyApplied = loadApplied()[toolCallId]
   const [appliedAt, setAppliedAt] = useState<number | null>(initiallyApplied?.ts ?? null)
   const [showJson, setShowJson] = useState(false)
+  const repeat = useRepeatGuard(data) // fork #53
 
   const apply = useMutation({
-    mutationFn: () => applyProposal(data),
+    mutationFn: () => applyProposal(data, repeat.flagged),
     onSuccess: (ref) => {
       persistApplied(toolCallId, typeof ref === 'string' ? ref : undefined)
       setAppliedAt(Date.now())
@@ -74,6 +78,7 @@ export function ProposalCard({ toolCallId, data }: Props) {
       ].forEach((key) => qc.invalidateQueries({ queryKey: [key] }))
     },
     onError: (err: unknown) => {
+      if (repeat.caught(err)) return // fork #53: the card now shows the row found and asks "Add anyway"
       const detail = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail
       toast.error(detail || t('agents.proposal.applyFailed'))
     },
@@ -129,6 +134,7 @@ export function ProposalCard({ toolCallId, data }: Props) {
           <div className="mt-1 text-muted-foreground text-[13px] leading-snug">{summary}</div>
           <SplitPreview proposed={data.proposed} />
           {isTransactionDeleteKind(kind) && <TransactionDeleteList kind={kind} data={data} />}{/* fork #33 */}
+          {!isApplied && <RecordedList fields={repeat.fields} flagged={repeat.flagged} />}{/* fork #53 */}
         </div>
         <div className="shrink-0 flex items-center gap-1.5">
           {isApplied ? (
@@ -137,13 +143,19 @@ export function ProposalCard({ toolCallId, data }: Props) {
               {t('agents.proposal.applied')}
             </span>
           ) : (
-            <Button size="sm" onClick={() => apply.mutate()} disabled={apply.isPending}>
+            <Button
+              size="sm"
+              onClick={() => apply.mutate()}
+              disabled={apply.isPending}
+              variant={repeat.flagged ? 'outline' : undefined}
+              className={repeat.flagged ? 'border-amber-500 text-amber-700 dark:text-amber-300' : undefined}
+            >
               {apply.isPending ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin me-1.5" />
               ) : (
                 <Check className="h-3.5 w-3.5 me-1.5" />
               )}
-              {t('agents.proposal.apply')}
+              {repeat.flagged ? t('fork.repeatGuard.addAnyway') : t('agents.proposal.apply')}
             </Button>
           )}
         </div>
@@ -472,7 +484,7 @@ function rejectNameCollision(data: ProposalData): void {
 // Returns a string ref (id of the new entity) when available — used as a
 // breadcrumb in the localStorage record so a future "view created entity"
 // affordance can deep-link to it.
-async function applyProposal(data: ProposalData): Promise<string | void> {
+async function applyProposal(data: ProposalData, allowDuplicate = false): Promise<string | void> {
   const p = (data.proposed || {}) as Record<string, unknown>
   if (isRecurringTransferKind(data.kind)) return applyRecurringTransfer(data.kind, data) // fork F-004
   if (isRecurringLifecycleKind(data.kind)) return applyRecurringLifecycle(data) // fork F-005
@@ -557,7 +569,8 @@ async function applyProposal(data: ProposalData): Promise<string | void> {
           }
         : undefined
       const linesPayload = categoryLinesPayload(p)
-      const t = await transactions.create({
+      // fork #53: the checked create refuses an exact repeat unless the card asked "Add anyway".
+      const t = await createChecked({
         description: String(p.description),
         amount: Number(p.amount),
         currency: (p.currency as string) || undefined,
@@ -568,7 +581,7 @@ async function applyProposal(data: ProposalData): Promise<string | void> {
         notes: (p.notes as string) || undefined,
         ...(splitsPayload ? { splits: splitsPayload } : {}),
         ...(linesPayload ? { category_lines: linesPayload, category_id: undefined } : {}),
-      } as Parameters<typeof transactions.create>[0])
+      } as Parameters<typeof transactions.create>[0], allowDuplicate)
       return t.id
     }
     case 'create_recurring_transaction': {
