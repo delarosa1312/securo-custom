@@ -11,6 +11,8 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.app_clock import app_today
+from app.fork import installment_lifecycle as installments
 from app.fork import transaction_delete as deletion
 from app.models.account import Account
 from app.models.transaction import Transaction
@@ -42,7 +44,7 @@ def _row(row: Transaction, accounts: dict[uuid.UUID, str], warnings: list[str], 
         out["warning_codes"] = list(warnings)
     if note:
         out["note"] = note
-        out["note_code"] = "paid" if row.is_paid else "past_dated"
+        out["note_code"] = installments.why_kept(row, app_today())
     return out
 
 
@@ -79,6 +81,16 @@ async def apply_delete(session: AsyncSession, workspace_id: uuid.UUID, transacti
     session.expunge_all()
     if not await transaction_service.delete_transaction(session, transaction_id, workspace_id, "this"):
         raise deletion.DeleteRefused(deletion.NOT_FOUND)
+
+
+async def preview_scope(
+    session: AsyncSession, workspace_id: uuid.UUID, transaction_id: uuid.UUID, apply_to: str
+) -> dict[str, Any]:
+    plan = await deletion.plan_scope(session, workspace_id, transaction_id, apply_to)
+    return {
+        **await describe(session, plan, "delete_scope"),
+        "apply_endpoint": f"DELETE /api/transactions/{transaction_id}?apply_to={apply_to}",
+    }
 
 
 async def preview_cancel(

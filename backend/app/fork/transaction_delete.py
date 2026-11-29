@@ -9,6 +9,9 @@ marked paid. Securo creates every parcel after the first as pending and nothing 
 so a pending parcel dated today or earlier may already be on a bill. A parcel whose deletion reaches beyond its own
 row (a transfer leg, an invoice payment, a mortgage breakdown, a recurring match, a bank row) is refused too. Those
 are deleted on their own, where the preview names what follows.
+
+#44: the screen's "This and future" and "All installments" delete (upstream's ``delete_transaction`` with a scope)
+follows the same rule for which parcels go (``installment_lifecycle.why_kept``); ``plan_scope`` previews it.
 """
 
 import uuid
@@ -29,9 +32,11 @@ from app.models.reconciliation import ReconciliationSuggestion
 from app.models.transaction import Transaction
 from app.models.transaction_attachment import TransactionAttachment
 from app.models.transaction_split import TransactionSplit
+from app.services import transaction_service
 
 NOT_FOUND = "Transaction not found"
 MORTGAGE = "Remove the mortgage breakdown on its bank payment instead"
+NOT_IN_A_SCOPE = "Not a parcel of an installment purchase; it is deleted on its own"
 NOT_A_SERIES = (
     "Not a parcel of an installment purchase made in Securo; delete it on its own with propose_delete_transaction"
 )
@@ -110,15 +115,16 @@ async def _counterparts(session: AsyncSession, workspace_id: uuid.UUID, rows: li
 
 
 def _not_cancellable(row: Transaction, today: date) -> str | None:
-    """Why a parcel is not one still to come, or None when it is."""
-    if row.status != "pending":
+    """Why a parcel is not one still to come (the screen's scope delete rule, #44), or None when it is."""
+    why = installments.why_kept(row, today)
+    if why == installments.POSTED:
         return (
             f"Parcel {row.installment_number} is posted; a cancellation takes pending parcels only "
             "(delete a posted one on its own with propose_delete_transaction)"
         )
-    if row.is_paid:
+    if why == installments.PAID:
         return f"Parcel {row.installment_number} is marked paid. {_ON_ITS_OWN}"
-    if row.date <= today:
+    if why == installments.PAST_DATED:
         return (
             f"Parcel {row.installment_number} is dated {row.date.isoformat()}, today or earlier, so it may already "
             f"be on a bill. {_ON_ITS_OWN}"
@@ -228,6 +234,40 @@ async def plan_delete(session: AsyncSession, workspace_id: uuid.UUID, transactio
         deleted=deleted,
         warnings=await warnings_for(session, deleted),
         after=await _after(session, workspace_id, deleted),
+    )
+
+
+async def plan_scope(
+    session: AsyncSession, workspace_id: uuid.UUID, transaction_id: uuid.UUID, apply_to: str
+) -> DeletePlan:
+    """What ``DELETE /api/transactions/{id}?apply_to=future|all`` removes (#44): the parcels still to come in the
+    range and their transfer legs; the parcels of the range that stay. Reads only; the delete picks again under its
+    lock, so a parcel paid meanwhile is kept."""
+    anchor = await _row(session, workspace_id, transaction_id)
+    if not transaction_service._is_installment(anchor):
+        raise DeleteRefused(NOT_IN_A_SCOPE)
+    rows = await transaction_service._get_series_transactions(session, workspace_id, anchor, apply_to)
+    today = app_today()
+    targets = installments.still_to_come(rows, today)
+    if not targets:
+        raise DeleteRefused(installments.NOTHING_STILL_TO_COME)
+    if any(row.source == MORTGAGE_PRINCIPAL_SOURCE for row in targets):
+        raise DeleteRefused(MORTGAGE)
+    deleted = [*targets, *await _counterparts(session, workspace_id, targets)]
+    chosen = {row.id for row in targets}
+    kept = [row for row in rows if row.id not in chosen]
+    held = {
+        row.id: reason
+        for row in kept
+        if row.status == "pending" and (reason := _not_cancellable(row, today)) is not None
+    }
+    return DeletePlan(
+        target=anchor,
+        deleted=deleted,
+        kept=kept,
+        warnings=await warnings_for(session, deleted),
+        after=await _after(session, workspace_id, deleted),
+        held=held,
     )
 
 

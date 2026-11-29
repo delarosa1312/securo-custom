@@ -8,13 +8,14 @@ second recompute reads what the first committed. Synthetic data.
 """
 
 import asyncio
-from datetime import date
+from datetime import timedelta
 from decimal import Decimal
 
 import pytest
 import pytest_asyncio
 from sqlalchemy import select
 
+from app.core.app_clock import app_today
 from app.fork import installment_lifecycle
 from app.models.transaction import Transaction
 from app.schemas.transaction import InstallmentSeriesCreate
@@ -41,7 +42,7 @@ async def _laptop(session, user, ws) -> list[Transaction]:
     await session.commit()
     payload = InstallmentSeriesCreate(
         base={
-            "description": "Synthetic Laptop", "amount": Decimal("150.00"), "date": date(2026, 9, 12),
+            "description": "Synthetic Laptop", "amount": Decimal("150.00"), "date": app_today() + timedelta(days=1),
             "type": "debit", "account_id": card.id,
         },
         installments=10,

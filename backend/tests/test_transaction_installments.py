@@ -5,7 +5,7 @@ the this/future/all scoped update + delete behavior.
 """
 
 import uuid
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
@@ -14,6 +14,7 @@ from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.app_clock import app_today
 from app.models.account import Account
 from app.models.transaction import Transaction
 from app.models.transaction_split import TransactionSplit
@@ -916,9 +917,10 @@ async def test_delete_installment_this_only(
 async def test_delete_installment_future(
     session: AsyncSession, test_user, test_workspace, installment_account
 ):
+    # fork #44: a scope takes the parcels still to come, so the series starts tomorrow.
     series = await create_installment_series(
         session, test_workspace.id, test_user.id,
-        _series_payload(installment_account, installments=3),
+        _series_payload(installment_account, installments=3, base={"date": app_today() + timedelta(days=1)}),
     )
     assert await delete_transaction(session, series[1].id, test_workspace.id, apply_to="future") is True
     assert await get_transaction(session, series[0].id, test_workspace.id) is not None
@@ -930,12 +932,14 @@ async def test_delete_installment_future(
 async def test_delete_installment_all(
     session: AsyncSession, test_user, test_workspace, installment_account
 ):
+    # fork #44: "all" takes the parcels still to come; the posted first parcel stays.
     series = await create_installment_series(
         session, test_workspace.id, test_user.id,
-        _series_payload(installment_account, installments=3),
+        _series_payload(installment_account, installments=3, base={"date": app_today() + timedelta(days=1)}),
     )
     assert await delete_transaction(session, series[0].id, test_workspace.id, apply_to="all") is True
-    for tx in series:
+    assert await get_transaction(session, series[0].id, test_workspace.id) is not None
+    for tx in series[1:]:
         assert await get_transaction(session, tx.id, test_workspace.id) is None
 
 
@@ -1050,7 +1054,7 @@ async def test_api_delete_installments_scope_all(
                 "account_id": str(test_account.id),
                 "description": "Delete me",
                 "amount": "50.00",
-                "date": "2026-03-05",
+                "date": (app_today() + timedelta(days=1)).isoformat(),  # fork #44
                 "type": "debit",
             },
             "installments": 3,
@@ -1066,8 +1070,9 @@ async def test_api_delete_installments_scope_all(
     )
     assert response.status_code == 204
 
+    # fork #44: the posted first parcel stays.
     listing = await client.get("/api/transactions", headers=auth_headers)
-    assert all(t["description"] != "Delete me" for t in listing.json()["items"])
+    assert [t["id"] for t in listing.json()["items"] if t["description"] == "Delete me"] == [items[0]["id"]]
 
 
 @pytest.mark.asyncio

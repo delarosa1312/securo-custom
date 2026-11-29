@@ -1,6 +1,7 @@
-"""#33 (D-020) routes under `/api/transactions`: what deleting one transaction takes with it, and cancelling the
-parcels still to come of an installment purchase (preview, then apply). The single delete itself stays upstream's
-`DELETE /api/transactions/{id}`. The MCP tools run the same code (`app/fork/transaction_delete_actions.py`).
+"""#33 (D-020) routes under `/api/transactions`: what deleting one transaction takes with it, what deleting a scope
+of installments takes (#44), and cancelling the parcels still to come of an installment purchase (preview, then
+apply). The deletes themselves stay upstream's `DELETE /api/transactions/{id}`. The MCP tools run the same code
+(`app/fork/transaction_delete_actions.py`).
 """
 
 from __future__ import annotations
@@ -8,7 +9,7 @@ from __future__ import annotations
 import uuid
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_async_session
@@ -34,6 +35,21 @@ async def delete_impact(
     """What `DELETE /api/transactions/{id}` would remove and what follows from it. Reads only."""
     try:
         return await actions.preview_delete(session, ctx.workspace.id, transaction_id)
+    except deletion.DeleteRefused as exc:
+        raise _http(exc)
+
+
+@router.get("/{transaction_id}/delete-scope", response_model=DeletionRead)
+async def delete_scope(
+    transaction_id: uuid.UUID,
+    apply_to: str = Query(..., pattern="^(future|all)$"),
+    ctx: WorkspaceContext = Depends(current_workspace),
+    session: AsyncSession = Depends(get_async_session),
+):
+    """#44: what `DELETE /api/transactions/{id}?apply_to=future|all` removes (the installments still to come in the
+    range) and which installments of the range stay, with why. Reads only."""
+    try:
+        return await actions.preview_scope(session, ctx.workspace.id, transaction_id, apply_to)
     except deletion.DeleteRefused as exc:
         raise _http(exc)
 
