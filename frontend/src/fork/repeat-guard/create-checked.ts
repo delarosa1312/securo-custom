@@ -7,9 +7,11 @@ import type { RecordedRow } from './types'
 
 type CreateBody = Parameters<typeof transactions.create>[0]
 
-export async function createChecked(body: CreateBody, allowDuplicate: boolean): Promise<Transaction> {
+/** ``acknowledged``: the rows the card showed when the user chose "Add anyway"; one recorded since is refused again. */
+export async function createChecked(body: CreateBody, acknowledged: string[]): Promise<Transaction> {
   const { data } = await api.post<Transaction>('/transactions/create-checked', body, {
-    params: allowDuplicate ? { allow_duplicate: true } : undefined,
+    params: acknowledged.length ? { acknowledged } : undefined,
+    paramsSerializer: { indexes: null },
   })
   return data
 }

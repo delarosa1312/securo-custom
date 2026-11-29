@@ -53,10 +53,37 @@ async def test_confirmed_the_second_one_is_recorded(client, auth_headers, sessio
     assert await _count(session) == 2
 
 
-async def test_alike_rows_and_other_workspaces_do_not_refuse(client, auth_headers, session, test_user, test_workspace):
+async def test_add_anyway_lets_through_only_the_rows_the_card_showed(
+    client, auth_headers, session, test_user, test_workspace
+):
     acc = await card(session, test_user, test_workspace)
+    shown = (await client.post(CHECKED, headers=auth_headers, json=_refund(acc))).json()
+    second = await client.post(CHECKED, headers=auth_headers, json=_refund(acc), params={"acknowledged": [shown["id"]]})
+    assert second.status_code == 201, second.text
+    # The same card clicked again (remounted after the stream, another browser): the copy it made is not acknowledged.
+    third = await client.post(CHECKED, headers=auth_headers, json=_refund(acc), params={"acknowledged": [shown["id"]]})
+    assert third.status_code == 409
+    assert {row["id"] for row in third.json()["detail"]["already_recorded"]} == {shown["id"], second.json()["id"]}
+    assert await _count(session) == 2
+
+
+async def test_another_workspaces_account_is_upstreams_refusal(client, auth_headers, session, test_user, test_workspace):
     stranger = await other_workspace(session, test_user)
     elsewhere = await account(session, test_user, stranger, "Synthetic Other Card", type_="credit_card", opening="0")
+    session.add(Transaction(
+        id=uuid.uuid4(), user_id=test_user.id, workspace_id=stranger.id, account_id=elsewhere.id, description=REFUND,
+        amount="75.04", currency="BRL", date=app_today(), type="credit", source="manual", status="posted",
+    ))
+    await session.commit()
+    checked = await client.post(CHECKED, headers=auth_headers, json=_refund(elsewhere))
+    plain = await client.post("/api/transactions", headers=auth_headers, json=_refund(elsewhere))
+    assert checked.status_code != 409
+    assert (checked.status_code, checked.json()) == (plain.status_code, plain.json())
+    assert await _count(session) == 1
+
+
+async def test_alike_rows_do_not_refuse(client, auth_headers, session, test_user, test_workspace):
+    acc = await card(session, test_user, test_workspace)
     session.add_all([
         Transaction(
             id=uuid.uuid4(), user_id=test_user.id, workspace_id=ws.id, account_id=a.id, description=text,
@@ -67,7 +94,6 @@ async def test_alike_rows_and_other_workspaces_do_not_refuse(client, auth_header
             (test_workspace, acc, REFUND, "75.04", -1),  # a day earlier: similar, not the same
             (test_workspace, acc, "Synthetic store credit", "75.04", 0),
             (test_workspace, acc, REFUND, "75.03", 0),
-            (stranger, elsewhere, REFUND, "75.04", 0),
         )
     ])
     await session.commit()

@@ -391,7 +391,9 @@ only for MCP:
   through `POST /api/transactions/create-checked`, a fork route that runs the same check and answers 409
   (`already_recorded`, the rows found) unless `allow_duplicate=true`, then calls upstream's own create handler. The
   card opts in; `POST /api/transactions`, which the screens use, is unchanged. The card shows the row found and its
-  button becomes "Add anyway", also when the repeat is found only at Apply (Matheus, 2026-11-29, mock-up a).
+  button becomes "Add anyway", also when the repeat is found only at Apply (Matheus, 2026-11-29, mock-up a). "Add
+  anyway" sends the ids of the rows it showed (`acknowledged`), not `allow_duplicate`, so a second click on the same
+  card (remounted after the stream, another browser, a retry) is refused again for the copy it made.
 - #44 (Matheus, 2026-11-29, Q30 and Q34): the screen's "This and future" and "All installments" follow the same rule
   through upstream's `delete_transaction` (`installment_lifecycle.why_kept`, read under upstream's row lock): only
   parcels still to come go, the parcel clicked included; posted, paid and due ones stay, and a range with none is

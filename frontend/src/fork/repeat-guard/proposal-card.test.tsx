@@ -58,7 +58,7 @@ describe('new-transaction card and a repeated transaction', () => {
     const [url, body, config] = post.mock.calls[0]
     expect(url).toBe('/transactions/create-checked')
     expect(body).toMatchObject({ description: REFUND, amount: 75.04, type: 'credit', account_id: 'acc-1' })
-    expect(config).toEqual({ params: undefined })
+    expect(config).toEqual({ params: undefined, paramsSerializer: { indexes: null } })
   })
 
   it('shows the row already recorded and records a second one only on "Add anyway"', async () => {
@@ -71,7 +71,7 @@ describe('new-transaction card and a repeated transaction', () => {
     expect(screen.queryByRole('button', { name: t('agents.proposal.apply') })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: t(ADD_ANYWAY) }))
     await waitFor(() => expect(post).toHaveBeenCalledWith(
-      '/transactions/create-checked', expect.anything(), { params: { allow_duplicate: true } },
+      '/transactions/create-checked', expect.anything(), { params: { acknowledged: ['tx-1'] }, paramsSerializer: { indexes: null } },
     ))
   })
 
@@ -87,7 +87,7 @@ describe('new-transaction card and a repeated transaction', () => {
     post.mockResolvedValueOnce({ data: { id: 'new-3' } })
     await user.click(screen.getByRole('button', { name: t(ADD_ANYWAY) }))
     await waitFor(() => expect(post).toHaveBeenLastCalledWith(
-      '/transactions/create-checked', expect.anything(), { params: { allow_duplicate: true } },
+      '/transactions/create-checked', expect.anything(), { params: { acknowledged: ['tx-1'] }, paramsSerializer: { indexes: null } },
     ))
   })
 

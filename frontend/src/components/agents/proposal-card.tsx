@@ -60,7 +60,7 @@ export function ProposalCard({ toolCallId, data }: Props) {
   const repeat = useRepeatGuard(data) // fork #53
 
   const apply = useMutation({
-    mutationFn: () => applyProposal(data, repeat.flagged),
+    mutationFn: () => applyProposal(data, repeat.flagged ? repeat.acknowledged : []),
     onSuccess: (ref) => {
       persistApplied(toolCallId, typeof ref === 'string' ? ref : undefined)
       setAppliedAt(Date.now())
@@ -484,7 +484,7 @@ function rejectNameCollision(data: ProposalData): void {
 // Returns a string ref (id of the new entity) when available — used as a
 // breadcrumb in the localStorage record so a future "view created entity"
 // affordance can deep-link to it.
-async function applyProposal(data: ProposalData, allowDuplicate = false): Promise<string | void> {
+async function applyProposal(data: ProposalData, acknowledged: string[] = []): Promise<string | void> {
   const p = (data.proposed || {}) as Record<string, unknown>
   if (isRecurringTransferKind(data.kind)) return applyRecurringTransfer(data.kind, data) // fork F-004
   if (isRecurringLifecycleKind(data.kind)) return applyRecurringLifecycle(data) // fork F-005
@@ -581,7 +581,7 @@ async function applyProposal(data: ProposalData, allowDuplicate = false): Promis
         notes: (p.notes as string) || undefined,
         ...(splitsPayload ? { splits: splitsPayload } : {}),
         ...(linesPayload ? { category_lines: linesPayload, category_id: undefined } : {}),
-      } as Parameters<typeof transactions.create>[0], allowDuplicate)
+      } as Parameters<typeof transactions.create>[0], acknowledged)
       return t.id
     }
     case 'create_recurring_transaction': {
