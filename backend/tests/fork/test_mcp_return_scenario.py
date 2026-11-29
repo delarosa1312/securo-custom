@@ -82,6 +82,15 @@ async def test_returned_purchase_leaves_nothing_behind(
             type="credit", account_id=str(acc.id), category_id=str(home.id), apply=True,
         )
         assert out["applied"] is True
+    # A retried refund is flagged and refused (Matheus, 2026-11-29); nothing is written.
+    written = await snapshot(session, test_workspace)
+    again = await call(
+        "propose_create_transaction", description=f"Refund {rows[0].description}", amount=float(rows[0].amount),
+        type="credit", account_id=str(acc.id), category_id=str(home.id), apply=True,
+    )
+    assert again["error"].startswith("Already recorded:") and "applied" not in again
+    assert len(again["already_recorded"]) == 1
+    assert await snapshot(session, test_workspace) == written
     # 2. Preview the cancellation: 149.80, nothing written.
     written = await snapshot(session, test_workspace)
     preview = await call("propose_cancel_installments", transaction_id=str(rows[2].id))

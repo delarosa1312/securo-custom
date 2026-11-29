@@ -5,10 +5,14 @@ from datetime import timedelta
 from decimal import Decimal
 
 import pytest
+from sqlalchemy import func, select
 
+import mcp_server.tools  # noqa: F401
 from app.core.app_clock import app_today
 from app.fork import repeat_guard
 from app.models.transaction import Transaction
+from mcp_server.auth import CallContext
+from mcp_server.registry import REGISTRY
 from tests.fork._delete_data import card
 from tests.fork._lifecycle_data import other_workspace
 
@@ -73,3 +77,29 @@ async def test_another_currency_is_alike_not_identical(session, test_user, test_
     await session.commit()
     found = await _find(session, test_workspace, acc, currency="USD")
     assert found.exact == [] and [r.id for r in found.similar] == [row.id]
+
+
+@pytest.mark.asyncio
+async def test_create_tool_flags_refuses_and_allows_on_request(session, test_user, test_workspace):
+    acc = await card(session, test_user, test_workspace)
+    session.add(_credit(test_user, test_workspace, acc))
+    await session.commit()
+    ext = CallContext(user_id=test_user.id, conversation_id=uuid.uuid4(), external=True)
+    args = dict(description="Refund Synthetic Appliance", amount=75.04, type="credit", account_id=str(acc.id))
+
+    async def call(**kw):
+        return await REGISTRY["propose_create_transaction"].handler(session=session, ctx=ext, **{**args, **kw})
+
+    async def count():
+        return (await session.execute(
+            select(func.count()).select_from(Transaction).where(Transaction.account_id == acc.id)
+        )).scalar_one()
+
+    preview = await call()
+    assert "error" not in preview and len(preview["already_recorded"]) == 1
+    refused = await call(apply=True)
+    assert refused["error"].startswith("Already recorded:") and await count() == 1
+    allowed = await call(apply=True, allow_duplicate=True)
+    assert allowed["applied"] is True and await count() == 2
+    other = await call(apply=True, date=(app_today() - timedelta(days=1)).isoformat())
+    assert other["applied"] is True and other["similar_recorded"] and "already_recorded" not in other

@@ -350,6 +350,11 @@ only for MCP:
 - Over REST the same code answers `GET /api/transactions/{id}/delete-impact` (the preview of upstream's delete) and
   `POST /api/transactions/{id}/cancel-installments` (with `preview`), so the cancellation's rules are not MCP's
   alone; plain `bulk-delete` stays upstream's "Delete selected".
+- A repeated refund (a retried call) is the risk of recording refunds through MCP. `propose_create_transaction`'s
+  preview lists a row already recorded with the same account, type, amount, currency, date and description
+  (`already_recorded`) and rows of the same account, type and amount within three days (`similar_recorded`); its
+  apply refuses the exact repeat unless `allow_duplicate=true` (Matheus, 2026-11-29). Check then insert: two
+  applies at the same moment are not serialized. The screen still lets people type identical rows.
 - In Securo's own chat the two tools render a card like F-005's, marked "Deletes": the rows that go, for a
   cancellation the parcels that stay and why, the purchase's count and total after, and Apply, which calls the
   previewed route only (the cancellation with the parcels it listed). Matheus's choice, 2026-11-29.

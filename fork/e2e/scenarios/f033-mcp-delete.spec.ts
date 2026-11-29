@@ -91,6 +91,12 @@ test('Returned purchase through MCP: refunds, preview, cancellation, nothing lef
     })) as { applied?: boolean }
     expect(out.applied).toBe(true)
   }
+  const repeat = (await mcp.call('propose_create_transaction', {
+    description: `Refund ${ITEM} 1/4`, amount: 75.04, type: 'credit', account_id: card.id, apply: true,
+  })) as { error?: string; applied?: boolean }
+  saveEvidence('f033.mcp-repeat-refused.json', repeat)
+  expect(repeat.error).toMatch(/^Already recorded:/)
+  expect(repeat.applied).toBeUndefined()
 
   // 2. Preview: 149.80, nothing written.
   const before = await rows(token, ITEM)
