@@ -81,10 +81,12 @@ test('F-003 spending estimate: methods, marks, layers, REST, MCP and screen', as
     expect(viaMcp.discretionary_estimate).toEqual(explanation)
 
     // 4. Leave the catering out through MCP (preview, then apply): the mean drops, the transaction does not change.
-    const txs = await rest<{ items?: { id: string; description: string }[] } | { id: string; description: string }[]>(
-      token, 'GET', `/api/transactions?search=${encodeURIComponent(CATERING)}&limit=10`)
+    type Row = { id: string; description: string; date: string }
+    const txs = await rest<{ items?: Row[] } | Row[]>(
+      token, 'GET', `/api/transactions?q=${encodeURIComponent(CATERING)}&limit=10`)
     const list = Array.isArray(txs) ? txs : txs.items ?? []
     const catering = list.find((t) => t.description === CATERING)!
+    expect(catering).toBeDefined()
     const before = await rest(token, 'GET', `/api/transactions/${catering.id}`)
     const proposal = (await mcp.call('propose_exclude_transaction_from_forecast', { transaction_id: catering.id })) as Record<string, unknown>
     expect(proposal.applied).toBeUndefined()
@@ -136,7 +138,7 @@ test('F-003 spending estimate: methods, marks, layers, REST, MCP and screen', as
     await settle(page)
     await screenshot(page, 'f003-4-both-on')
 
-    await page.goto(`/transactions?search=${encodeURIComponent(CATERING)}`)
+    await page.goto(`/transactions?q=${encodeURIComponent(CATERING)}&from=${catering.date}&to=${catering.date}`)
     await page.getByText(CATERING).first().click()
     const box = page.getByRole('checkbox', { name: /Leave out of forecasts/ })
     await expect(box).toBeChecked()
