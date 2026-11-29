@@ -57,50 +57,68 @@ async def scheduled_balance_moves(
     primary_currency: str,
     *,
     skip_account_ids=frozenset(),
+    rates=None,
+    accounting_mode: str = "cash",
 ) -> dict:
     """Virtual moves in ``[start, end)`` per day, in the primary currency.
 
     What the dashboard card adds to the balance besides real rows: recurring
     occurrences (transfer-like rules included: they move the account) and, with
     no account filter, open invoice claims (a claim has no account yet).
+
+    ``rates`` is the caller's `RateBook`, so the chart resolves each currency pair once (upstream #1894).
+
+    In accrual mode the chart dates card spending on its bill's due date (upstream #1930); transfer-like
+    rules and transfer legs stay on their own date. Upstream moves a transfer-like card debit's row to the
+    due date; its scheduled occurrence stays here (a known limit, PROJECTIONS.md).
     """
     from decimal import Decimal
 
     from app.services.dashboard_service import _get_recurring_projections
-    from app.services.fx_rate_service import convert
+    from app.services.fx_rate_service import RateBook
+
+    rates = rates or RateBook(session)
 
     moves: dict = {}
     if start >= end:
         return moves
     # A rule repeats the same amount: convert each (amount, currency) once, not per occurrence.
     converted_by_key: dict = {}
-    for proj in await _get_recurring_projections(
+    projections = await _get_recurring_projections(
         session, workspace_id, start, end, account_ids, include_transfer_like=True,
-    ):
+    )
+    if accounting_mode == "accrual":
+        spending = await _get_recurring_projections(session, workspace_id, start, end, account_ids)
+        projections = only_in(projections, spending) + await _get_recurring_projections(
+            session, workspace_id, start, end, account_ids, accounting_mode="accrual",
+        )
+    for proj in projections:
         if proj["account_id"] in skip_account_ids:
             continue
         key = (str(proj["amount"]), proj["currency"])
         if key not in converted_by_key:
-            converted_by_key[key], _ = await convert(session, Decimal(key[0]), key[1], primary_currency)
+            converted_by_key[key], _ = await rates.convert(Decimal(key[0]), key[1], primary_currency)
         converted = converted_by_key[key]
         signed = float(converted) if proj["type"] == "credit" else -float(converted)
         moves[proj["date"]] = moves.get(proj["date"], 0.0) + signed
     if account_ids is None:
-        for due, signed in (await claim_moves(session, workspace_id, start, end, primary_currency)).items():
+        for due, signed in (await claim_moves(session, workspace_id, start, end, primary_currency, rates)).items():
             moves[due] = moves.get(due, 0.0) + signed
     return moves
 
 
-async def claim_moves(session, workspace_id, start, end, primary_currency: str) -> dict:
+async def claim_moves(session, workspace_id, start, end, primary_currency: str, rates=None) -> dict:
     """Open invoice claims due in ``[start, end)``, signed, per day, in the primary currency."""
     from app.services import invoice_forecast_service
-    from app.services.fx_rate_service import convert
+    from app.services.fx_rate_service import RateBook
+
+    rates = rates or RateBook(session)
 
     moves: dict = {}
     if start >= end:
         return moves
     for claim in await invoice_forecast_service.claims_in_range(session, workspace_id, start, end):
-        converted, _ = await convert(session, claim.signed, claim.currency, primary_currency)
+        converted, _ = await rates.convert(claim.signed, claim.currency, primary_currency)
         moves[claim.due_date] = moves.get(claim.due_date, 0.0) + float(converted)
     return moves
 

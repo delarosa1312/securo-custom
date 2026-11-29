@@ -17,7 +17,7 @@ that matches your task. GitHub issues on `delarosa1312/securo-custom` are the sp
 
 ## Layout
 
-- Base: upstream `v0.22.0`. `main` = our integration branch. `upstream-main` = pristine mirror, never commit to it.
+- Base: upstream `v0.23.0`. `main` = our integration branch. `upstream-main` = pristine mirror, never commit to it.
 - Remotes: `origin` = the fork, `upstream` = official Securo (push URL disabled on purpose).
 - Stack: FastAPI, SQLAlchemy async, Alembic, Celery on Redis in `backend/`; React 19, TypeScript, Vite in
   `frontend/`; MCP server in `backend/mcp_server/`; PostgreSQL with pgvector.
