@@ -321,3 +321,29 @@ consequence for later syncs: the fork's copies of upstream code (F-005's success
 `create_recurring_transaction`'s checks, its recorded row repeats `generate_pending`'s, F-003's history repeats the
 estimate's read) must be compared with upstream's at every sync; this one lacked the workspace-category rule (#1890),
 the viewer's currency (#1849) and the amount bound (#1873), added here.
+
+## D-021 Recovery starts from the database revision; production's starting point is read (2026-11-29, #40)
+
+Context: `DEPLOY.md` said a failed `migrate` changed nothing and assumed production ran stock `v0.22.0` (D-001).
+Tested on throwaway PostgreSQL with synthetic data and the released images (#40): `backend/alembic/env.py` runs
+`alembic upgrade heads` as one transaction, both lines together, so a failure anywhere leaves the starting
+revision; only a migration that commits on its own (none up to v0.23.0 and `f004`) can leave a revision in
+between, with objects of the failed step unrecorded. A killed run is rolled back but can hold its locks until its
+statement ends. An image older than the database refuses it.
+
+Decision:
+
+- Every recovery reads `alembic_version` first and takes the row of "Recovery by database state"; reverting the
+  image tag is never a step on its own.
+- Production's images (by image id), upstream version and revision are read with read-only commands before the
+  first change and every deploy; the stock rollback compose is pinned to the version that check prints. No
+  `alembic` command counts as read-only: loading the migrations can create the instance secret.
+- Return to stock stays Rollback A as released (coordinator's decision, 2026-11-29, option A): the fork
+  migrations are not edited. Stock misreads active recurring transfers (one-sided debits), handled dates after the
+  next due date (written again) and trashed schedules (Inactive); a read-only pre-check lists them, transfers are
+  switched off before the downgrade, the rest is handled after.
+- Rollback B runs in two guarded parts: nothing live changes until a side copy restored completely, and the
+  database swap is one transaction.
+
+Consequence: a release whose migrations commit on their own must say so in its record, and its rollback is
+Rollback B. The custom path on v0.23.0 was tested with #25's migration files before that sync was merged.
