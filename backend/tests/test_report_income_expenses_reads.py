@@ -26,6 +26,7 @@ from app.models.transaction import Transaction
 from app.services import dashboard_service, invoice_forecast_service, report_service
 from app.services.dashboard_service import _get_forecast_transactions, _get_recurring_projections
 from app.services.report_service import get_income_expenses_report
+from tests.fork._budget_data import pin_today
 
 
 async def _make_account(session: AsyncSession, user_id: uuid.UUID, name: str) -> Account:
@@ -204,7 +205,7 @@ async def test_every_forecast_source_reads_the_window_once(
 
 @pytest.mark.asyncio
 async def test_a_mid_month_window_keeps_the_summary_start(
-    session: AsyncSession, test_user, test_workspace,
+    session: AsyncSession, test_user, test_workspace, monkeypatch,
 ):
     """The shared read starts on the first of the month; the summary keeps its own start.
 
@@ -218,6 +219,8 @@ async def test_a_mid_month_window_keeps_the_summary_start(
     first_of_last_month = (
         date.today().replace(day=1) - timedelta(days=1)
     ).replace(day=1)
+    # Fork F-006 (Q12): occurrences count only after today, so today is the eve of the window.
+    pin_today(monkeypatch, first_of_last_month - timedelta(days=1))
     await _make_recurring(
         session, test_user.id, acct.id, 800, "debit",
         next_occurrence=first_of_last_month, category_id=cat.id,
@@ -284,7 +287,7 @@ async def test_the_window_is_aggregated_once(
 
 @pytest.mark.asyncio
 async def test_a_weekly_rule_keeps_every_occurrence_of_a_long_window(
-    session: AsyncSession, test_user, test_workspace,
+    session: AsyncSession, test_user, test_workspace, monkeypatch,
 ):
     """Reading the window once must not hit a cap the monthly walk never reached.
 
@@ -298,6 +301,8 @@ async def test_a_weekly_rule_keeps_every_occurrence_of_a_long_window(
     cat = await _make_category(session, test_user.id, "Rent")
     today = date.today()
     start = today - timedelta(days=1461)
+    # Fork F-006 (Q12): occurrences count only after today, so today is the eve of the window.
+    pin_today(monkeypatch, start - timedelta(days=1))
     await _make_recurring(
         session, test_user.id, acct.id, 100, "debit",
         next_occurrence=start, category_id=cat.id, frequency="weekly",
