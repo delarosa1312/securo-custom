@@ -30,6 +30,12 @@ issue #10, F-007). Example throughout: "Synthetic Laptop", 10 monthly parcels of
 - **Cancel the rest**: open the first parcel to cancel and delete it with "This and future". The Transactions page,
   the account page and the dashboard all ask which installments to delete (This one, This and future, All
   installments).
+- "This and future" and "All installments" delete only the parcels still to come: pending, dated after today and
+  not marked paid (issue #44, the same rule as the assistant's cancellation). A posted parcel, one marked paid
+  (paid early), or a pending one dated today or earlier (it may already be on a bill) stays, also when it is the
+  one clicked; "This one" still deletes any single parcel. Example: 5 x 100.00, parcels 1 and 2 posted, parcel 4
+  paid early; "This and future" from parcel 3 deletes 3 and 5, and the parcels left read 1/4, 2/4 and 4/4,
+  totaling 300.00. When nothing in the range is still to come the delete is refused and nothing changes.
 - After a delete (one parcel, a scope, several selected rows, or the other side of a transfer that was a parcel)
   the parcels left store the highest parcel number left as the count and the sum of the parcels left as the total
   (Q26). Parcels are never renumbered:
@@ -57,7 +63,7 @@ issue #10, F-007). Example throughout: "Synthetic Laptop", 10 monthly parcels of
   one series at a time.
 - Parcels from a bank connection (Pluggy) carry the bank's number, count, total and purchase date but no series
   id, so the screens edit and delete them one at a time (over REST `apply_to` still finds the siblings by account,
-  purchase date and count). Their amount and date belong to the bank. Upstream issue #633 tracks the screen side.
+  purchase date and count; a delete with a scope keeps them, since a synchronized row arrives marked paid). Their amount and date belong to the bank. Upstream issue #633 tracks the screen side.
 
 ## Projections and the assistant
 
