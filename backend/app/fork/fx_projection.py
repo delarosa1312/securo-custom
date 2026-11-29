@@ -149,28 +149,3 @@ async def load_day_rates(session, primary: str, currencies: Iterable[str], start
         usd[currency] = UsdRates.of(rows.all())
     return DayRates(code(primary), usd)
 
-
-class TodayRates:
-    """Today's rate per currency pair, resolved once per read: every future item of one response uses the same
-    rate as today's balance (`fx_rate_service.get_rate`, 1:1 fallback for live reads)."""
-
-    def __init__(self, session, primary: str) -> None:
-        self._session = session
-        self.primary = primary
-        self._rates: dict[str, Decimal] = {}
-
-    async def rate(self, currency: str) -> Decimal:
-        key = code(currency)
-        if key == code(self.primary):
-            return Decimal("1")
-        if key not in self._rates:
-            from app.services.fx_rate_service import get_rate
-
-            self._rates[key] = await get_rate(self._session, key, self.primary)
-        return self._rates[key]
-
-    async def convert(self, amount, currency: str) -> Decimal:
-        amount = Decimal(str(amount))
-        if code(currency) == code(self.primary):
-            return amount
-        return (amount * await self.rate(currency)).quantize(CENT)

@@ -246,11 +246,10 @@ async def generate_cashflow_forecast(
     materialized = await fork_scheduled.materialized_occurrences(  # fork F-006
         session, workspace_id, manual_recurring_ids, today, end_date,
     )
-    for r in manual_recurrings:
-        # Fork F-004: a transfer counts only where it crosses the edge of available money.
-        r = predictive_view(r, accounts)
-        if r is None:
-            continue
+    # Fork F-004: a transfer counts only where it crosses the edge of available money; fork #20: between two
+    # available accounts in different currencies, by the difference of its two amounts.
+    from app.fork.fx_projection_hooks import predictive_rules
+    for r in predictive_rules(manual_recurrings, accounts, predictive_view):
         if r.account_id in left_out:  # fork F-001
             continue
         direction = FlowDirectionEnum.INFLOW if r.type == "credit" else FlowDirectionEnum.OUTFLOW

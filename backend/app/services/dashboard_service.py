@@ -11,6 +11,7 @@ from app.core.app_clock import app_timezone, app_today
 from app.core.config import get_settings
 from app.core.currency import same_currency
 from app.core.shared_scope import in_bound_workspace
+from app.fork import fx_projection_hooks as fork_fx  # fork #20
 from app.models.account import Account
 from app.models.bank_connection import BankConnection
 from app.models.transaction import Transaction
@@ -750,14 +751,12 @@ async def get_summary(
             projected_income_primary += float(proj_converted)
         else:
             projected_expenses_primary += float(proj_converted)
+    fx_today = RateBook(session)  # fork #20: one rate per currency for the forecast rows
     for tx in forecast_transactions:
         pnl_ratio = user_pnl_ratio(tx)
         if not pnl_ratio:
             continue
-        stamped = await viewer.convert(
-            session, tx.user_id, tx.amount_primary, tx.date,
-            currency=tx.currency, amount=tx.amount,
-        )
+        stamped = await fork_fx.forecast_row(session, viewer, tx, fx_today)  # fork #20
         if stamped is not None:
             forecast_converted = stamped
         else:
@@ -1058,16 +1057,14 @@ async def get_spending_by_category(
         {} if filtered
         else await forecast_owner_share_fractions(session, user_id, forecast_transactions)
     )
+    fx_today = RateBook(session)  # fork #20: one rate per currency for the forecast rows
     for tx in forecast_transactions:
         if tx.type != "debit":
             continue
         parts = user_pnl_parts(tx)
         if not parts:
             continue
-        stamped = await viewer.convert(
-            session, tx.user_id, tx.amount_primary, tx.date,
-            currency=tx.currency, amount=tx.amount,
-        )
+        stamped = await fork_fx.forecast_row(session, viewer, tx, fx_today)  # fork #20
         if stamped is not None:
             tx_amount = abs(stamped)
         else:
@@ -1181,6 +1178,7 @@ async def get_monthly_trend(
         {} if filtered
         else await forecast_owner_share_fractions(session, user_id, forecast_transactions)
     )
+    fx_today = RateBook(session)  # fork #20: one rate per currency for the forecast rows
     for tx in forecast_transactions:
         pnl_ratio = user_pnl_ratio(tx)
         if not pnl_ratio:
@@ -1188,10 +1186,7 @@ async def get_monthly_trend(
         tx_report_date = reporting_date_value(tx, accounting_mode)
         month_key = f"{tx_report_date.year:04d}-{tx_report_date.month:02d}"
         bucket = trend_map.setdefault(month_key, [0.0, 0.0])
-        stamped = await viewer.convert(
-            session, tx.user_id, tx.amount_primary, tx.date,
-            currency=tx.currency, amount=tx.amount,
-        )
+        stamped = await fork_fx.forecast_row(session, viewer, tx, fx_today)  # fork #20
         if stamped is not None:
             amount = abs(float(stamped))
         else:
@@ -2391,6 +2386,14 @@ async def get_balance_history(
             rates=rates,
             date_col=date_col,
         )
+        # Fork #20: days before today at their own day's rate.
+        comparison_past = await fork_fx.chart_past(
+            session, workspace_id, primary_currency, comparison_start, comparison_end,
+            balance_account_ids, accounting_mode, date_col,
+        ) or {}
+        comparison_opening_balance = comparison_past.get(
+            comparison_start - timedelta(days=1), comparison_opening_balance
+        )
         if comparison_deltas:
             comparison = []
             comparison_balance = comparison_opening_balance
@@ -2400,7 +2403,9 @@ async def get_balance_history(
                 is_future = comparison_start.replace(day=day) > today
                 comparison.append(DailyBalance(
                     day=day,
-                    balance=None if is_future else round(comparison_balance, 2),
+                    balance=None if is_future else round(
+                        comparison_past.get(comparison_start.replace(day=day), comparison_balance), 2
+                    ),
                 ))
     else:
         baseline_deltas = await _daily_balance_deltas_by_date(
@@ -2495,6 +2500,12 @@ async def get_balance_history(
         )).items():
             proj_deltas[move_date.day] = proj_deltas.get(move_date.day, 0) + signed
 
+    # Fork #20: days before today at their own day's rate.
+    past = await fork_fx.chart_past(
+        session, workspace_id, primary_currency, month_start, month_end,
+        balance_account_ids, accounting_mode, date_col,
+    ) or {}
+
     # Build current month daily balances
     current_daily = []
     balance = current_start
@@ -2502,8 +2513,9 @@ async def get_balance_history(
         balance += current_deltas.get(day, 0) + proj_deltas.get(day, 0)
         current_daily.append(DailyBalance(
             day=day,
-            balance=round(balance, 2) if day <= cutoff_day else None,
+            balance=round(past.get(month_start.replace(day=day), balance), 2) if day <= cutoff_day else None,
         ))
+    current_start = past.get(month_start - timedelta(days=1), current_start)  # fork #20
 
     return BalanceHistory(
         current=current_daily,
