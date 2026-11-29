@@ -39,6 +39,10 @@ issue #10, F-007). Example throughout: "Synthetic Laptop", 10 monthly parcels of
   - the last parcel deleted alone: the count drops to 9.
   A series that held a parcel the bank synchronized keeps the bank's count and total, also when that parcel is
   the one deleted.
+- **A returned purchase** (the merchant refunds the paid parcels and cancels the rest): record each refund as a
+  credit on the same account and in the purchase's category, then cancel the pending parcels. Example: 4 parcels,
+  75.04 and 75.03 paid, 74.90 and 74.90 pending. Two credits (150.07) and the two pending parcels cancelled
+  (149.80) leave "2 charges totaling 150.07" and a net cost of 0.00; nothing of the purchase is projected any more.
 - **Pay off early** (no single action yet, issue #27 proposes one): first delete the parcels being paid off with
   "This and future" from the one after the payment, then open the parcel that carries the payment, set its amount
   to what was paid and its status to Posted, and save it with "This one". Example on 5 x 100.00 paid off at
@@ -60,5 +64,9 @@ issue #10, F-007). Example throughout: "Synthetic Laptop", 10 monthly parcels of
 - Parcels are ordinary rows, so every projection counts them by the rules in `docs/fork/PROJECTIONS.md`: on their
   own date, a pending parcel dated today or earlier from tomorrow, the Cash Flow report on the bill date. A manual
   card's available credit already holds the parcels still to come.
-- The MCP tools do not know about installments yet (issue #26, with a series view): an assistant sees each
-  parcel as a plain transaction and edits one at a time.
+- An assistant connected through MCP deletes a transaction with `propose_delete_transaction` and cancels pending
+  parcels with `propose_cancel_installments` (issue #33), each previewed first and applied only after the user
+  confirms. The cancellation takes only pending parcels (from one parcel on, or the ones named), never a posted
+  one, and has no "all installments" scope; a parcel that is a transfer leg, pays an invoice or came from a bank is
+  deleted on its own instead, where the preview says what else changes. Listing a purchase's parcels and editing
+  them with a scope come with issue #26.
