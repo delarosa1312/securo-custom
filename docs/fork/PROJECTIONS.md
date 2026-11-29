@@ -30,12 +30,39 @@ where "Kept differences" below says otherwise.
 | Rules on a closed account, rules in an ignored category, ignored rows | never |
 | Open invoices (claims) | on the due date, all accounts only (a claim has no account until it is paid); the calendar lists each one as "Invoice <number> (expected)" (Q13; "Invoice (expected)" for an agreement period not invoiced yet) |
 | Connected accounts | the provider's balance is taken as it is; our own recurring placeholder rows always count; the provider's own pending rows dated today or earlier never count (the provider figure may already hold them), later ones count on their date |
-| Foreign currency | into the viewer's currency; while rates do not move after a row or rule was stamped, every view gives the same figure (see Known limits) |
+| Foreign currency | into the viewer's currency by one rule (#20, D-019, "Exchange rates" below): a day before today at that day's rate, today and every later day at today's rate |
 
 Shared code: `dashboard_service._get_recurring_projections` (with `on_open_account`),
 `_materialized_recurring_occurrences`, `_get_forecast_transactions`, and the fork helpers in
 `backend/app/fork/projection_consistency.py` (chart and calendar) and `backend/app/fork/predictive_scheduled.py`
 (predictive).
+
+## Exchange rates (#20, D-019)
+
+One rule in every view (card, chart and its comparison month, Cash Flow, calendar, budgets, predictive forecast,
+spending by category, monthly trend, the income and expenses report's forecast part, Upcoming), so a workspace with
+accounts in several currencies gets the same balance for the same day everywhere:
+
+| Item | Converted |
+| --- | --- |
+| A posted row | with the conversion saved with it (never rewritten to make views agree) |
+| A posted row saved without a conversion (no rate then) | at its own date's stored rate (before: today's) |
+| A balance on a day before today | each currency held that day at that day's stored rate (the last one on or before it) |
+| Today's balance, and every item after today: pending rows, future-dated rows, overdue pending rows, recurring occurrences, each leg of a transfer, open invoices | at today's rate, from the item's own amount (a balance moves by its account's amount); a transfer between accounts in different currencies moves the total by the difference of its two amounts |
+| Remaining budget (F-002), spending estimate (F-003) | already in the primary currency |
+
+On screen, only when an account in another currency is in view: a line under the Cash Flow chart and the
+calendar, and in the net worth tooltip on the dashboard, "USD after today at today's rate: 1 USD = R$ 6,00
+(20 Nov). Past balances use each day's rate." (`GET /api/fx-rates/projection-rates`); the Cash Flow tooltip adds
+"Exchange-rate change" on a day the rate moved (the `fx_change` breakdown: what the money held the day before
+gained or lost, the part of the line's move no flow explains). A view with no foreign currency is unchanged,
+byte for byte.
+
+The account page converts its opening balance (the balance the day before the window) at that day's rate; the
+assistant's `list_accounts` fills `balance_primary` as the accounts list does.
+
+Code: `backend/app/fork/fx_projection.py` (rates by day, the walk) and `fx_projection_hooks.py` (where the views
+call it). Past days are rebuilt per currency through each view's own helpers, so each view keeps its own dates.
 
 ## Kept differences
 
@@ -80,6 +107,8 @@ Each one answers a different question than the other views, so making it equal w
   at 1:1 and the card flags it (`fx_fallback`); the predictive forecast leaves the row out and lists the currency.
   A row in another currency than its account's, with no stored account amount, moves its account by 0 in the
   card, chart and calendar; the Cash Flow converts it.
+- **Budget limits** in another currency convert at the month's rate (the month's first day, or today for a later
+  month), as upstream does: a limit is a plan for that month, not money held.
 
 ## Known limits
 
@@ -93,11 +122,22 @@ Each one answers a different question than the other views, so making it equal w
   each view guesses that differently for days before today. Compared from tomorrow on.
 - **Accrual, recurring card purchases.** The Cash Flow report places a recurring card purchase on its purchase
   date, not on the bill's due date, in accrual mode.
-- **Exchange rates that moved.** Rows and rules carry the conversion stamped when they were saved. The card and
-  the predictive convert projected items at the latest rate; the calendar uses a rule's stamped amount, the Cash
-  Flow a pending row's stamped amount and, for past days, the latest rate for today's balance with stamped rates
-  for the flows; the card for a past month converts at that month's rate, the chart and calendar at the latest. When a rate moves after stamping the views differ by that change (USD at 5 then 6: up to 20 on a
-  10 USD rule and row). Older than F-006; a follow-up.
+- **A row saved ahead keeps its saved conversion once its date arrives.** Until its date it reads at today's
+  rate; from then on, the conversion saved when it was created (nothing changes a record automatically). Editing
+  its currency saves a new one (upstream #1844).
+- **A saved conversion that differs from its day's rate** (typed by hand, ADR 0031, or saved ahead): the Cash Flow
+  bar shows the saved figure and the line moves by the day's rate; the gap is not in "Exchange-rate change".
+  A future row with a typed conversion reads at today's rate until its date.
+- **A row in another currency than its account's, dated after today:** the card, chart and calendar move the
+  balance by its account amount, the Cash Flow by its own amount, both at today's rate.
+- **Cash Flow past days, accrual mode:** a split card row with a part treated as a transfer moves whole on its
+  bill date in the rebuilt past (the report's bars still split it).
+- **Account page:** monthly and projected income and expenses convert at today's rate (upstream); only the
+  opening balance reads at its own day's rate.
+- **Chart baseline band** (several comparison months): a shape of past months' daily moves, converted at today's
+  rate.
+- **Past rates are stored rates only** (no provider call per day); a day before the first stored rate uses the
+  first one, as `_resolve_rate` does.
 - **Rules without an account** (legacy) count everywhere except the calendar, which lists only rules with an
   account.
 - **Baseline mode** (`baseline=true` on the Cash Flow report) with the Securo default method replaces recurring
@@ -112,6 +152,13 @@ Each one answers a different question than the other views, so making it equal w
   edited, split and deleted series). `MOVES` lists what each
   component should do; `LEFT_OUT` and `CASH_FLOW_BILL_DATE` list the kept differences above. `_projection_data.py` builds the components,
   `_projection_views.py` reads the views.
+- Exchange rates (#20): `test_fx_reconciliation.py` (three currencies with moving rates, a cross-currency transfer
+  and pending transfer, a future installment, an unstamped row: every view gives the same balance at the seven
+  dates in both modes and scopes; items, bars, budgets and the `fx_change` breakdown; the account page and the
+  assistant; the rates route; a single-currency workspace answers byte for byte as without the rule),
+  `test_fx_past_days.py` (the per-currency rebuild forced on every harness component gives the harness's
+  balances), `test_fx_projection_calc.py`, the harness component `foreign_rate_moved`, and
+  `frontend/src/fork/fx-projection/fx-rule.test.tsx` (the line in English and pt-BR).
 - `test_discretionary_estimate_reconciliation.py`: the same harness with an F-003 method chosen (fixed, median):
   views without the estimate unchanged; with it, the Cash Flow and predictive move by exactly the estimate their
   explanation reports.

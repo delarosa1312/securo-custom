@@ -322,6 +322,34 @@ consequence for later syncs: the fork's copies of upstream code (F-005's success
 estimate's read) must be compared with upstream's at every sync; this one lacked the workspace-category rule (#1890),
 the viewer's currency (#1849) and the amount bound (#1873), added here.
 
+## D-019 One exchange-rate rule in every projection; saved conversions never rewritten (2026-11-29, #20)
+
+Context: each view converted foreign money at its own date. Future rows and recurring rules used the conversion
+saved when they were created, the chart and calendar converted past days at today's rate, the card a past month at
+that month's rate, the calendar showed a transfer schedule's saved conversion on both legs. With USD moving from
+5.00 to 6.00 the card, Cash Flow and calendar disagreed by up to 20 on a 10 USD rule and row.
+
+Decision (Matheus, Q1 and Q2, 2026-11-29, both recommended):
+
+- A posted row keeps the conversion saved with it; one saved without a conversion reads at its own date's rate.
+- A balance on a day before today is converted at that day's stored rate.
+- Today's balance and everything after today (pending and future-dated rows, overdue pending rows, recurring
+  occurrences, each leg of a transfer, claims) are converted at today's rate, from the item's own amount; a
+  transfer between accounts in different currencies moves the total by the difference of its two amounts.
+- No switch: this is a consistency fix like F-006 (D-012). A workspace without a foreign currency is unchanged.
+- On screen, only when a foreign currency is in view: a line under the Cash Flow chart and the calendar and in the
+  net worth tooltip naming today's rate, and an "Exchange-rate change" row in the Cash Flow tooltip (English and
+  pt-BR).
+- Kept as upstream: budget limits convert at the month's rate; the account page's income and expenses at today's.
+  Decided without objection: the predictive forecast counts a cross-currency transfer between two available
+  accounts by its difference; a row saved ahead keeps its saved conversion once its date arrives (nothing
+  changes a record automatically); the assistant's `list_accounts` fills `balance_primary`.
+
+Consequence: past days are rebuilt per currency through each view's own balance helpers (`fx_projection_hooks`),
+so a later upstream change to a view's dates is followed automatically; `test_fx_past_days.py` forces the
+rebuild on every F-006 component and fails if a view's own dates drift from it. The rule and its known limits are
+in `PROJECTIONS.md`.
+
 ## D-021 Recovery starts from the database revision; production's starting point is read (2026-11-29, #40)
 
 Context: `DEPLOY.md` said a failed `migrate` changed nothing and assumed production ran stock `v0.22.0` (D-001).
