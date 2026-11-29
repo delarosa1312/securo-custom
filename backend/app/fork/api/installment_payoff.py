@@ -35,6 +35,10 @@ async def pay_off_installments(
             return await payoff.preview_payoff(
                 session, ctx.workspace.id, transaction_id, paid_on=data.paid_on, amount=data.amount
             )
+        if data.transaction_ids is None:
+            # The parcel's own refusal (not found, not pending) first, as for every other request.
+            await payoff.plan_payoff(session, ctx.workspace.id, transaction_id, paid_on=data.paid_on, amount=data.amount)
+            raise payoff.PayoffRefused(payoff.IDS_REQUIRED)
         return await payoff.apply_payoff(
             session, ctx.workspace.id, ctx.user_id, transaction_id,
             paid_on=data.paid_on, amount=data.amount, transaction_ids=data.transaction_ids,

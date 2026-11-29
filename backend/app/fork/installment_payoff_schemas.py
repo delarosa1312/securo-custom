@@ -7,6 +7,8 @@ from typing import Optional
 
 from pydantic import BaseModel, Field
 
+from app.core.money import MAX_MONEY_AMOUNT
+
 from app.fork.transaction_delete_schemas import DeletionRowRead, SeriesAfterRead
 
 
@@ -14,8 +16,9 @@ class PayOffInstallments(BaseModel):
     # None: today. Not after today, not before the purchase date.
     paid_on: Optional[date] = None
     # None: the parcel chosen plus the parcels removed. Less for a discount, more for fees.
-    amount: Optional[Decimal] = Field(default=None, gt=0)
-    # The parcels the preview listed as removed; the apply is refused when the pick under the lock differs.
+    amount: Optional[Decimal] = Field(default=None, gt=0, le=MAX_MONEY_AMOUNT)
+    # The parcels the preview listed as removed (its apply_body); required to apply, which is refused when the pick
+    # under the lock differs.
     transaction_ids: Optional[list[uuid.UUID]] = None
     preview: bool = False
 

@@ -87,10 +87,12 @@ async def propose_pay_off_installments(
         return {"error": str(exc)}
     if not _can_apply(ctx, apply is True):
         return preview
+    if picked is None:
+        return {**preview, "error": payoff.IDS_REQUIRED}
     try:
         done = await payoff.apply_payoff(
             session, ws_id, ctx.user_id, tx_id, paid_on=on, amount=paid,
-            transaction_ids=None if picked is None else [value for value in picked if value is not None],
+            transaction_ids=[value for value in picked if value is not None],
         )
     except ValueError as exc:
         return {**preview, "error": str(exc)}

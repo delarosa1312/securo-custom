@@ -72,7 +72,8 @@ async def test_a_discount_and_a_date(client, auth_headers, session, test_user, t
     rows = await _desk(session, test_user, test_workspace)
     paid_on = app_today() - timedelta(days=2)
     applied = await client.post(
-        _url(rows[1]), headers=auth_headers, json={"amount": "350.00", "paid_on": paid_on.isoformat()}
+        _url(rows[1]), headers=auth_headers,
+        json={"amount": "350.00", "paid_on": paid_on.isoformat(), "transaction_ids": [str(r.id) for r in rows[2:]]},
     )
     assert applied.status_code == 200, applied.text
     left = await series_rows(session, test_workspace, rows[0].installment_series_id)
@@ -102,7 +103,7 @@ async def test_a_later_parcel_marked_paid_stays(client, auth_headers, session, t
 
 async def test_the_last_parcel_is_posted_with_nothing_removed(client, auth_headers, session, test_user, test_workspace):
     rows = await _desk(session, test_user, test_workspace)
-    applied = await client.post(_url(rows[4]), headers=auth_headers, json={"amount": "90.00"})
+    applied = await client.post(_url(rows[4]), headers=auth_headers, json={"amount": "90.00", "transaction_ids": []})
     assert applied.status_code == 200, applied.text
     assert applied.json()["removed_ids"] == []
     left = await series_rows(session, test_workspace, rows[0].installment_series_id)
@@ -127,20 +128,23 @@ async def test_refusals_write_nothing(client, auth_headers, viewer_auth_headers,
         assert response.status_code == code, response.text
         return response.json()["detail"]
 
-    assert await refused(rows[0], {}) == "Only a pending installment can carry the payoff"
-    assert (await refused(plain, {})).startswith("Only an installment purchase made in Securo")
-    assert await refused(rows[1], {"paid_on": (app_today() + timedelta(days=1)).isoformat()}) == (
+    assert await refused(rows[0], {"preview": True}) == "Only a pending installment can carry the payoff"
+    assert (await refused(plain, {"preview": True})).startswith("Only an installment purchase made in Securo")
+    assert await refused(rows[1], {"preview": True, "paid_on": (app_today() + timedelta(days=1)).isoformat()}) == (
         "The payoff date cannot be after today"
     )
-    assert await refused(rows[1], {"paid_on": (app_today() - timedelta(days=40)).isoformat()}) == (
+    assert await refused(rows[1], {"preview": True, "paid_on": (app_today() - timedelta(days=40)).isoformat()}) == (
         "The payoff date cannot be before the purchase date"
     )
     assert await refused(rows[1], {"transaction_ids": [str(rows[2].id)]}) == (
         "The installments changed since the preview; preview the payoff again"
     )
     await refused(rows[1], {"amount": "0"}, code=422)
+    await refused(rows[1], {"preview": True, "amount": "99999999999999.00"}, code=422)
+    await refused(rows[1], {"preview": True, "amount": "0.004"}, code=422)
+    assert await refused(rows[1], {}) == "Send transaction_ids as the preview's apply_body lists them"
     await refused(rows[1], {}, code=403, headers=viewer_auth_headers)
-    assert await refused(type("Row", (), {"id": uuid.uuid4()}), {}, code=404) == "Transaction not found"
+    assert await refused(type("Row", (), {"id": uuid.uuid4()}), {"preview": True}, code=404) == "Transaction not found"
     assert await snapshot(session, test_workspace) == before
 
 
@@ -168,21 +172,41 @@ async def test_a_parcel_posted_after_the_preview_is_refused(client, auth_headers
     assert await snapshot(session, test_workspace) == before
 
 
-async def test_a_failed_delete_undoes_the_payment(
-    client, auth_headers, session, test_user, test_workspace, monkeypatch
-):
+async def test_a_failed_delete_writes_nothing(client, auth_headers, session, test_user, test_workspace, monkeypatch):
     rows = await _desk(session, test_user, test_workspace)
     before = await snapshot(session, test_workspace)
-    was = (rows[1].amount, rows[1].date, rows[1].status)
+    was = (rows[1].amount, rows[1].date, rows[1].status, rows[1].effective_date, rows[1].amount_primary)
 
     async def broken(*args, **kwargs):
         raise ValueError("Synthetic delete failure")
 
     monkeypatch.setattr(transaction_service, "bulk_delete_transactions", broken)
-    response = await client.post(_url(rows[1]), headers=auth_headers, json={})
+    response = await client.post(
+        _url(rows[1]), headers=auth_headers, json={"transaction_ids": [str(r.id) for r in rows[2:]]}
+    )
     assert response.status_code == 400 and response.json()["detail"] == "Synthetic delete failure"
     left = await series_rows(session, test_workspace, rows[0].installment_series_id)
-    assert (left[1].amount, left[1].date, left[1].status) == was
+    assert (left[1].amount, left[1].date, left[1].status, left[1].effective_date, left[1].amount_primary) == was
+    assert await snapshot(session, test_workspace) == before
+
+
+async def test_a_rollback_asked_inside_aborts_the_whole_payoff(
+    client, auth_headers, session, test_user, test_workspace, monkeypatch
+):
+    rows = await _desk(session, test_user, test_workspace)
+    before = await snapshot(session, test_workspace)
+    real = transaction_service.bulk_delete_transactions
+
+    async def deadlocked(session_, *args, **kwargs):
+        await real(session_, *args, **kwargs)
+        await session_.rollback()  # what resync_after_delete does on a database error
+
+    monkeypatch.setattr(transaction_service, "bulk_delete_transactions", deadlocked)
+    response = await client.post(
+        _url(rows[1]), headers=auth_headers, json={"transaction_ids": [str(r.id) for r in rows[2:]]}
+    )
+    assert response.status_code == 400
+    assert response.json()["detail"] == "The installments changed while paying off; nothing was saved, try again"
     assert await snapshot(session, test_workspace) == before
 
 
@@ -194,6 +218,9 @@ async def test_mcp_previews_then_applies(session, test_user, test_workspace, ext
     assert preview["payment"]["amount"] == 380.0 and preview["series_after"]["reads"] == "2 charges totaling 480.00"
     internal = CallContext(user_id=test_user.id, conversation_id=uuid.uuid4(), external=False)
     viewer = CallContext(user_id=test_user.id, conversation_id=uuid.uuid4(), external=True, role="viewer")
+    no_ids = await REGISTRY[TOOL].handler(session=session, ctx=ext, transaction_id=str(rows[1].id), apply=True)
+    assert no_ids["error"] == "Send transaction_ids as the preview's apply_body lists them"
+    assert preview["apply_body"]["amount"] == 380.0
     for ctx in (internal, viewer):
         assert "applied" not in await REGISTRY[TOOL].handler(
             session=session, ctx=ctx, transaction_id=str(rows[1].id), amount=380, apply=True
@@ -206,6 +233,7 @@ async def test_mcp_previews_then_applies(session, test_user, test_workspace, ext
         paid_on=body["paid_on"], transaction_ids=body["transaction_ids"], apply=True,
     )
     assert done["applied"] is True and len(done["removed_ids"]) == 3
+    assert done["payment"]["amount"] == 380.0
     left = await series_rows(session, test_workspace, rows[0].installment_series_id)
     assert {(r.total_installments, r.installment_total_amount) for r in left} == {(2, Decimal("480.00"))}
     again = await REGISTRY[TOOL].handler(session=session, ctx=ext, transaction_id=str(rows[1].id))
