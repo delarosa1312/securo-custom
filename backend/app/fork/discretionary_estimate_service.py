@@ -168,7 +168,7 @@ async def update_settings(
     if update.lookback_months is not None:
         row.lookback_months = update.lookback_months
     if update.fixed_amount is not None:
-        row.fixed_amount = update.fixed_amount
+        row.fixed_amount = update.fixed_amount.quantize(Decimal("0.01"))
         row.fixed_currency = (update.fixed_currency or row.fixed_currency or default_currency).upper()
     elif update.fixed_currency is not None:
         row.fixed_currency = update.fixed_currency.upper()

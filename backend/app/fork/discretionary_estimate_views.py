@@ -25,11 +25,16 @@ from app.models.user import User
 
 def apply_update(settings: service.Settings, update: ForecastSettingsUpdate, default_currency: str) -> service.Settings:
     """Settings as they would be after ``update``, in memory only (a preview)."""
+    fixed_amount = update.fixed_amount if update.fixed_amount is not None else settings.fixed_amount
+    # As update_settings stores it: a currency is filled in only once there is an amount.
+    currency = update.fixed_currency or settings.fixed_currency
+    if currency is None and update.fixed_amount is not None:
+        currency = default_currency
     preview = service.Settings(
         method=update.method or settings.method,
         lookback_months=update.lookback_months or settings.lookback_months,
-        fixed_amount=update.fixed_amount if update.fixed_amount is not None else settings.fixed_amount,
-        fixed_currency=(update.fixed_currency or settings.fixed_currency or default_currency).upper(),
+        fixed_amount=fixed_amount.quantize(Decimal("0.01")) if fixed_amount is not None else None,
+        fixed_currency=currency.upper() if currency else None,
         excluded_category_ids=(
             set(update.excluded_category_ids) if update.excluded_category_ids is not None
             else set(settings.excluded_category_ids)

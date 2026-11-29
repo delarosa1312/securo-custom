@@ -231,3 +231,30 @@ and one use of the F-004 ledger:
 
 The ledger is now part of backups (it holds the user's skips and edits, not only bookkeeping), and a restore
 inserts a series' parts predecessor first, as PostgreSQL checks `predecessor_id` row by row.
+
+## D-016 F-003: the spending estimate is a chosen method on top of the schedules; upstream's mean stays the default (2026-11-29, #9)
+
+Upstream has two estimates of unscheduled spending: the Cash Flow's `baseline=true` (a mean per day of all income
+and spending over up to 12 months, replacing the recurring rules) and the predictive burn (debits of the last 90
+days / 90, on top of the schedules). One exceptional expense moves both for months. The fork adds, per workspace
+(migration `f004`, three tables: settings, category exclusions, transaction marks):
+
+- **Methods** in the pure `app/fork/discretionary_estimate.py`: mean, median and trimmed mean (20% each way) of
+  monthly totals of the last N complete months (1 to 24, 6 by default), a fixed monthly amount, or the remaining
+  budgets only. `securo` (no settings row) runs upstream's code unchanged, so every response stays upstream's.
+- **Layer rule.** With a chosen method "Include estimate" no longer replaces the rules: scheduled rows count as
+  without it, budgets when in the view, and the estimate is added as spending only (no estimated income). So it
+  can be combined with "Include budgets". A history line is counted at most once, in the first of: a schedule
+  carries it (an active rule's row, a parcel of an installment series with parcels to come), the user marked it,
+  its category is excluded, its category is budgeted while budgets are in the view.
+- **Exclusions never write to a transaction or category.** A mark is a row in `forecast_transaction_exclusions`
+  (unique per transaction, deleted with it); category exclusions likewise. Both also apply to `securo`, which then
+  averages without them; no report of the past reads them.
+- **Refunds** net per category and month, floored at zero; uncategorized credits never net (Q-A). The current
+  month adds the monthly amount minus what was already spent, from tomorrow (Q-B). Amounts spread evenly per day,
+  as F-002.
+- **Explanation.** Responses carry `discretionary_estimate` only when F-003 changed the number (D-009 pattern);
+  `GET /api/forecast/discretionary-estimate` and MCP `get_discretionary_estimate` explain and preview.
+
+The dashboard's "typical spending" band (a median of daily changes) is a different figure and stays upstream's.
+`/api/forecast` stays closed to access tokens, as upstream's forecast route is; MCP is the external path.

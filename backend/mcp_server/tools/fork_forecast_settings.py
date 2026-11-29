@@ -162,16 +162,18 @@ async def propose_update_forecast_settings(
 ) -> dict[str, Any]:
     ws_id = await resolve_workspace_id(session, ctx)
     try:
-        update = ForecastSettingsUpdate(
-            method=cast(Optional[MethodName], method),
-            lookback_months=lookback_months,
-            fixed_amount=Decimal(str(fixed_amount)) if fixed_amount is not None else None,
-            fixed_currency=fixed_currency,
-            excluded_category_ids=(
+        fields: dict[str, Any] = {
+            "method": cast(Optional[MethodName], method),
+            "lookback_months": lookback_months,
+            "fixed_amount": Decimal(str(fixed_amount)) if fixed_amount is not None else None,
+            "fixed_currency": fixed_currency,
+            "excluded_category_ids": (
                 [u for value in excluded_category_ids if (u := _uuid_or_none(value)) is not None]
                 if excluded_category_ids is not None else None
             ),
-        )
+        }
+        # Only what the caller gave counts as a change (model_fields_set).
+        update = ForecastSettingsUpdate(**{key: value for key, value in fields.items() if value is not None})
     except (ValidationError, InvalidOperation) as exc:
         return {"error": str(exc)}
     if excluded_category_ids is not None and len(update.excluded_category_ids or []) != len(excluded_category_ids):

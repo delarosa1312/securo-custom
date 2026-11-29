@@ -21,6 +21,10 @@ The dashboard projection, the balance-history chart, Upcoming (`get_projected_tr
 where they describe the same thing; `PROJECTIONS.md` is the comparison, the kept differences and the tests.
 The Cash Flow report still returns `float`.
 
+Fork F-003 (#9) puts a configurable spending estimate into the Cash Flow's `baseline=true` and the predictive
+burn through `app/fork/discretionary_estimate_hooks.py`; the money comes from the pure
+`app/fork/discretionary_estimate.py`, the history query and settings from `discretionary_estimate_service.py`.
+
 ### Accounts, available balance, collections
 
 - `Account` has no include or exclude flag, only `is_closed`.
@@ -102,7 +106,7 @@ Two sessions never edit the same upstream file in parallel without the coordinat
 | `frontend/src/lib/api.ts`, `types/index.ts` | x | x | x | x | x | x |
 | `tests/api_contract/baseline.json`, `core/access_token_scopes.py` | x | x | x | x | x | |
 | `services/recurring_match_service.py`, `reconciliation_service.py` | | | | x | x | |
-| fork migration ids | f001 | none expected | f00n | f002 | f00n | none |
+| fork migration ids | f001 | none expected | f004 | f002 | f003 | none |
 
 Consequences: F-001 and F-002 can run in parallel (they meet only in `api.ts`, `types/index.ts` and the contract
 baseline, which merge by hand in minutes). F-004 and F-005 share almost every recurring file and run one after
