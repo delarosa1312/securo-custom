@@ -302,6 +302,25 @@ model and no migration, only three corrections Matheus agreed (Q25 to Q28):
 Everything else is documented in `docs/fork/guides/installments.md` (Q27) or split into issues #26 (series view and
 MCP), #27 (pay off the rest) and #28 (recognize imported series, preview first) (Q28).
 
+## D-018 Sync to v0.23.0: both sides' intent kept; upstream's accrual chart kept (2026-11-29, #25)
+
+Upstream `v0.23.0` conflicted with seven fork hooks, all in money logic or its tests. Rule applied: neither side is
+preferred; each hand resolution keeps what upstream fixed and what the fork intends, and a conflict of intent goes
+to Matheus with both sides and an example. The resolutions and their reasons are in `UPSTREAM.md`, record
+"v0.22.0 to v0.23.0".
+
+One conflict of intent: upstream #1930 makes the dashboard chart (Balance Evolution) a reporting-date view in
+credit-card accrual mode, where F-006 (D-012) kept every balance view but the Cash Flow report on the row's own date.
+Decision (Matheus, Q31, 2026-11-29): keep upstream's (option A). In
+accrual the chart joins the Cash Flow as a bill-date view, and F-006's scheduled moves follow it so a schedule's card
+purchase lands on its bill's due date like the rows. Cash mode, the default, is unchanged. Option B, a hook that keeps
+the chart on cash dates, would undo an upstream fix and grow the patch; it stays one revert plus that hook away.
+
+Redundant since this sync: F-004's transfer amount check, now refused first by upstream's schema (retired). A
+consequence for later syncs: the fork's copies of upstream code (F-005's successor validation repeats
+`create_recurring_transaction`'s checks, its recorded row repeats `generate_pending`'s, F-003's history repeats the
+estimate's read) must be compared with upstream's at every sync; this one lacked the workspace-category rule (#1890),
+the viewer's currency (#1849) and the amount bound (#1873), added here.
 
 ## D-021 Recovery starts from the database revision; production's starting point is read (2026-11-29, #40)
 

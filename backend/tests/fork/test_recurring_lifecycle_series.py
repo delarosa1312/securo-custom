@@ -1,6 +1,7 @@
 """F-005: the whole series (change from a date, correct, end, delete, restore, delete permanently).
 Synthetic data; dates relative to today."""
 
+import uuid
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
@@ -15,7 +16,7 @@ from app.models.transaction import Transaction
 from app.schemas.recurring_transaction import RecurringTransactionCreate, RecurringTransactionUpdate
 from app.services import dashboard_service
 from app.services import recurring_transaction_service as service
-from tests.fork._lifecycle_data import ledger, linked_rows, month_day, schedule
+from tests.fork._lifecycle_data import ledger, linked_rows, month_day, other_workspace, schedule
 from tests.fork._transfer_data import account, transfer_schedule
 
 
@@ -345,3 +346,83 @@ async def test_a_duplicate_in_deleted_says_where_it_is(session, test_user, test_
     )
     with pytest.raises(service.RecurringConflictError, match="restore it"):
         await service.create_recurring_transaction(session, test_workspace.id, test_user.id, data)
+
+
+@pytest.mark.asyncio
+async def test_change_from_refuses_another_workspaces_category(session, test_user, test_workspace):
+    """Upstream's create and update refuse a category of another workspace (#1890); a change from a date too."""
+    from app.models.category import Category
+
+    checking = await account(session, test_user, test_workspace, "Checking")
+    rec = await schedule(session, test_user, test_workspace, checking, start=month_day(-2, 10), pointer=month_day(0, 10))
+    other = await other_workspace(session, test_user)
+    foreign = Category(id=uuid.uuid4(), user_id=test_user.id, workspace_id=other.id, name="Elsewhere")
+    session.add(foreign)
+    await session.flush()
+    with pytest.raises(ValueError, match="Category not found"):
+        await series.change_from(
+            session, test_workspace.id, rec.id, month_day(1, 10), _changes(category_id=str(foreign.id)), preview=True,
+        )
+
+
+@pytest.mark.asyncio
+async def test_rows_of_a_schedule_with_another_workspaces_category_are_uncategorized(
+    session, test_user, test_workspace,
+):
+    """Upstream's generation writes such a legacy schedule's rows uncategorized (#1890); F-005's rows too.
+
+    Recording ahead, and the rows a change from a date rewrites, never carry that category; the
+    successor keeps the stored category as upstream's edit does, and the workspace's own category is kept.
+    """
+    from app.models.category import Category
+
+    checking = await account(session, test_user, test_workspace, "Checking")
+    other = await other_workspace(session, test_user)
+    foreign = Category(id=uuid.uuid4(), user_id=test_user.id, workspace_id=other.id, name="Elsewhere")
+    own = Category(id=uuid.uuid4(), user_id=test_user.id, workspace_id=test_workspace.id, name="Housing")
+    session.add_all([foreign, own])
+    await session.flush()
+    legacy = await schedule(
+        session, test_user, test_workspace, checking, start=month_day(-2, 10), pointer=month_day(0, 10),
+        category_id=foreign.id,
+    )
+    kept = await schedule(
+        session, test_user, test_workspace, checking, start=month_day(1, 12), description="Gym", category_id=own.id,
+    )
+    await session.commit()
+
+    ahead = await lifecycle.record(session, test_workspace.id, legacy.id, month_day(2, 10))
+    assert ahead.category_id is None
+    assert (await lifecycle.record(session, test_workspace.id, kept.id, month_day(1, 12))).category_id == own.id
+
+    result = await series.change_from(
+        session, test_workspace.id, legacy.id, month_day(2, 10), _changes(amount="1600.00"), preview=False,
+    )
+    successor = result.schedule
+    assert successor is not None
+    await session.refresh(ahead)
+    assert (ahead.amount, ahead.recurring_transaction_id, ahead.category_id) == (
+        Decimal("1600.00"), successor.id, None,
+    )
+    assert successor.category_id == foreign.id
+
+
+@pytest.mark.asyncio
+async def test_generation_rechecks_a_category_the_lock_read_again(session, test_user, test_workspace):
+    """A category set after the run's lookup is the workspace's own: the occurrence keeps it."""
+    from app.fork import recurring_generation
+    from app.models.category import Category
+
+    checking = await account(session, test_user, test_workspace, "Checking")
+    other = await other_workspace(session, test_user)
+    own = Category(id=uuid.uuid4(), user_id=test_user.id, workspace_id=test_workspace.id, name="Housing")
+    foreign = Category(id=uuid.uuid4(), user_id=test_user.id, workspace_id=other.id, name="Elsewhere")
+    session.add_all([own, foreign])
+    await session.flush()
+    rec = await schedule(session, test_user, test_workspace, checking, category_id=own.id)
+    seen: set = set()
+    await recurring_generation.recheck_category(session, rec, seen)
+    assert seen == {(own.id, test_workspace.id)}
+    rec.category_id = foreign.id
+    await recurring_generation.recheck_category(session, rec, seen)
+    assert seen == {(own.id, test_workspace.id)}
