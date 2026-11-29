@@ -34,7 +34,6 @@ NO_SOURCE_TRANSACTION = "A transfer schedule cannot be made from an existing tra
 NO_DESTINATION_AMOUNT_WITHOUT_DESTINATION = (
     "destination_amount needs destination_account_id (a transfer schedule)"
 )
-POSITIVE_AMOUNT = "A transfer's amount must be greater than zero"
 
 # What makes a schedule a valid transfer; an edit touching none of these is not judged again.
 _TRANSFER_FIELDS = (
@@ -71,11 +70,6 @@ async def _workspace_account(
     if account is None:
         raise ValueError(missing)
     return account
-
-
-def _check_amount(amount: Any) -> None:
-    if amount is None or amount <= 0:
-        raise ValueError(POSITIVE_AMOUNT)
 
 
 async def _check(
@@ -121,7 +115,6 @@ async def check_create(session: AsyncSession, workspace_id: uuid.UUID, data: Any
         return
     if data.source_transaction_id is not None:
         raise ValueError(NO_SOURCE_TRANSACTION)
-    _check_amount(data.amount)
     await _check(
         session,
         workspace_id,
@@ -166,8 +159,6 @@ async def check_update(
         if after["destination_amount"] is not None:
             raise ValueError(NO_DESTINATION_AMOUNT_WITHOUT_DESTINATION)
         return
-    if "amount" in update_data:
-        _check_amount(update_data["amount"])
     if lines_payload is not None:
         has_lines = bool(lines_payload.lines)
     else:

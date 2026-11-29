@@ -109,11 +109,12 @@ async def test_transfer_amount_must_be_positive(client, auth_headers, session, t
             "frequency": "monthly", "day_of_month": 5, "start_date": next_month_day(5).isoformat(),
             "account_id": str(checking.id), "destination_account_id": str(savings.id),
         }, headers=auth_headers)
-        assert response.status_code == 400 and "greater than zero" in response.json()["detail"], response.text
+        # Upstream's schema refuses it for every schedule since v0.23.0 (#1873), before the transfer checks.
+        assert response.status_code == 422 and "greater than zero" in response.text, response.text
         edited = await client.patch(
             f"/api/recurring-transactions/{rec.id}", json={"amount": amount}, headers=auth_headers
         )
-        assert edited.status_code == 400 and "greater than zero" in edited.json()["detail"]
+        assert edited.status_code == 422 and "greater than zero" in edited.text
 
 
 @pytest.mark.asyncio

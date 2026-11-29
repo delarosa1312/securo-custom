@@ -522,3 +522,35 @@ async def test_largest_expenses_leave_out_excluded_categories(session, test_user
     await ex.exclude_category(session, test_workspace, example.events)
     explanation = (await _report(session, test_workspace, test_user)).discretionary_estimate
     assert "Wedding catering" not in [e.description for e in explanation.largest_expenses]
+
+
+
+@pytest.mark.asyncio
+async def test_another_members_rows_read_in_the_viewers_currency(session, test_user, test_workspace, today):
+    """A member who displays USD stamps rows in USD; the estimate converts them (upstream #1849)."""
+    import uuid
+
+    from app.models.user import User
+
+    example = await ex.example(session, test_user, test_workspace)
+    await ex.settings(session, test_workspace, method="mean")
+    await data.usd_rate(session, when=date(2026, 1, 1))
+    rows = [
+        await data.txn(session, test_user, test_workspace, example.checking, "500", date(2026, month, 20),
+                       cat=example.living, amount_primary="500")
+        for month in (6, 8, 10)
+    ]
+    as_own = _month((await _report(session, test_workspace, test_user)).discretionary_estimate, "2026-12").estimate
+
+    member = User(
+        id=uuid.uuid4(), email="member@example.com", hashed_password="x", is_active=True,
+        is_superuser=False, is_verified=True, preferences={"currency_display": "USD"},
+    )
+    session.add(member)
+    await session.flush()
+    for row in rows:
+        row.user_id, row.amount_primary = member.id, D("100.00")
+    await session.commit()
+    as_members = _month((await _report(session, test_workspace, test_user)).discretionary_estimate, "2026-12").estimate
+
+    assert as_members == as_own

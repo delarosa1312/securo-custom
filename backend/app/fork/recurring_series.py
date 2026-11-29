@@ -339,6 +339,10 @@ async def change_from(
     if rec.end_date and from_date > rec.end_date:
         raise ValueError(FROM_AFTER_END)
     nominal_move = any(key in changes for key in NOMINAL_FIELDS)
+    if "category_id" in changes:  # upstream's create and update refuse another workspace's category (#1890)
+        from app.services.recurring_transaction_service import _verify_category_in_workspace
+
+        await _verify_category_in_workspace(session, workspace_id, changes["category_id"])
     payload = _successor_payload(rec, changes, from_date)
     impact, *_ = await _split_plan(session, rec, from_date, changes)
     await _validate_successor(session, rec, payload)

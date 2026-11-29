@@ -50,6 +50,23 @@ async def lock_schedule(session: AsyncSession, recurring: RecurringTransaction) 
     return row is not None and bool(row.is_active)
 
 
+async def recheck_category(
+    session: AsyncSession, recurring: RecurringTransaction, own_categories: set
+) -> None:
+    """The lock re-read the schedule: a category set after the run's lookup is checked again.
+
+    Upstream reads the workspace's own categories once, before the loop; without this, a category
+    changed in between would be taken as foreign and the occurrence written uncategorized.
+    """
+    from app.services.category_service import get_category
+
+    key = (recurring.category_id, recurring.workspace_id)
+    if recurring.category_id is None or key in own_categories:
+        return
+    if await get_category(session, recurring.category_id, recurring.workspace_id):
+        own_categories.add(key)
+
+
 async def claim(
     session: AsyncSession, recurring: RecurringTransaction, nominal: date
 ) -> Optional[RecurringOccurrence]:
