@@ -387,6 +387,10 @@ only for MCP:
   (`already_recorded`) and rows of the same account, type and amount within three days (`similar_recorded`); its
   apply refuses the exact repeat unless `allow_duplicate=true` (Matheus, 2026-11-29). Check then insert: two
   applies at the same moment are not serialized. The screen still lets people type identical rows.
+- #53 (Matheus, 2026-11-29, Q36): Securo's own chat card for a new transaction shows the same two lists and creates
+  through `POST /api/transactions/create-checked`, a fork route that runs the same check and answers 409
+  (`already_recorded`, the rows found) unless `allow_duplicate=true`, then calls upstream's own create handler. The
+  card opts in; `POST /api/transactions`, which the screens use, is unchanged.
 - #44 (Matheus, 2026-11-29, Q30 and Q34): the screen's "This and future" and "All installments" follow the same rule
   through upstream's `delete_transaction` (`installment_lifecycle.why_kept`, read under upstream's row lock): only
   parcels still to come go, the parcel clicked included; posted, paid and due ones stay, and a range with none is
