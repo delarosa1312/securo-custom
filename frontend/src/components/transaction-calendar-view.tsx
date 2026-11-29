@@ -20,6 +20,7 @@ import {
   saveCalendarDateBasis,
   type CalendarDateBasis,
 } from '@/lib/transaction-calendar'
+import { FxRuleLine } from '@/fork/fx-projection'
 
 function parseLocalDate(value: string) {
   return new Date(`${value}T00:00:00`)
@@ -185,6 +186,12 @@ export function TransactionCalendarView({
             onSelectDate={onSelectedDateChange}
           />
         )}
+        <FxRuleLine
+          accountIds={calendar.account_ids ?? undefined}
+          locale={locale}
+          dateLocale={dateLocale}
+          className="px-4 pb-2 text-[11px] text-muted-foreground sm:px-5"
+        />
 
         <div className="hidden md:grid grid-cols-7 border-b border-border bg-muted/30">
           {weekDays.map((day) => (

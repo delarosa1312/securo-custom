@@ -61,7 +61,9 @@
   },
   "projections": {
     "invoiceExpected": "Invoice {{number}} (expected)",
-    "invoiceExpectedNoNumber": "Invoice (expected)"
+    "invoiceExpectedNoNumber": "Invoice (expected)",
+    "fxRule": "{{currencies}} after today at today's rate: {{rates}} ({{date}}). Past balances use each day's rate.",
+    "fxChange": "Exchange-rate change"
   },
   "recurringLifecycle": {
     "tabs": {

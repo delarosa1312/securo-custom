@@ -41,6 +41,7 @@ from app.services.dashboard_service import (
 )
 from app.services.fx_rate_service import convert
 from app.fork import budget_parts as fork_parts  # fork #34
+from app.fork import fx_projection_hooks as fork_fx  # fork #20
 from app.core.config import get_settings
 
 
@@ -462,14 +463,12 @@ async def get_budget_vs_actual(
     forecast_fractions = await forecast_owner_share_fractions(
         session, user_id, forecast_transactions
     )
+    fx_today = fork_fx.TodayRates(session)  # fork #20: one rate per currency for the forecast rows
     for tx in forecast_transactions:
         parts = [part for part in user_pnl_parts(tx) if part[0] is not None]
         if not parts:
             continue
-        amount = await viewer.convert(
-            session, tx.user_id, tx.amount_primary, tx.date,
-            currency=tx.currency, amount=tx.amount,
-        )
+        amount = await fork_fx.forecast_row(session, viewer, tx, fx_today)  # fork #20
         if amount is not None:
             converted = abs(Decimal(str(amount)))
         else:
@@ -583,14 +582,12 @@ async def get_budget_vs_actual(
     prev_forecast_fractions = await forecast_owner_share_fractions(
         session, user_id, prev_forecast_transactions
     )
+    fx_today = fork_fx.TodayRates(session)  # fork #20: one rate per currency for the forecast rows
     for tx in prev_forecast_transactions:
         parts = [part for part in user_pnl_parts(tx) if part[0] is not None]
         if not parts:
             continue
-        amount = await viewer.convert(
-            session, tx.user_id, tx.amount_primary, tx.date,
-            currency=tx.currency, amount=tx.amount,
-        )
+        amount = await fork_fx.forecast_row(session, viewer, tx, fx_today)  # fork #20
         if amount is not None:
             converted = abs(Decimal(str(amount)))
         else:

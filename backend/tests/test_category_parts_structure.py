@@ -38,6 +38,9 @@ WHOLE_ROW: dict[tuple[str, str], str] = {
         "owner and member group-split offsets",
     ("app/services/plugin_report_service.py", "_owner_share_offsets"):
         "group-split shares; a group-split row cannot be split by category",
+    # Fork #20: native balances per row; a split card row in accrual mode moves whole on its bill date.
+    ("app/fork/fx_projection_hooks.py", "cash_flow_past"):
+        "native balance moves per row (docs/fork/PROJECTIONS.md, known limits)",
 }
 
 

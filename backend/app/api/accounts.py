@@ -105,11 +105,15 @@ async def get_account_summary(
         if rate is None:
             summary["fx_fallback"] = True
         else:
+            from app.fork.fx_projection_hooks import opening_rate  # fork #20
             for field in (
                 "current_balance", "opening_balance", "monthly_income",
                 "monthly_expenses", "projected_income", "projected_expenses",
             ):
-                converted = Decimal(str(summary[field])) * rate
+                field_rate = rate if field != "opening_balance" or bill_id else await opening_rate(
+                    session, account.currency, primary_currency, from_date, rate,
+                )  # fork #20: the opening balance is the day before the window, at that day's rate
+                converted = Decimal(str(summary[field])) * field_rate
                 summary[f"{field}_primary"] = float(converted.quantize(Decimal("0.01")))
 
     return summary
