@@ -97,8 +97,8 @@ jobs:
     needs: check
     if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-latest
-    # The optional FORK_SYNC_TOKEN lives in this environment, limited to main, never as a repository secret:
-    # a repository secret would reach the release's own workflows once a sync branch is pushed with it.
+    # The sync app's key (and the fallback FORK_SYNC_TOKEN) live in this environment, limited to main, never as
+    # repository secrets: a repository secret would reach the release's own workflows once a sync branch is pushed.
     environment: fork-sync
     timeout-minutes: 15
     # contents: fast-forward upstream-main, push sync/<tag>; pull-requests, issues: the proposal;
@@ -108,14 +108,29 @@ jobs:
       pull-requests: write
       issues: write
       actions: write
+    env:
+      HAS_APP_KEY: ${{ secrets.FORK_SYNC_APP_KEY != '' }}
     steps:
-      # FORK_SYNC_TOKEN is optional (UPSTREAM.md): without it a release that changes upstream workflow files
-      # cannot be pushed and the job opens an issue asking for a local run. Empty when the secret is absent.
+      # Sync access (UPSTREAM.md): the sync app's one-hour token, limited to this repository and the four
+      # permissions below; else the fallback FORK_SYNC_TOKEN; else the default token, which cannot push upstream
+      # workflow files (the job then opens an issue asking for a local run) nor open the pull request.
+      - name: Token from the sync app
+        id: app
+        if: ${{ vars.FORK_SYNC_APP_CLIENT_ID != '' && env.HAS_APP_KEY == 'true' }}
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ vars.FORK_SYNC_APP_CLIENT_ID }}
+          private-key: ${{ secrets.FORK_SYNC_APP_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+          permission-workflows: write
+
       - uses: actions/checkout@v7
         with:
           ref: main
           fetch-depth: 0
-          token: ${{ secrets.FORK_SYNC_TOKEN || github.token }}
+          token: ${{ steps.app.outputs.token || secrets.FORK_SYNC_TOKEN || github.token }}
 
       - uses: actions/download-artifact@v7
         with:
@@ -124,8 +139,10 @@ jobs:
 
       - name: Push and propose
         env:
-          GH_TOKEN: ${{ secrets.FORK_SYNC_TOKEN || github.token }}
-          HAS_SYNC_TOKEN: ${{ secrets.FORK_SYNC_TOKEN != '' }}
+          GH_TOKEN: ${{ steps.app.outputs.token || secrets.FORK_SYNC_TOKEN || github.token }}
+          HAS_SYNC_TOKEN: ${{ steps.app.outputs.token != '' || secrets.FORK_SYNC_TOKEN != '' }}
+          # The app's pull requests and issues count as the tool's own (`trusted_authors`).
+          FORK_SYNC_APP_SLUG: ${{ steps.app.outputs['app-slug'] }}
           TAG: ${{ inputs.tag }}
           GIT_AUTHOR_NAME: github-actions[bot]
           GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
