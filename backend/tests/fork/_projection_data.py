@@ -134,6 +134,14 @@ async def _card_purchase_and_installment(b: Base):
     await b.txn(card, "120", date(2026, 12, 18), effective_date=date(2027, 1, 10))
 
 
+async def _card_rule(b: Base):
+    """A monthly card purchase from a schedule: due on the bill after it in accrual mode."""
+    card = await data.account(
+        b.session, b.user, b.ws, "Card", acct_type="credit_card", statement_close_day=1, payment_due_day=10,
+    )
+    await b.rule(card, "60", date(2026, 11, 28))
+
+
 async def _invoice_claim(b: Base):
     await b.invoice("400", date(2026, 11, 27))
 
@@ -258,6 +266,7 @@ COMPONENTS = {
     "investment_account_rule": _investment_account_rule,
     "excluded_from_pnl_past": _excluded_from_pnl_past,
     "card_purchase_and_installment": _card_purchase_and_installment,
+    "card_rule": _card_rule,
     "invoice_claim": _invoice_claim,
     "foreign_pending": _foreign_pending,
     "connected_pending": _connected_pending,

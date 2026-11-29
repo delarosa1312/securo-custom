@@ -57,6 +57,12 @@ Each one answers a different question than the other views, so making it equal w
   the balance on that date (every card purchase in accrual mode; a manual bill date in either mode), while the
   card, chart, calendar and predictive move it on its own date. Rows outside P&L (card payments, transfers) move
   on their own date in both modes.
+- **Accrual mode, dashboard chart.** Since upstream `v0.23.0` (#1930) the chart follows the credit-card
+  accounting mode: in accrual a row moves on its reporting date (a manual reporting date first, then a bill date,
+  then its card's due date), and so does a schedule's card purchase (on the due date of the bill it falls on);
+  transfers, rules treated as transfers, recurring transfers (F-004) and card bill payments stay on their own date.
+  The card, calendar and predictive keep the row's own date. Cash mode, the default, is unchanged: the chart agrees
+  with the card. Kept from upstream rather than overridden (D-018); pending Matheus's confirmation.
 - **Dashboard chart.** The current month stops at today; the card carries the rest of the month. The month's
   first point starts from the balance before the month, so an account's opening-balance row (source
   `opening_balance`) shows in the level, never as a day's movement. Loans stay out.

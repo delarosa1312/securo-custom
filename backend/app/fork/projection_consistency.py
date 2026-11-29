@@ -58,6 +58,7 @@ async def scheduled_balance_moves(
     *,
     skip_account_ids=frozenset(),
     rates=None,
+    accounting_mode: str = "cash",
 ) -> dict:
     """Virtual moves in ``[start, end)`` per day, in the primary currency.
 
@@ -66,6 +67,9 @@ async def scheduled_balance_moves(
     no account filter, open invoice claims (a claim has no account yet).
 
     ``rates`` is the caller's `RateBook`, so the chart resolves each currency pair once (upstream #1894).
+
+    In accrual mode the chart dates card spending on its bill's due date (upstream #1930); transfer-like
+    rules and transfer legs stay on their own date, as the chart's rows do.
     """
     from decimal import Decimal
 
@@ -79,9 +83,15 @@ async def scheduled_balance_moves(
         return moves
     # A rule repeats the same amount: convert each (amount, currency) once, not per occurrence.
     converted_by_key: dict = {}
-    for proj in await _get_recurring_projections(
+    projections = await _get_recurring_projections(
         session, workspace_id, start, end, account_ids, include_transfer_like=True,
-    ):
+    )
+    if accounting_mode == "accrual":
+        spending = await _get_recurring_projections(session, workspace_id, start, end, account_ids)
+        projections = only_in(projections, spending) + await _get_recurring_projections(
+            session, workspace_id, start, end, account_ids, accounting_mode="accrual",
+        )
+    for proj in projections:
         if proj["account_id"] in skip_account_ids:
             continue
         key = (str(proj["amount"]), proj["currency"])

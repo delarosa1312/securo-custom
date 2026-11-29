@@ -2453,6 +2453,7 @@ async def get_balance_history(
             current_start += sum((await scheduled_balance_moves(
                 session, workspace_id, today + timedelta(days=1), month_start, account_ids,
                 primary_currency, skip_account_ids=loan_ids, rates=rates,
+                accounting_mode=accounting_mode,
             )).values())
 
         proj_start = max(month_start, today + timedelta(days=1))
@@ -2490,6 +2491,7 @@ async def get_balance_history(
         for move_date, signed in (await scheduled_balance_moves(
             session, workspace_id, proj_start, month_end, account_ids,
             primary_currency, skip_account_ids=loan_ids, rates=rates,
+            accounting_mode=accounting_mode,
         )).items():
             proj_deltas[move_date.day] = proj_deltas.get(move_date.day, 0) + signed
 
