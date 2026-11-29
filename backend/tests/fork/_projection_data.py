@@ -258,6 +258,33 @@ async def _transfer_schedule_skipped(b: Base):
     await _ledger(b, rule, date(2026, 12, 27), "skipped")
 
 
+async def _installment_payoff(b: Base, start: date, close_day: int, due_day: int, amount: str | None = None):
+    """#27: a card purchase in 5 x 100.00 paid off at 2/5 today through the payoff's own code."""
+    from app.fork import installment_payoff
+    from tests.fork._delete_data import purchase
+
+    card = await data.account(
+        b.session, b.user, b.ws, "Card", acct_type="credit_card", statement_close_day=close_day,
+        payment_due_day=due_day,
+    )
+    desk = (("100.00", "posted"),) + (("100.00", "pending"),) * 4
+    rows = await purchase(b.session, b.user, b.ws, card, desk, description="Synthetic Desk", start=start)
+    await installment_payoff.apply_payoff(
+        b.session, b.ws.id, b.user.id, rows[1].id, paid_on=None,
+        amount=Decimal(amount) if amount else None, transaction_ids=None,
+    )
+
+
+async def _installment_payoff_discount(b: Base):
+    """Paid 350.00 instead of the 400.00 left."""
+    await _installment_payoff(b, date(2026, 10, 25), close_day=1, due_day=10, amount="350")
+
+
+async def _installment_payoff_closed_bill(b: Base):
+    """Paid today while the bill holding parcel 1 is closed (15th) and not yet due (25th)."""
+    await _installment_payoff(b, date(2026, 10, 28), close_day=15, due_day=25)
+
+
 COMPONENTS = {
     "base": None,
     "pending_future": _pending_future,
@@ -291,6 +318,8 @@ COMPONENTS = {
     "recurring_split": _recurring_split,
     "recurring_deleted": _recurring_deleted,
     "transfer_schedule_skipped": _transfer_schedule_skipped,
+    "installment_payoff_discount": _installment_payoff_discount,
+    "installment_payoff_closed_bill": _installment_payoff_closed_bill,
 }
 
 
