@@ -60,7 +60,7 @@ import { useAuth } from '@/contexts/auth-context'
 import { WorkspaceContext } from '@/contexts/workspace-context'
 import { useCollectionFilter } from '@/contexts/collection-filter-context'
 import { resolveDateFnsLocale } from '@/lib/date-fns-locale'
-import type { Rule, Transaction } from '@/types'
+import type { Rule, Transaction, TransactionApplyScope } from '@/types'
 import { formatCompactCurrency, formatCurrency, ltrAmount } from '@/lib/format'
 import { shouldShowPendingBadge } from '@/lib/transaction-status'
 import { readCalendarDateBasis } from '@/lib/transaction-calendar'
@@ -87,6 +87,8 @@ import { usePluginWidgets } from '@/hooks/use-plugin-reports'
 import { useEntryAvailability } from '@/hooks/use-entry-availability'
 import { useLibrary } from '@/contexts/library-context'
 import { isIncludedInAvailable } from '@/fork/available-balance/available-account'
+import { InstallmentDeleteScopeDialog } from '@/fork/installments/delete-scope'
+import { useInstallmentDelete } from '@/fork/installments/use-installment-delete'
 
 function formatDate(dateStr: string, locale = 'pt-BR') {
   return new Date(dateStr + 'T00:00:00').toLocaleDateString(locale)
@@ -516,12 +518,17 @@ export default function DashboardPage() {
   })
 
   const deleteMutation = useMutation({
-    mutationFn: (id: string) => transactions.delete(id),
+    mutationFn: (payload: { id: string; applyTo: TransactionApplyScope }) =>
+      transactions.delete(payload.id, payload.applyTo),
     onSuccess: () => {
       invalidateFinancialQueries(queryClient)
       closeEditDialog()
     },
   })
+  const seriesDelete = useInstallmentDelete(
+    (id, applyTo) => deleteMutation.mutate({ id, applyTo }),
+    deleteMutation.isPending,
+  )
 
   const unlinkTransferMutation = useMutation({
     mutationFn: (pairId: string) => transactions.unlinkTransfer(pairId),
@@ -2096,7 +2103,7 @@ export default function DashboardPage() {
           if (editingTx) updateMutation.mutate({ id: editingTx.id, ...data, action })
         }}
         onDelete={() => {
-          if (editingTx) deleteMutation.mutate(editingTx.id)
+          if (editingTx) seriesDelete.request(editingTx)
         }}
         onUnlinkTransfer={(pairId) => unlinkTransferMutation.mutate(pairId)}
         onCreateRule={(tx) => {
@@ -2107,6 +2114,8 @@ export default function DashboardPage() {
         error={updateMutation.error ? extractApiError(updateMutation.error) : deleteMutation.error ? extractApiError(deleteMutation.error) : null}
         isSynced={editingTx?.source === 'sync'}
       />
+
+      <InstallmentDeleteScopeDialog {...seriesDelete.dialogProps} />
 
       <RuleDialog
         key={createRuleOpen ? 'rule-open' : 'rule-closed'}

@@ -107,3 +107,5 @@ Two sessions never edit the same upstream file in parallel without the coordinat
 Consequences: F-001 and F-002 can run in parallel (they meet only in `api.ts`, `types/index.ts` and the contract
 baseline, which merge by hand in minutes). F-004 and F-005 share almost every recurring file and run one after
 the other. F-006 touches every engine and starts after F-002, with its findings feeding F-003.
+F-007 (#10) touches `services/transaction_service.py` (scoped update and delete), `frontend/src/pages/dashboard.tsx`
+and `account-detail.tsx`; no migration.

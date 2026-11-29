@@ -60,6 +60,11 @@ as "Unallocated Budget". It excludes "Include estimate" and alone offers 24 mont
 posted 100, pending 40 on the 25th, today the 20th of a 30-day month: 110 more spending, 11.00 a day from the 21st.
 Transition from provision schedules: `docs/fork/guides/provisions-to-budgets.md`.
 
+Installment purchases (F-007) use upstream's series; what already works, what the fork changed and the workarounds
+are in `docs/fork/guides/installments.md`. After any delete in a series the parcels left store the highest parcel
+number left as the count and their sum as the total (10 x 150 cancelled from parcel 8: 7/7, 7 charges totaling
+1050); "This and future" leaves a later parcel already posted at its amount.
+
 A recurring transfer (F-004) is a recurring schedule with a destination account: type "Transfer" in the recurring
 form, `destination_account_id` on `POST` and `PATCH /api/recurring-transactions`, MCP
 `propose_create_recurring_transfer` and `propose_update_recurring_transfer` (listing and cancelling are the

@@ -30,6 +30,7 @@ from app.core.money import (
     bounded_money,
     check_zero_rate,
 )
+from app.fork import installment_lifecycle as fork_installments
 from app.core.shared_scope import (
     in_bound_workspace,
     invited_group_member_ids,
@@ -2527,7 +2528,11 @@ async def update_transaction(
     # Validate every scoped row before any mutation, including unsplitting.
     # Mortgage principal entries remain owned by their payment breakdown.
     for row in rows:
-        row_update = update_data if row.id == transaction.id else scoped_update or {}
+        row_update = (
+            update_data
+            if row.id == transaction.id
+            else fork_installments.sibling_update(row, scoped_update, apply_to)
+        )
         if row.source == "sync":
             for field in ("amount", "date"):
                 if (
@@ -2561,14 +2566,15 @@ async def update_transaction(
     # split sibling cannot take a new amount or a single category from them.
     # With parts, every installment in the scope gets the same split.
     for row in rows:
+        sibling = fork_installments.sibling_update(row, scoped_update, apply_to)
         if (
             lines_payload is None
             and row.id != transaction.id
             and row.has_category_lines
-            and scoped_update
+            and sibling
         ):
-            if scoped_update.get("category_id") is not None or (
-                "amount" in scoped_update and scoped_update["amount"] != row.amount
+            if sibling.get("category_id") is not None or (
+                "amount" in sibling and sibling["amount"] != row.amount
             ):
                 raise ValueError(
                     "An installment in this series is split across categories; edit it on its own"
@@ -2587,7 +2593,7 @@ async def update_transaction(
             # Non-anchor rows only exist in the scoped branch above, where
             # scoped_update is always built.
             assert scoped_update is not None
-            row_update = scoped_update
+            row_update = fork_installments.sibling_update(row, scoped_update, apply_to)
             row_splits = None
         prepared_rows.append((row, row_update, row_splits))
 
@@ -2660,7 +2666,8 @@ async def update_transaction(
     if lines_payload is not None and lines_payload.lines:
         await session.flush()
         for row in rows:
-            await category_line_service.replace_lines(session, row, lines_payload)
+            if fork_installments.takes_new_split(row, transaction.id, apply_to):
+                await category_line_service.replace_lines(session, row, lines_payload)
     elif {"type", "account_id"} & update_data.keys():
         # Every split installment the edit reached, not only the one opened.
         await session.flush()
@@ -3266,11 +3273,14 @@ async def delete_transaction(
 
     await cleanup_attachment_files(session, tx_ids_to_cleanup)
 
+    touched_series = await fork_installments.series_to_resync(session, workspace_id, tx_ids_to_cleanup)
     for paired_tx in paired_txs:
         await session.delete(paired_tx)
     for row in rows:
         await session.delete(row)
     await session.commit()
+    if touched_series:
+        await fork_installments.resync_after_delete(session, workspace_id, touched_series)
     return True
 
 
@@ -3313,10 +3323,13 @@ async def bulk_delete_transactions(
     # attachment records, and after that their storage keys are unreachable.
     await cleanup_attachment_files(session, valid_ids + paired_ids)
 
+    touched_series = await fork_installments.series_to_resync(session, workspace_id, valid_ids + paired_ids)
     await session.execute(
         delete(Transaction).where(Transaction.id.in_(valid_ids + paired_ids))
     )
     await session.commit()
+    if touched_series:
+        await fork_installments.resync_after_delete(session, workspace_id, touched_series)
     return len(valid_ids)
 
 
