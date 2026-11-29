@@ -69,8 +69,12 @@ class DeletePlan:
 
 
 async def _row(session: AsyncSession, workspace_id: uuid.UUID, transaction_id: uuid.UUID) -> Transaction:
+    # populate_existing: a second read in the same session (the apply after its preview) sees what other
+    # requests committed meanwhile, not the objects the preview loaded.
     found = await session.execute(
-        select(Transaction).where(Transaction.id == transaction_id, Transaction.workspace_id == workspace_id)
+        select(Transaction)
+        .where(Transaction.id == transaction_id, Transaction.workspace_id == workspace_id)
+        .execution_options(populate_existing=True)
     )
     row = found.scalar_one_or_none()
     if row is None:
@@ -163,6 +167,7 @@ async def _series_rows(
         select(Transaction)
         .where(Transaction.workspace_id == workspace_id, Transaction.installment_series_id == series_id)
         .order_by(Transaction.installment_number, Transaction.id)
+        .execution_options(populate_existing=True)
     )
     if lock:
         query = query.with_for_update()
