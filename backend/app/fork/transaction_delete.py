@@ -4,18 +4,22 @@ The writes are upstream's: one row through ``transaction_service.delete_transact
 through ``bulk_delete_transactions`` (the screen's "Delete selected"). This module only reads, for a preview that
 writes nothing, and for the cancellation picks the parcels under a lock so a parcel posted meanwhile is never taken.
 
-A cancellation takes pending parcels of one series made by Securo, never a posted one, and refuses a parcel whose
-deletion reaches beyond its own row (a transfer leg, an invoice payment, a mortgage breakdown, a bank row): that one
-is deleted on its own, where the preview names the side effect.
+A cancellation takes parcels of one series made by Securo that are still to come: pending, dated after today and not
+marked paid. Securo creates every parcel after the first as pending and nothing posts them when their date passes,
+so a pending parcel dated today or earlier may already be on a bill. A parcel whose deletion reaches beyond its own
+row (a transfer leg, an invoice payment, a mortgage breakdown, a recurring match, a bank row) is refused too. Those
+are deleted on their own, where the preview names what follows.
 """
 
 import uuid
 from dataclasses import dataclass, field
+from datetime import date
 from decimal import Decimal
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.app_clock import app_today
 from app.fork import installment_lifecycle as installments
 from app.fork.models import RecurringOccurrence
 from app.models.group_settlement import GroupSettlement
@@ -31,7 +35,9 @@ MORTGAGE = "Remove the mortgage breakdown on its bank payment instead"
 NOT_A_SERIES = (
     "Not a parcel of an installment purchase made in Securo; delete it on its own with propose_delete_transaction"
 )
-NOTHING_PENDING = "No pending parcel to cancel from this one on"
+NOTHING_PENDING = "No parcel still to come (pending, dated after today, not marked paid) from this one on"
+OTHER_WORKSPACE_LEG = "The other leg of this transfer is in another workspace; it cannot be deleted from here"
+_ON_ITS_OWN = "Delete it on its own with propose_delete_transaction if it was cancelled too."
 
 # Side effects a preview names, by code. The ones in _PROTECTED keep a parcel out of a cancellation.
 WARNINGS = {
@@ -45,7 +51,9 @@ WARNINGS = {
     "attachments": "Its attachments are deleted.",
     "reconciliation_suggestion": "Its open reconciliation suggestions are dropped.",
 }
-_PROTECTED = ("transfer_counterpart", "bank_connection", "invoice_payment", "mortgage_breakdown")
+_PROTECTED = (
+    "transfer_counterpart", "bank_connection", "invoice_payment", "mortgage_breakdown", "recurring_occurrence",
+)
 
 
 class DeleteRefused(ValueError):
@@ -66,6 +74,8 @@ class DeletePlan:
     kept: list[Transaction] = field(default_factory=list)
     warnings: dict[uuid.UUID, list[str]] = field(default_factory=dict)
     after: list[SeriesAfter] = field(default_factory=list)
+    # Kept parcels a cancellation left alone although pending, with the reason.
+    held: dict[uuid.UUID, str] = field(default_factory=dict)
 
 
 async def _row(session: AsyncSession, workspace_id: uuid.UUID, transaction_id: uuid.UUID) -> Transaction:
@@ -87,14 +97,33 @@ async def _counterparts(session: AsyncSession, workspace_id: uuid.UUID, rows: li
     pairs = {row.transfer_pair_id for row in rows if row.transfer_pair_id}
     if not pairs:
         return []
+    # Upstream's delete finds the other leg by pair id alone; a leg outside this workspace is refused, not deleted.
     found = await session.execute(
-        select(Transaction).where(
-            Transaction.workspace_id == workspace_id,
-            Transaction.transfer_pair_id.in_(pairs),
-            Transaction.id.notin_(ids),
-        )
+        select(Transaction)
+        .where(Transaction.transfer_pair_id.in_(pairs), Transaction.id.notin_(ids))
+        .execution_options(populate_existing=True)
     )
-    return list(found.scalars().all())
+    legs = list(found.scalars().all())
+    if any(leg.workspace_id != workspace_id for leg in legs):
+        raise DeleteRefused(OTHER_WORKSPACE_LEG)
+    return legs
+
+
+def _not_cancellable(row: Transaction, today: date) -> str | None:
+    """Why a parcel is not one still to come, or None when it is."""
+    if row.status != "pending":
+        return (
+            f"Parcel {row.installment_number} is posted; a cancellation takes pending parcels only "
+            "(delete a posted one on its own with propose_delete_transaction)"
+        )
+    if row.is_paid:
+        return f"Parcel {row.installment_number} is marked paid. {_ON_ITS_OWN}"
+    if row.date <= today:
+        return (
+            f"Parcel {row.installment_number} is dated {row.date.isoformat()}, today or earlier, so it may already "
+            f"be on a bill. {_ON_ITS_OWN}"
+        )
+    return None
 
 
 async def _ids_with(session: AsyncSession, query) -> set[uuid.UUID]:
@@ -217,11 +246,18 @@ async def plan_cancel(
         raise DeleteRefused(NOT_A_SERIES)
     series = await _series_rows(session, workspace_id, anchor.installment_series_id, lock=lock)
     by_id = {row.id: row for row in series}
+    today = app_today()
+    held: dict[uuid.UUID, str] = {}
     if transaction_ids is None:
-        targets = [
-            row for row in series
-            if row.status == "pending" and (row.installment_number or 0) >= anchor.installment_number
-        ]
+        targets = []
+        for row in series:
+            if (row.installment_number or 0) < anchor.installment_number:
+                continue
+            reason = _not_cancellable(row, today)
+            if reason is None:
+                targets.append(row)
+            elif row.status == "pending":
+                held[row.id] = reason
         if not targets:
             raise DeleteRefused(NOTHING_PENDING)
     else:
@@ -230,11 +266,9 @@ async def plan_cancel(
             row = by_id.get(tx_id)
             if row is None:
                 raise DeleteRefused(f"{tx_id} is not a parcel of this purchase")
-            if row.status != "pending":
-                raise DeleteRefused(
-                    f"Parcel {row.installment_number} is posted; a cancellation takes pending parcels only "
-                    "(delete a posted one on its own with propose_delete_transaction)"
-                )
+            reason = _not_cancellable(row, today)
+            if reason is not None:
+                raise DeleteRefused(reason)
             targets.append(row)
         if not targets:
             raise DeleteRefused(NOTHING_PENDING)
@@ -253,5 +287,6 @@ async def plan_cancel(
         kept=[row for row in series if row.id not in chosen],
         warnings=warnings,
         after=await _after(session, workspace_id, targets),
+        held=held,
     )
 

@@ -64,6 +64,9 @@ async def _preview(session: AsyncSession, plan: deletion.DeletePlan, kind: str) 
     }
     if plan.kept:
         out["kept"] = [_row(row, accounts, {}) for row in plan.kept]
+        for item, row in zip(out["kept"], plan.kept):
+            if row.id in plan.held:
+                item["note"] = plan.held[row.id]
     if plan.after:
         out["series_after"] = [
             {"parcels": item.count, "total": num(item.total), "reads": f"{item.count} charges totaling {item.total}"}
@@ -79,8 +82,9 @@ async def _preview(session: AsyncSession, plan: deletion.DeletePlan, kind: str) 
         "Build a preview for deleting one transaction, as the Delete button on screen does. The preview "
         "lists what goes (the row and, for a transfer, its other leg) and what follows from it (an invoice "
         "it pays reopens, a bank row may come back on the next sync, an installment purchase's count and "
-        "total). Posted history is deleted only when it is the row named here. To cancel the remaining "
-        "parcels of an installment purchase use propose_cancel_installments."
+        "total). Nothing else is deleted: no other parcel of a purchase, no other row than a transfer's "
+        "other leg. To cancel the remaining parcels of an installment purchase use "
+        "propose_cancel_installments."
     ),
     parameters={
         "type": "object",
@@ -106,8 +110,11 @@ async def propose_delete_transaction(
         **await _preview(session, plan, "delete_transaction"),
         "apply_endpoint": f"DELETE /api/transactions/{tx_id}",
     }
-    if not _can_apply(ctx, apply):
+    if not _can_apply(ctx, apply is True):
         return preview
+    # Upstream's service reads the row under its lock; emptying the identity map makes that read return what is
+    # stored now, not the preview's objects as loaded (the session does not expire them on commit).
+    session.expunge_all()
     try:
         deleted = await transaction_service.delete_transaction(session, tx_id, ws_id, "this")
     except ValueError as exc:
@@ -121,12 +128,15 @@ async def propose_delete_transaction(
     name="propose_cancel_installments",
     description=_PROPOSAL_PREFACE
     + (
-        "Build a preview for cancelling pending parcels of an installment purchase (e.g. the merchant "
-        "cancelled the rest after a return). transaction_id is any parcel of the purchase. Without "
-        "transaction_ids every pending parcel from that one on is cancelled; with transaction_ids exactly "
-        "those pending parcels. Posted parcels are never cancelled and stay as they are; the preview lists "
-        "what goes, what stays and the purchase's count and total after. Refunds of paid parcels are "
-        "recorded separately as credits (propose_create_transaction)."
+        "Build a preview for cancelling the parcels still to come of an installment purchase (e.g. the "
+        "merchant cancelled the rest after a return): pending, dated after today and not marked paid. "
+        "transaction_id is any parcel of the purchase. Without transaction_ids every parcel still to come "
+        "from that one on is cancelled; with transaction_ids exactly those. Posted parcels, and pending ones "
+        "dated today or earlier (they may already be on a bill), stay; the preview lists what goes, what "
+        "stays and why, and the purchase's count and total after. To apply, call again with apply=true and "
+        "transaction_ids set to the preview's apply_body.transaction_ids, so a parcel that changed since the "
+        "preview is refused instead of skipped. Refunds of paid parcels are recorded separately as credits "
+        "(propose_create_transaction)."
     ),
     parameters={
         "type": "object",
@@ -166,18 +176,22 @@ async def propose_cancel_installments(
         "apply_endpoint": "POST /api/transactions/bulk-delete",
         "apply_body": {"transaction_ids": ids},
     }
-    if not _can_apply(ctx, apply):
+    if not _can_apply(ctx, apply is True):
         return preview
-    # Picked again under the series lock: a parcel posted since the preview is kept, never deleted.
+    # Picked again under the series lock, and the response describes that pick: a parcel posted since is kept.
     try:
         locked = await deletion.plan_cancel(session, ws_id, anchor, picked, lock=True)
         targets = [row.id for row in locked.deleted]
+        result = {
+            **await _preview(session, locked, "cancel_installments"),
+            "amount_cancelled": num(sum(row.amount for row in locked.deleted)),
+            "applied": True,
+            "deleted_ids": sorted(str(value) for value in targets),
+        }
+        # Upstream's service and the recompute read whole rows; they must not get the objects loaded above.
+        session.expunge_all()
         await transaction_service.bulk_delete_transactions(session, ws_id, targets)
     except (deletion.DeleteRefused, ValueError) as exc:
         await session.rollback()
         return {**preview, "error": str(exc)}
-    done = {str(value) for value in targets}
-    result: dict[str, Any] = {**preview, "applied": True, "deleted_ids": sorted(done)}
-    if done != set(ids):
-        result["changed_since_preview"] = True
     return result

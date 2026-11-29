@@ -66,7 +66,9 @@ issue #10, F-007). Example throughout: "Synthetic Laptop", 10 monthly parcels of
   card's available credit already holds the parcels still to come.
 - An assistant connected through MCP deletes a transaction with `propose_delete_transaction` and cancels pending
   parcels with `propose_cancel_installments` (issue #33), each previewed first and applied only after the user
-  confirms. The cancellation takes only pending parcels (from one parcel on, or the ones named), never a posted
-  one, and has no "all installments" scope; a parcel that is a transfer leg, pays an invoice or came from a bank is
-  deleted on its own instead, where the preview says what else changes. Listing a purchase's parcels and editing
+  confirms. The cancellation takes only parcels still to come: pending, dated after today and not marked paid
+  (from one parcel on, or the ones named). A posted parcel, or a pending one dated today or earlier (it may already
+  be on a bill), stays; there is no "all installments" scope. A parcel that is a transfer leg, pays an invoice,
+  matches a recurring bill or came from a bank is deleted on its own instead, where the preview says what else
+  changes. Listing a purchase's parcels and editing
   them with a scope come with issue #26.

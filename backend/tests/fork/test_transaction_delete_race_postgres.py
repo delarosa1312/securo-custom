@@ -4,6 +4,7 @@ same purchase at once leave the purchase as one would. Two real sessions each; s
 
 import asyncio
 import uuid
+from datetime import date
 from decimal import Decimal
 
 import pytest
@@ -11,13 +12,16 @@ import pytest_asyncio
 from sqlalchemy import select
 
 import mcp_server.tools  # noqa: F401
+from app.fork import transaction_delete
 from app.models.transaction import Transaction
 from mcp_server.auth import CallContext
 from mcp_server.registry import REGISTRY
 from tests.fork._delete_data import card, purchase
+from tests.fork._transfer_data import account
 
 pytestmark = pytest.mark.asyncio
 CANCEL = REGISTRY["propose_cancel_installments"].handler
+DELETE = REGISTRY["propose_delete_transaction"].handler
 
 
 @pytest_asyncio.fixture
@@ -76,7 +80,10 @@ async def test_a_parcel_posted_during_the_cancellation_is_kept(session, postgres
 
     assert out["applied"] is True
     assert out["deleted_ids"] == [str(rows[3].id)]
-    assert out["changed_since_preview"] is True
+    # The response is what was done, not what the preview in the same call expected.
+    assert out["amount_cancelled"] == 74.90
+    assert [item["parcel"] for item in out["deleted"]] == ["4/4"]
+    assert out["series_after"] == [{"parcels": 3, "total": 224.97, "reads": "3 charges totaling 224.97"}]
     assert await _left(session, rows[0].installment_series_id) == (
         [(1, "posted"), (2, "posted"), (3, "posted")], {3}, {Decimal("224.97")},
     )
@@ -96,7 +103,45 @@ async def test_two_cancellations_at_once(session, postgres_sessions, test_user, 
     refused = [out for out in outs if "error" in out]
     assert len(applied) == 1 and len(refused) == 1
     assert applied[0]["deleted_ids"] == sorted([str(rows[2].id), str(rows[3].id)])
-    assert refused[0]["error"] in ("Transaction not found", "No pending parcel to cancel from this one on")
+    assert refused[0]["error"] == "Transaction not found" or refused[0]["error"].startswith("No parcel still to come")
     assert await _left(session, rows[0].installment_series_id) == (
         [(1, "posted"), (2, "posted")], {2}, {Decimal("150.07")},
     )
+
+
+async def test_a_transfer_linked_after_the_preview_loses_both_legs(
+    session, postgres_sessions, test_user, test_workspace, monkeypatch
+):
+    """Upstream's delete must see the pair id another request wrote after the preview read the row."""
+    checking = await account(session, test_user, test_workspace, "Checking")
+    savings = await account(session, test_user, test_workspace, "Savings")
+    legs = [
+        Transaction(
+            id=uuid.uuid4(), user_id=test_user.id, workspace_id=test_workspace.id, account_id=acc.id,
+            description="Synthetic move", amount=Decimal("80.00"), currency="BRL", date=date.today(),
+            type=kind, source="manual", status="posted",
+        )
+        for acc, kind in ((checking, "debit"), (savings, "credit"))
+    ]
+    session.add_all(legs)
+    await session.commit()
+    real = transaction_delete.plan_delete
+
+    async def plan_then_link(*args, **kwargs):
+        plan = await real(*args, **kwargs)
+        async with postgres_sessions() as other:
+            pair = uuid.uuid4()
+            for leg in legs:
+                row = await other.get(Transaction, leg.id)
+                row.transfer_pair_id = pair
+            await other.commit()
+        return plan
+
+    monkeypatch.setattr(transaction_delete, "plan_delete", plan_then_link)
+    async with postgres_sessions() as run:
+        out = await DELETE(session=run, ctx=_ext(test_user), transaction_id=str(legs[0].id), apply=True)
+    assert out["applied"] is True
+    left = await session.execute(
+        select(Transaction.id).where(Transaction.id.in_([leg.id for leg in legs]))
+    )
+    assert list(left.scalars().all()) == []

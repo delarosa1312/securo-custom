@@ -313,14 +313,19 @@ only for MCP:
   purchase will store (D-017), and what else follows: an invoice it pays reopens, a bank row may come back on the
   next sync, a recurring occurrence reads as removed, group balances change. Refusals stay the service's (a
   mortgage principal row) and the write gate is every proposal's (an external caller with a write role).
-- `propose_cancel_installments` is the screen's "Delete selected" (`bulk_delete_transactions`) over the pending
-  parcels of one series made in Securo: from one parcel on, or the ones named. It never takes a posted parcel
-  (the screen's "This and future" also deletes a later parcel already paid; whether the screen should change is
-  Matheus's question, not part of #33) and has no "all" scope. It refuses a parcel whose delete reaches beyond its
-  row (a transfer leg, an invoice payment, a mortgage breakdown, a bank row): that one goes through the single
-  delete, whose preview names the side effect.
+- `propose_cancel_installments` is the screen's "Delete selected" (`bulk_delete_transactions`) over the parcels
+  still to come of one series made in Securo: pending, dated after today and not marked paid; from one parcel on,
+  or the ones named. Securo creates every parcel after the first as pending and nothing posts it when its date
+  passes, so a pending parcel dated today or earlier may already be on a bill: it is kept and the preview says why.
+  No posted parcel, no "all" scope (the screen's "This and future" keeping paid parcels is #44). It refuses a
+  parcel whose delete reaches beyond its row (a transfer leg, an invoice payment, a mortgage breakdown, a recurring
+  match, a bank row): that one goes through the single delete, whose preview names the side effect.
 - The apply picks the parcels again with the series locked in parcel order (as F-007's recompute locks them) and
-  reads them fresh, so a parcel posted between the preview and the apply is kept and the response says the set
-  changed. A PostgreSQL test holds that race.
+  reads them fresh; the response describes that pick, so a parcel posted meanwhile is kept and not reported as
+  cancelled. Confirming with the preview's `transaction_ids` turns such a change into a refusal. Before calling
+  upstream's service the session's identity map is emptied: the session does not expire objects on commit, so
+  the service's locked read would otherwise get the preview's copy (a transfer linked meanwhile would lose only one
+  leg). A transfer whose other leg is in another workspace is refused: upstream finds the leg by pair id alone.
+  PostgreSQL tests hold these races.
 - No refund action and no new model: a credit in the purchase's category plus the cancellation nets the purchase
   to 0.00 in every view. A refund-to-purchase link would need a table of its own (findings on #33).
