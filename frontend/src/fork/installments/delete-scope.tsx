@@ -5,11 +5,13 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 
+import { ScopeDeleteConfirmDialog } from './scope-delete-confirm'
 import type { DeleteScopeDialogProps } from './use-installment-delete'
 
-export function InstallmentDeleteScopeDialog({ open, busy, onChoose, onClose }: DeleteScopeDialogProps) {
+export function InstallmentDeleteScopeDialog({ open, busy, onChoose, onClose, confirm }: DeleteScopeDialogProps) {
   const { t } = useTranslation()
   return (
+    <>
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent>
         <DialogHeader>
@@ -29,5 +31,7 @@ export function InstallmentDeleteScopeDialog({ open, busy, onChoose, onClose }: 
         </DialogFooter>
       </DialogContent>
     </Dialog>
+    <ScopeDeleteConfirmDialog {...confirm} />
+    </>
   )
 }

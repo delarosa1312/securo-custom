@@ -11,10 +11,15 @@
 Only series created by Securo (with an ``installment_series_id``) that held no synchronized parcel before the delete
 are recomputed: a bank reports its own count and total, and its duplicate check matches synchronized parcels on the
 count.
+
+- A "This and future" or "All installments" delete takes only the parcels still to come: pending, dated after today
+  and not marked paid (#44, Q34). The same rule picks what the MCP cancellation of #33 takes. "This one" deletes the
+  row asked for, whatever its state.
 """
 
 import logging
 import uuid
+from datetime import date
 from decimal import Decimal
 from typing import Any
 
@@ -45,6 +50,30 @@ def sibling_update(row: Transaction, scoped_update: dict[str, Any] | None, apply
 def takes_new_split(row: Transaction, anchor_id: uuid.UUID, apply_to: str) -> bool:
     """Whether a new split across categories reaches this parcel; a paid-ahead parcel keeps its own."""
     return row.id == anchor_id or not _paid_ahead(row, apply_to)
+
+
+# Why a parcel stays out of a scope delete (#44, Q34). Securo leaves every parcel after the first pending and nothing
+# posts it when its date passes, so a pending parcel dated today or earlier may already be on a bill.
+POSTED, PAID, PAST_DATED = "posted", "paid", "past_dated"
+NOTHING_STILL_TO_COME = (
+    "No installment still to come (pending, dated after today, not marked paid) in this range; "
+    "delete one on its own with \"This one\""
+)
+
+
+def why_kept(row: Transaction, today: date) -> str | None:
+    """Why a parcel is not one still to come (a code above), or None when it is."""
+    if row.status != "pending":
+        return POSTED
+    if row.is_paid:
+        return PAID
+    if row.date <= today:
+        return PAST_DATED
+    return None
+
+
+def still_to_come(rows: list[Transaction], today: date) -> list[Transaction]:
+    return [row for row in rows if why_kept(row, today) is None]
 
 
 def series_figures(rows: list[Transaction]) -> tuple[int, Decimal] | None:
@@ -101,6 +130,8 @@ async def resync_after_delete(
                 )
                 .order_by(Transaction.installment_number, Transaction.id)
                 .with_for_update()
+                # The session keeps objects across commits: a parcel the delete kept must be read as now stored.
+                .execution_options(populate_existing=True)
             )
             rows = list(result.scalars().all())
             figures = series_figures(rows)

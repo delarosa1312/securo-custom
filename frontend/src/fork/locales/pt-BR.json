@@ -317,5 +317,15 @@
         "paid": "Marcada como paga, então fica. Exclua-a sozinha se também foi cancelada."
       }
     }
+  },
+  "scopeDelete": {
+    "title_one": "Excluir {{count}} parcela?",
+    "title_other": "Excluir {{count}} parcelas?",
+    "description": "{{description}} em {{account}}. As parcelas pagas ficam.",
+    "left": " Ficam: {{parcels}}, totalizando {{total}}.",
+    "confirm": "Excluir {{count}}",
+    "done_one": "{{count}} parcela excluída",
+    "done_other": "{{count}} parcelas excluídas",
+    "nothingToCome": "Nenhuma parcela a vencer neste intervalo: as lançadas, pagas e vencidas ficam. Use \"Apenas esta\" para excluir uma delas."
   }
 }

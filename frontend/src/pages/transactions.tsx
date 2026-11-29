@@ -56,6 +56,8 @@ import { flagFilterToParam, parseFlagFilter, type FlagFilter } from '@/lib/trans
 import { PageHeader } from '@/components/page-header'
 import { calculateRangeSelection } from '@/lib/selection-utils'
 import { isManualInstallmentSeriesRow } from '@/lib/installment-series'
+import { ScopeDeleteConfirmDialog } from '@/fork/installments/scope-delete-confirm'
+import { useScopeDeleteConfirm } from '@/fork/installments/use-scope-delete-confirm'
 import { TransactionCategoryIcon, TransactionCategoryLabel } from '@/components/category-lines-display'
 import { CategorySelect } from '@/components/category-select'
 import { CategoryPicker } from '@/components/category-picker'
@@ -692,13 +694,14 @@ export default function TransactionsPage() {
   })
 
   const deleteMutation = useMutation({
-    mutationFn: (payload: { id: string; applyTo?: TransactionApplyScope }) =>
+    mutationFn: (payload: { id: string; applyTo?: TransactionApplyScope; deletedCount?: number }) =>
       transactions.delete(payload.id, payload.applyTo ?? 'this'),
-    onSuccess: () => {
+    onSuccess: (_, payload) => {
       invalidateAfterTxMutation()
       setDialogOpen(false)
       setEditingTx(null)
-      toast.success(t('transactions.deleted'))
+      // fork #44: a scope delete names how many installments went (the one clicked may stay).
+      toast.success(payload.deletedCount ? t('fork.scopeDelete.done', { count: payload.deletedCount }) : t('transactions.deleted'))
     },
     onError: (error) => {
       toast.error(extractApiError(error))
@@ -1115,9 +1118,14 @@ export default function TransactionsPage() {
     updateMutation.mutate({ id: editingTx.id, ...data })
   }
 
-  const submitPendingSeriesDelete = (scope: TransactionApplyScope) => {
+  // fork #44: a range where a parcel stays asks again before deleting.
+  const scopeConfirm = useScopeDeleteConfirm(
+    (id, applyTo, deletedCount) => deleteMutation.mutate({ id, applyTo, deletedCount }),
+    deleteMutation.isPending,
+  )
+  const submitPendingSeriesDelete = async (scope: TransactionApplyScope) => {
     if (!pendingSeriesDeleteId) return
-    deleteMutation.mutate({ id: pendingSeriesDeleteId, applyTo: scope })
+    await scopeConfirm.choose(pendingSeriesDeleteId, scope)
     setPendingSeriesDeleteId(null)
   }
 
@@ -2653,17 +2661,17 @@ export default function TransactionsPage() {
             <Button
               autoFocus
               onClick={() => submitPendingSeriesDelete('this')}
-              disabled={updateMutation.isPending || deleteMutation.isPending}
+              disabled={updateMutation.isPending || deleteMutation.isPending || scopeConfirm.loading}
               className="justify-center"
             >
-              {updateMutation.isPending || deleteMutation.isPending
+              {updateMutation.isPending || deleteMutation.isPending || scopeConfirm.loading
                 ? t('common.loading')
                 : t('transactions.installmentScopeThis')}
             </Button>
             <Button
               variant="outline"
               onClick={() => submitPendingSeriesDelete('future')}
-              disabled={updateMutation.isPending || deleteMutation.isPending}
+              disabled={updateMutation.isPending || deleteMutation.isPending || scopeConfirm.loading}
               className="justify-center"
             >
               {t('transactions.installmentScopeFuture')}
@@ -2671,7 +2679,7 @@ export default function TransactionsPage() {
             <Button
               variant="outline"
               onClick={() => submitPendingSeriesDelete('all')}
-              disabled={updateMutation.isPending || deleteMutation.isPending}
+              disabled={updateMutation.isPending || deleteMutation.isPending || scopeConfirm.loading}
               className="justify-center"
             >
               {t('transactions.installmentScopeAll')}
@@ -2679,6 +2687,8 @@ export default function TransactionsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ScopeDeleteConfirmDialog {...scopeConfirm.confirmProps} />
 
       {/* Bulk Delete confirmation */}
       <Dialog open={bulkDeleteConfirmOpen} onOpenChange={setBulkDeleteConfirmOpen}>

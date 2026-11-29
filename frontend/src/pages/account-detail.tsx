@@ -650,20 +650,21 @@ export default function AccountDetailPage() {
   })
 
   const deleteMutation = useMutation({
-    mutationFn: (payload: { id: string; applyTo: TransactionApplyScope }) =>
+    mutationFn: (payload: { id: string; applyTo: TransactionApplyScope; deletedCount?: number }) =>
       transactions.delete(payload.id, payload.applyTo),
-    onSuccess: () => {
+    onSuccess: (_, payload) => {
       invalidateFinancialQueries(queryClient)
       setDialogOpen(false)
       setEditingTx(null)
-      toast.success(t('transactions.deleted'))
+      // fork #44: a scope delete names how many installments went (the one clicked may stay).
+      toast.success(payload.deletedCount ? t('fork.scopeDelete.done', { count: payload.deletedCount }) : t('transactions.deleted'))
     },
     onError: (error) => {
       toast.error(extractApiError(error))
     },
   })
   const seriesDelete = useInstallmentDelete(
-    (id, applyTo) => deleteMutation.mutate({ id, applyTo }),
+    (id, applyTo, deletedCount) => deleteMutation.mutate({ id, applyTo, deletedCount }),
     deleteMutation.isPending,
   )
 

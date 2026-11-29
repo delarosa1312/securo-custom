@@ -2,12 +2,13 @@
 "This and future" edit leaves the amount of a later parcel already posted (Q25). Synthetic data."""
 
 import uuid
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
 from sqlalchemy import select
 
+from app.core.app_clock import app_today
 from app.models.transaction import Transaction
 from app.schemas.transaction import InstallmentSeriesCreate, TransactionUpdate
 from app.services.transaction_service import (
@@ -27,7 +28,9 @@ async def _laptop(session, user, ws, *, amount="150.00", parcels=10, currency="B
     await session.commit()
     payload = InstallmentSeriesCreate(
         base={
-            "description": "Synthetic Laptop", "amount": Decimal(amount), "date": date(2026, 9, 12),
+            "description": "Synthetic Laptop", "amount": Decimal(amount),
+            # From tomorrow, so every parcel after the first is still to come (#44).
+            "date": app_today() + timedelta(days=1),
             "type": "debit", "account_id": card.id, "currency": currency,
         },
         installments=parcels,
@@ -99,10 +102,12 @@ async def test_findings_case_reads_seven_charges_totaling_860(session, test_user
     assert _state(rows) == ([1, 3, 4, 5, 6, 7], {7}, {Decimal("860.00")})
 
 
-async def test_delete_all_leaves_nothing_to_recompute(session, test_user, test_workspace):
+async def test_delete_all_keeps_the_posted_parcel(session, test_user, test_workspace):
+    """#44: "All installments" takes the parcels still to come; the posted first one stays and reads 1/1."""
     series = await _laptop(session, test_user, test_workspace)
     assert await delete_transaction(session, series[4].id, test_workspace.id, apply_to="all") is True
-    assert await _rows(session, test_workspace, series[0].installment_series_id) == []
+    rows = await _rows(session, test_workspace, series[0].installment_series_id)
+    assert _state(rows) == ([1], {1}, {Decimal("150.00")})
 
 
 async def test_bulk_delete_recomputes_each_series(session, test_user, test_workspace):
@@ -137,9 +142,9 @@ async def test_fingerprint_only_rows_are_left_alone(session, test_user, test_wor
         Transaction(
             id=uuid.uuid4(), user_id=test_user.id, workspace_id=test_workspace.id, account_id=card.id,
             description="Synthetic Bank Purchase", amount=Decimal("50.00"), currency="BRL",
-            date=date(2026, 9 + n, 1), type="debit", source="manual", status="pending",
+            date=app_today() + timedelta(days=31 * n), type="debit", source="manual", status="pending",
             installment_number=n, total_installments=3, installment_total_amount=Decimal("150.00"),
-            installment_purchase_date=date(2026, 10, 1),
+            installment_purchase_date=app_today() + timedelta(days=31),
         )
         for n in (1, 2, 3)
     ]
@@ -178,7 +183,7 @@ async def test_rest_delete_reports_the_new_count_and_total(client, auth_headers,
         json={
             "base": {
                 "account_id": str(test_account.id), "description": "Synthetic Desk", "amount": "150.00",
-                "date": "2026-09-12", "type": "debit",
+                "date": (app_today() + timedelta(days=1)).isoformat(), "type": "debit",
             },
             "installments": 10,
         },

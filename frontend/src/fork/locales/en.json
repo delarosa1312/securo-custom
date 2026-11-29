@@ -317,5 +317,15 @@
         "paid": "Marked paid, so it stays. Delete it on its own if it was cancelled too."
       }
     }
+  },
+  "scopeDelete": {
+    "title_one": "Delete {{count}} installment?",
+    "title_other": "Delete {{count}} installments?",
+    "description": "{{description}} on {{account}}. Paid installments stay.",
+    "left": " Left: {{parcels}}, totaling {{total}}.",
+    "confirm": "Delete {{count}}",
+    "done_one": "{{count}} installment deleted",
+    "done_other": "{{count}} installments deleted",
+    "nothingToCome": "No installment still to come in this range: posted, paid and due ones stay. Use \"This one\" to delete one of them."
   }
 }

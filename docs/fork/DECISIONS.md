@@ -387,6 +387,13 @@ only for MCP:
   (`already_recorded`) and rows of the same account, type and amount within three days (`similar_recorded`); its
   apply refuses the exact repeat unless `allow_duplicate=true` (Matheus, 2026-11-29). Check then insert: two
   applies at the same moment are not serialized. The screen still lets people type identical rows.
+- #44 (Matheus, 2026-11-29, Q30 and Q34): the screen's "This and future" and "All installments" follow the same rule
+  through upstream's `delete_transaction` (`installment_lifecycle.why_kept`, read under upstream's row lock): only
+  parcels still to come go, the parcel clicked included; posted, paid and due ones stay, and a range with none is
+  refused. "This one" is unchanged. `GET /api/transactions/{id}/delete-scope` previews it. Rows that arrive from a
+  bank or a file are marked paid on arrival (upstream #15), so a scope keeps them too. The screen asks again only
+  when a parcel of the range stays (Matheus, 2026-11-29: "Second dialog", mock-up a), on the Transactions page,
+  the account page and the dashboard.
 - In Securo's own chat the two tools render a card like F-005's, marked "Deletes": the rows that go, for a
   cancellation the parcels that stay and why, the purchase's count and total after, and Apply, which calls the
   previewed route only (the cancellation with the parcels it listed). Matheus's choice, 2026-11-29.

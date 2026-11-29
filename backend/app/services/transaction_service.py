@@ -3326,6 +3326,10 @@ async def delete_transaction(
         rows = await _get_series_transactions(
             session, workspace_id, transaction, apply_to, for_update=True
         )
+        # fork #44: a scope takes the parcels still to come only; posted, paid and due ones stay.
+        rows = fork_installments.still_to_come(rows, app_today())
+        if not rows:
+            raise ValueError(fork_installments.NOTHING_STILL_TO_COME)
     if any(row.source == MORTGAGE_PRINCIPAL_SOURCE for row in rows):
         raise ValueError("Remove the mortgage breakdown on its bank payment instead")
 

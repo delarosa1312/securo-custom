@@ -74,11 +74,16 @@ test('Installments: counts after deletes, scope prompt everywhere, paid parcels 
   const bike = await series(BIKE, '100.00', monthDay(1, 5), 6)
   await loginInBrowser(page)
 
-  // Account page: deleting a parcel asks for the scope; "This and future" cancels the rest.
+  // Account page: deleting a parcel asks for the scope; "This and future" cancels the rest. The parcel opened is
+  // dated this month, today or earlier, so it stays (#44) and a second dialog asks again.
   await page.goto(`/accounts/${checking.id}`)
   await page.getByText(PHONE).first().click()
   await page.getByRole('button', { name: 'Delete', exact: true }).last().click()
   await confirmScope(page, 'This and future', '01-account-page-scope')
+  const again = page.getByRole('dialog', { name: /^Delete \d+ installments\?$/ })
+  await expect(again).toBeVisible()
+  await screenshot(page, '01b-account-page-keeps-due-parcel')
+  await again.getByRole('button', { name: /^Delete \d+$/ }).click()
   await expect.poll(async () => (await parcels(token, PHONE)).length).toBeLessThan(10)
   const phone = await parcels(token, PHONE)
   saveEvidence('01-phone-after-cancel.json', phone)

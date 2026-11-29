@@ -83,7 +83,7 @@ async def test_a_parcel_posted_during_the_cancellation_is_kept(session, postgres
     # The response is what was done, not what the preview in the same call expected.
     assert out["amount_cancelled"] == 74.90
     assert [item["parcel"] for item in out["deleted"]] == ["4/4"]
-    assert out["series_after"] == [{"parcels": 3, "total": 224.97, "reads": "3 charges totaling 224.97"}]
+    assert out["series_after"] == [{"parcels": 3, "total": 224.97, "reads": "3 charges totaling 224.97", "numbers": [1, 2, 3]}]
     assert await _left(session, rows[0].installment_series_id) == (
         [(1, "posted"), (2, "posted"), (3, "posted")], {3}, {Decimal("224.97")},
     )
