@@ -17,7 +17,24 @@ interface Props {
   dateLocale: string
 }
 
-const COLUMNS = ['budget', 'posted', 'scheduled', 'remaining', 'forecast'] as const
+// "Scheduled" is shown as its parts; refunds posted only in a month that has some (#34).
+const COLUMNS = ['budget', 'posted', 'scheduled_payments', 'recurring', 'refunds_posted', 'remaining', 'forecast'] as const
+type Column = (typeof COLUMNS)[number]
+
+const COLUMN_LABEL: Record<Column, string> = {
+  budget: 'budget',
+  posted: 'posted',
+  scheduled_payments: 'scheduledPayments',
+  recurring: 'recurring',
+  refunds_posted: 'refundsPosted',
+  remaining: 'remaining',
+  forecast: 'forecast',
+}
+
+const columnsFor = (month: BudgetForecastMonth): Column[] =>
+  month.categories.some((c) => Number(c.refunds_posted) !== 0)
+    ? [...COLUMNS]
+    : COLUMNS.filter((c) => c !== 'refunds_posted')
 
 /** Where the budget-derived spending of the Cash Flow forecast comes from, month by month. */
 export function BudgetForecastPanel({ explanation, currency, locale, dateLocale }: Props) {
@@ -81,6 +98,7 @@ function MonthBlock({
   const rule = month.days > 0 && month.spread_from && month.spread_to
     ? t('fork.budgetForecast.spread', { from: day(month.spread_from), to: day(month.spread_to) })
     : t('fork.budgetForecast.noDaysLeft')
+  const columns = columnsFor(month)
 
   return (
     <div className="border-t border-border first:border-t-0">
@@ -102,9 +120,9 @@ function MonthBlock({
               <thead>
                 <tr className="text-muted-foreground">
                   <th className="py-1 pe-3 text-start font-medium">{t('fork.budgetForecast.category')}</th>
-                  {COLUMNS.map((column) => (
+                  {columns.map((column) => (
                     <th key={column} className="py-1 ps-3 text-end font-medium whitespace-nowrap">
-                      {t(`fork.budgetForecast.${column}`)}
+                      {t(`fork.budgetForecast.${COLUMN_LABEL[column]}`)}
                     </th>
                   ))}
                 </tr>
@@ -124,14 +142,14 @@ function MonthBlock({
                         )}
                       </span>
                     </td>
-                    {COLUMNS.map((column) => (
+                    {columns.map((column) => (
                       <td key={column} className="py-1.5 ps-3 text-end whitespace-nowrap">{money(category[column])}</td>
                     ))}
                   </tr>
                 ))}
                 <tr className="border-t border-border font-semibold">
                   <td className="py-1.5 pe-3">{t('fork.budgetForecast.total')}</td>
-                  {COLUMNS.map((column) => (
+                  {columns.map((column) => (
                     <td key={column} className="py-1.5 ps-3 text-end whitespace-nowrap">{money(month[column])}</td>
                   ))}
                 </tr>
