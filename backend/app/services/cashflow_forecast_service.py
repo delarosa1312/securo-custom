@@ -24,6 +24,7 @@ from app.core.config import get_settings
 from app.fork.available_balance import counts_as_available, left_out_account_ids
 from app.fork import predictive_scheduled as fork_scheduled
 from app.fork.recurring_transfers import predictive_view
+from app.fork.discretionary_estimate_hooks import PredictiveEstimate
 from app.services import account_service, recurring_detector_service
 from app.services.fx_rate_service import convert_or_none
 from app.services.recurring_transaction_service import get_occurrences_in_range
@@ -146,6 +147,7 @@ async def generate_cashflow_forecast(
     horizon_days: int = 90,
     include_discretionary_burn: bool = True,
     reference_date: Optional[date] = None,
+    user_id: Optional[uuid.UUID] = None,  # fork F-003: the budgets estimate reads the user's budgets
 ) -> CashflowForecastResponse:
     """Generate day-by-day predictive cashflow simulation and liquidity runway metrics."""
     # The workspace's own calendar, like the account balances and dashboard,
@@ -328,9 +330,11 @@ async def generate_cashflow_forecast(
 
     # 4. Calculate historical daily baseline discretionary burn
     daily_discretionary_burn = Decimal("0.00")
-    if include_discretionary_burn:
+    # Fork F-003: a chosen estimate method replaces the 90-day burn (app/fork).
+    fork_burn = await PredictiveEstimate.start(session, workspace_id, include_discretionary_burn)
+    if include_discretionary_burn and not fork_burn.layered:
         hist_start = today - timedelta(days=_BURN_WINDOW_DAYS)
-        reportable = recurring_detector_service.pnl_transaction_amounts(workspace_id)
+        reportable = fork_burn.reportable(workspace_id, recurring_detector_service.pnl_transaction_amounts)
         hist_query = (
             select(Transaction, reportable.c.amount)
             .join(reportable, reportable.c.transaction_id == Transaction.id)
@@ -374,6 +378,12 @@ async def generate_cashflow_forecast(
             burn_total += amount
 
         daily_discretionary_burn = (burn_total / Decimal(_BURN_WINDOW_DAYS)).quantize(Decimal("0.01"))
+    await fork_burn.build(
+        session, workspace_id, user_id, today, end_date, base_currency, left_out, manual_recurring_ids,
+        detected_res.items, manual_rules, _is_manual_bill_payment,
+        recurring_detector_service.normalize_merchant_name, convert_or_none, FlowDirectionEnum.OUTFLOW,
+    )
+    unconverted_currencies.update(fork_burn.unconverted_currencies)
 
     # 5. Day-by-day simulation loop
     daily_points: list[DailyForecastPoint] = []
@@ -410,7 +420,7 @@ async def generate_cashflow_forecast(
                 day_outflow += amount
                 day_events.append(f"-{amount:.2f} {name}")
 
-        day_burn = daily_discretionary_burn if day_idx > 0 else Decimal("0.00")
+        day_burn = fork_burn.day(sim_date, daily_discretionary_burn) if day_idx > 0 else Decimal("0.00")
         day_net = (day_inflow - day_outflow - day_burn).quantize(Decimal("0.01"))
         start_bal = current_balance
         end_bal = (start_bal + day_net).quantize(Decimal("0.01"))
@@ -465,8 +475,8 @@ async def generate_cashflow_forecast(
         unconverted_currencies=sorted(unconverted_currencies),
     )
 
-    return CashflowForecastResponse(
+    return fork_burn.attach(CashflowForecastResponse(
         workspace_id=workspace_id,
         summary=summary,
         daily_trajectory=daily_points,
-    )
+    ))

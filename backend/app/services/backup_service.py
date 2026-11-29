@@ -58,6 +58,7 @@ from app.models.reconciliation import (
     ReconciliationSuggestion,
 )
 from app.fork.models import RecurringOccurrence  # fork F-005
+from app.fork.models import ForecastCategoryExclusion, ForecastSettings, ForecastTransactionExclusion  # fork F-003
 from app.fork.recurring_series import predecessors_first  # fork F-005
 from app.models.recurring_transaction import RecurringTransaction
 from app.models.recurring_transaction_category_line import RecurringTransactionCategoryLine
@@ -154,6 +155,8 @@ RESTORE_ORDER: list[str] = [
     "rules",
     "reconciliation_rules",
     "budgets",
+    "forecast_settings",  # fork F-003: estimate settings and exclusions
+    "forecast_category_exclusions",  # fork F-003: estimate settings and exclusions
     "recurring_transactions",
     "recurring_transaction_category_lines",
     "import_logs",
@@ -169,6 +172,7 @@ RESTORE_ORDER: list[str] = [
     "asset_transactions",
     "transactions",
     "recurring_occurrences",  # fork F-005: skipped and individually edited occurrences
+    "forecast_transaction_exclusions",  # fork F-003: estimate settings and exclusions
     "transaction_category_lines",
     "mortgage_payment_allocations",
     "transaction_splits",
@@ -220,6 +224,9 @@ MODEL_SPECS: dict[str, EntitySpec] = {
     "asset_transactions": EntitySpec("asset_transactions", AssetTransaction),
     "transactions": EntitySpec("transactions", Transaction),
     "recurring_occurrences": EntitySpec("recurring_occurrences", RecurringOccurrence),  # fork F-005: skipped and individually edited occurrences
+    "forecast_settings": EntitySpec("forecast_settings", ForecastSettings),  # fork F-003: estimate settings and exclusions
+    "forecast_category_exclusions": EntitySpec("forecast_category_exclusions", ForecastCategoryExclusion),  # fork F-003: estimate settings and exclusions
+    "forecast_transaction_exclusions": EntitySpec("forecast_transaction_exclusions", ForecastTransactionExclusion),  # fork F-003: estimate settings and exclusions
     "transaction_category_lines": EntitySpec(
         "transaction_category_lines", TransactionCategoryLine
     ),
@@ -289,6 +296,8 @@ CONFIG_NAMES = [
     "recurring_transactions",
     "recurring_transaction_category_lines",
     "recurring_occurrences",  # fork F-005: skipped and individually edited occurrences
+    "forecast_settings",  # fork F-003: estimate settings and exclusions
+    "forecast_category_exclusions",  # fork F-003: estimate settings and exclusions
     "products",
     "product_prices",
     "invoice_settings",
@@ -327,6 +336,9 @@ DATA_NAMES = [
     "asset_transactions",
     "transactions",
     "recurring_occurrences",  # fork F-005: skipped and individually edited occurrences
+    "forecast_transaction_exclusions",  # fork F-003: estimate settings and exclusions
+    "forecast_settings",  # fork F-003: estimate settings and exclusions
+    "forecast_category_exclusions",  # fork F-003: estimate settings and exclusions
     "transaction_category_lines",
     "mortgage_payment_allocations",
     "transaction_splits",
@@ -1648,6 +1660,9 @@ async def _clear_workspace_entities(
         "transaction_splits",
         "mortgage_payment_allocations",
         "transaction_category_lines",
+        "forecast_transaction_exclusions",  # fork F-003: estimate settings and exclusions
+        "forecast_category_exclusions",  # fork F-003: estimate settings and exclusions
+        "forecast_settings",  # fork F-003: estimate settings and exclusions
         "recurring_occurrences",  # fork F-005: skipped and individually edited occurrences
         "transactions",
         "invoices",
