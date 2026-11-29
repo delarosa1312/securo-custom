@@ -46,17 +46,28 @@ expect "build refuses a bad version" 1 "version must look like" -- "$build" v0.2
 expect "build refuses a missing tag" 1 "tag v0.22.0-custom.7 does not exist" -- "$build" v0.22.0-custom.7
 off_main="$(git commit-tree -p HEAD -m "synthetic: not on main" "HEAD^{tree}")"
 expect "build refuses a commit off main" 1 "is not on origin/main" -- "$build" v0.22.0-custom.7 --commit "$off_main"
-expect "build refuses the wrong base" 1 "does not contain upstream v0.23.0|upstream tag v0.23.0 is missing" -- "$build" v0.23.0-custom.1 --commit HEAD
+# A synthetic upstream tag HEAD does not contain, so the check holds whatever base main is on.
+git tag v99.0.0 "$off_main"
+expect "build refuses the wrong base" 1 "does not contain upstream v99.0.0" -- "$build" v99.0.0-custom.1 --commit HEAD
+git tag -d v99.0.0 >/dev/null
+expect "build refuses a missing base tag" 1 "upstream tag v98.0.0 is missing" -- "$build" v98.0.0-custom.1 --commit HEAD
 expect "build --push needs the tag" 1 "--push needs the tag" -- "$build" v0.22.0-custom.7 --commit HEAD --push
 git tag v0.22.0-custom.7 "$head~1" 2>/dev/null
 expect "build --push refuses a tag on another commit" 1 "points to" -- "$build" v0.22.0-custom.7 --commit HEAD --push
 git tag -d v0.22.0-custom.7 >/dev/null
 
-# Rollback section. First release: back to stock removes the whole fork line, then its root.
+# Rollback section. Upstream's head and the fork root's parent are read, not assumed: a sync moves the head.
+py_record() { python3 -c "import sys; sys.path.insert(0, 'fork/release'); import record; $1"; }
+up_head="$(py_record 'print(*record.heads("HEAD", "backend/alembic/versions"))')"
+root_parent="$(py_record 'print(*record.fork_root_parent("HEAD"))')"
+# First release: back to stock removes the whole fork line, then its root. Synthetic: the root sits on
+# upstream's head, as it does until the first sync that brings an upstream migration.
+sed -i "s/^down_revision = \"$root_parent\"/down_revision = \"$up_head\"/" backend/alembic/fork_versions/f000_fork_root.py
+git commit -q -am "synthetic: the fork root on upstream's head"
 expect "record: first release rolls back to stock" 0 'downgrade fork@f000`; `alembic downgrade fork@f000-1`' -- \
   "$record" v0.22.0-custom.1 --commit HEAD
 # A first release cut after a sync moved upstream past the fork root's parent: only the restore applies.
-printf 'revision = "998"\ndown_revision = "131"\n' >backend/alembic/versions/998_synthetic.py
+printf 'revision = "998"\ndown_revision = "%s"\n' "$up_head" >backend/alembic/versions/998_synthetic.py
 git add -f backend/alembic/versions/998_synthetic.py && git commit -q -m "synthetic: a sync before the first release"
 expect "record: first release after a sync is restore only" 0 "a downgrade cannot take it back" -- \
   "$record" v0.22.0-custom.1 --commit HEAD
@@ -89,7 +100,7 @@ print(*record.migration_ids("revision: str = \"f999\"\ndown_revision: tuple = (\
 # A release that moves upstream's line (a sync): only the restore applies.
 cat >"backend/alembic/versions/999_synthetic.py" <<EOF
 revision = "999"
-down_revision = "131"
+down_revision = "$up_head"
 branch_labels = None
 depends_on = None
 EOF

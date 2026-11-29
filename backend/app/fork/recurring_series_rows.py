@@ -273,7 +273,9 @@ async def follow_category(
         await category_line_service.replace_lines(
             session, tx, TransactionCategoryLinesInput(share_type="exact", lines=[])
         )
-    tx.category_id = target.category_id
+    from app.fork.recurring_lifecycle import own_category
+
+    tx.category_id = await own_category(session, target)
 
 
 

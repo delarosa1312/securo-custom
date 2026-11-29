@@ -61,6 +61,7 @@ async def cash_flow_explanation(
     from app.services.admin_service import get_credit_card_accounting_mode
     from app.services.fx_rate_service import get_rate
     from app.services.report_service import _add_months, _get_baseline_projection
+    from app.services.viewer_currency import viewer_currency
 
     user = await session.get(User, user_id)
     primary = user.primary_currency if user else "USD"
@@ -92,6 +93,7 @@ async def cash_flow_explanation(
     if not settings.chosen:
         projections, lookback_days = await _get_baseline_projection(
             session, workspace_id, today, today + timedelta(days=1), primary, to_primary, account_ids, mode,
+            await viewer_currency(session, primary),
         )
         explanation = await service.securo_explanation(session, workspace_id, settings, primary, lookback_days, today)
         assert explanation is not None

@@ -44,6 +44,7 @@ MOVES: dict[str, list[tuple[date, str, str]]] = {
     "card_purchase_and_installment": [
         (D(2026, 11, 18), "-120", "card"), (D(2026, 11, 25), "-70", "card"), (D(2026, 12, 18), "-120", "card"),
     ],
+    "card_rule": [(D(2026, 11, 28), "-60", "card"), (D(2026, 12, 28), "-60", "card")],
     "invoice_claim": [(D(2026, 11, 27), "400", "claim")],
     "foreign_pending": [(D(2026, 9, 1), "500", "usd"), (D(2026, 11, 25), "-50", "usd")],
     # Not in the balance yet: counted from tomorrow, the first projected day.
@@ -90,11 +91,26 @@ FROM_TOMORROW = {"connected_pending"}
 PREDICTIVE_SKIPS_PAST = {"card"}
 
 
-def expected(component: str, scope: str, view: str, on: date) -> Decimal:
+# In accrual mode the dashboard chart is a reporting-date view (upstream #1930, D-018): a row moves on its
+# reporting override, else its bill date, else its card's due date, and so does a schedule's card purchase;
+# transfers and card payments stay on their own date (docs/fork/PROJECTIONS.md).
+CHART_ACCRUAL_MOVES = {
+    "card_purchase_and_installment": [
+        (D(2026, 12, 10), "-120", "card"), (D(2026, 12, 10), "-70", "card"), (D(2027, 1, 10), "-120", "card"),
+    ],
+    "bill_date_and_override": [(D(2026, 12, 10), "-70", "card"), (D(2027, 1, 5), "-100", "checking")],
+    "card_rule": [(D(2026, 12, 10), "-60", "card"), (D(2027, 1, 10), "-60", "card")],
+}
+
+
+def expected(component: str, scope: str, view: str, on: date, mode: str = "cash") -> Decimal:
     today = data.TODAY
     total = BASE[scope]
     left_out = LEFT_OUT.get((component, view), set())
-    for when, amount, account in MOVES[component]:
+    moves = MOVES[component]
+    if mode == "accrual" and view == "balance_history" and component in CHART_ACCRUAL_MOVES:
+        moves = CHART_ACCRUAL_MOVES[component]
+    for when, amount, account in moves:
         if when > on or account in left_out:
             continue
         if scope == "checking" and account != "checking":
@@ -138,7 +154,7 @@ async def _reconcile(session, test_user, test_workspace, monkeypatch, component,
         for view, value in got.items():
             if value is None or (view == "cash_flow" and (component, mode) in CASH_FLOW_BILL_DATE):
                 continue
-            want = expected(component, scope, view, on)
+            want = expected(component, scope, view, on, mode)
             if value != want:
                 wrong.append(f"{on} {view}: {value} != {want}")
     assert not wrong, "\n".join(wrong)

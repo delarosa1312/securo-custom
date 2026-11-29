@@ -302,6 +302,26 @@ model and no migration, only three corrections Matheus agreed (Q25 to Q28):
 Everything else is documented in `docs/fork/guides/installments.md` (Q27) or split into issues #26 (series view and
 MCP), #27 (pay off the rest) and #28 (recognize imported series, preview first) (Q28).
 
+## D-018 Sync to v0.23.0: both sides' intent kept; upstream's accrual chart kept (2026-11-29, #25)
+
+Upstream `v0.23.0` conflicted with seven fork hooks, all in money logic or its tests. Rule applied: neither side is
+preferred; each hand resolution keeps what upstream fixed and what the fork intends, and a conflict of intent goes
+to Matheus with both sides and an example. The resolutions and their reasons are in `UPSTREAM.md`, record
+"v0.22.0 to v0.23.0".
+
+One conflict of intent: upstream #1930 makes the dashboard chart (Balance Evolution) a reporting-date view in
+credit-card accrual mode, where F-006 (D-012) kept every balance view but the Cash Flow report on the row's own date.
+Decision (Matheus, Q31, 2026-11-29): keep upstream's (option A). In
+accrual the chart joins the Cash Flow as a bill-date view, and F-006's scheduled moves follow it so a schedule's card
+purchase lands on its bill's due date like the rows. Cash mode, the default, is unchanged. Option B, a hook that keeps
+the chart on cash dates, would undo an upstream fix and grow the patch; it stays one revert plus that hook away.
+
+Redundant since this sync: F-004's transfer amount check, now refused first by upstream's schema (retired). A
+consequence for later syncs: the fork's copies of upstream code (F-005's successor validation repeats
+`create_recurring_transaction`'s checks, its recorded row repeats `generate_pending`'s, F-003's history repeats the
+estimate's read) must be compared with upstream's at every sync; this one lacked the workspace-category rule (#1890),
+the viewer's currency (#1849) and the amount bound (#1873), added here.
+
 ## D-020 MCP deletion: upstream's delete services, a preview that names side effects, pending parcels only (2026-11-29, #33)
 
 An assistant connected through MCP could record refunds but not cancel the rest of an installment purchase: no
@@ -335,3 +355,29 @@ only for MCP:
   previewed route only (the cancellation with the parcels it listed). Matheus's choice, 2026-11-29.
 - No refund action and no new model: a credit in the purchase's category plus the cancellation nets the purchase
   to 0.00 in every view. A refund-to-purchase link would need a table of its own (findings on #33).
+
+## D-021 Recovery starts from the database revision; production's starting point is read (2026-11-29, #40)
+
+Context: `DEPLOY.md` said a failed `migrate` changed nothing and assumed production ran stock `v0.22.0` (D-001).
+Tested on throwaway PostgreSQL with synthetic data and the released images (#40): `backend/alembic/env.py` runs
+`alembic upgrade heads` as one transaction, both lines together, so a failure anywhere leaves the starting
+revision; only a migration that commits on its own (none up to v0.23.0 and `f004`) can leave a revision in
+between, with objects of the failed step unrecorded. A killed run is rolled back but can hold its locks until its
+statement ends. An image older than the database refuses it.
+
+Decision:
+
+- Every recovery reads `alembic_version` first and takes the row of "Recovery by database state"; reverting the
+  image tag is never a step on its own.
+- Production's images (by image id), upstream version and revision are read with read-only commands before the
+  first change and every deploy; the stock rollback compose is pinned to the version that check prints. No
+  `alembic` command counts as read-only: loading the migrations can create the instance secret.
+- Return to stock stays Rollback A as released (coordinator's decision, 2026-11-29, option A): the fork
+  migrations are not edited. Stock misreads active recurring transfers (one-sided debits), handled dates after the
+  next due date (written again) and trashed schedules (Inactive); a read-only pre-check lists them, transfers are
+  switched off before the downgrade, the rest is handled after.
+- Rollback B runs in two guarded parts: nothing live changes until a side copy restored completely, and the
+  database swap is one transaction.
+
+Consequence: a release whose migrations commit on their own must say so in its record, and its rollback is
+Rollback B. The custom path on v0.23.0 was tested with #25's migration files before that sync was merged.

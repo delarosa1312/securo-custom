@@ -45,6 +45,7 @@ from app.services._query_filters import (
     line_category_id,
     with_category_lines,
 )
+from app.services.viewer_currency import ViewerCurrency, viewer_currency
 
 LARGEST_EXPENSES = 10
 EXCLUDED_LIST_LIMIT = 50
@@ -479,6 +480,7 @@ async def read_history(
     scheduled_rule_ids: Collection[uuid.UUID],
     skip_row: Optional[Callable[[str, Decimal], bool]] = None,
     horizon_end: Optional[date] = None,
+    viewer: Optional[ViewerCurrency] = None,
 ) -> History:
     """Posted P&L lines from ``start`` to today in the view's currency, each marked with why it is left out.
 
@@ -507,7 +509,7 @@ async def read_history(
                     date_col,
                     Transaction.type,
                     line_amount(),
-                    line_amount_primary(),
+                    line_amount_primary(viewer),
                     Transaction.currency,
                     line_category_id(),
                     Transaction.recurring_transaction_id,
@@ -719,6 +721,8 @@ async def build_plan(
     history = await read_history(
         session, workspace_id, today, earliest, scope, settings, convert, scheduled_rule_ids, skip_row,
         horizon_end=horizon_end,
+        # Another member's rows are stamped in their display currency (upstream #1849).
+        viewer=await viewer_currency(session, currency),
     )
     window = est.window_months(today, settings.lookback_months, history.first_spending)
     fixed_amount: Optional[Decimal] = None

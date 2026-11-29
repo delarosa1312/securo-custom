@@ -7,8 +7,9 @@ import datetime as dt
 from decimal import Decimal
 from typing import Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.core.money import bounded_money
 from app.schemas.recurring_transaction import RecurringTransactionRead, RecurringTransactionUpdate
 
 
@@ -44,6 +45,12 @@ class RecordOccurrence(BaseModel):
     amount: Optional[Decimal] = Field(default=None, gt=0)
     date: Optional[dt.date] = None
     destination_amount: Optional[Decimal] = Field(default=None, gt=0)
+
+    @field_validator("amount")
+    @classmethod
+    def check_amount_bounds(cls, value: Optional[Decimal]) -> Optional[Decimal]:
+        # Upstream's bound on a schedule's amount (#1873): one occurrence takes the same.
+        return bounded_money(value) if value is not None else None
 
 
 class LinkOccurrence(BaseModel):
