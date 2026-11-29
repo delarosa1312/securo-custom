@@ -284,5 +284,21 @@
       "label": "Leave out of forecasts",
       "hint": "An exceptional expense: it stays in reports and history, but the spending estimate ignores it."
     }
+  },
+  "transactionDelete": {
+    "proposal": {
+      "pill": "Deletes",
+      "delete_transaction": "Delete a transaction",
+      "cancel_installments": "Cancel installments",
+      "cancel_one": "{{description}} on {{account}}: {{count}} parcel cancelled ({{amount}}).",
+      "cancel_other": "{{description}} on {{account}}: {{count}} parcels cancelled ({{amount}}).",
+      "delete": "{{description}} on {{account}}: {{amount}}.",
+      "otherLeg": " Also its other transfer leg on {{account}}.",
+      "left_one": " Left: {{count}} charge totaling {{total}}.",
+      "left_other": " Left: {{count}} charges totaling {{total}}.",
+      "cancelled": "Cancelled",
+      "deleted": "Deleted",
+      "stays": "Stays"
+    }
   }
 }

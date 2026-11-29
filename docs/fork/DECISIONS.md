@@ -330,5 +330,8 @@ only for MCP:
 - Over REST the same code answers `GET /api/transactions/{id}/delete-impact` (the preview of upstream's delete) and
   `POST /api/transactions/{id}/cancel-installments` (with `preview`), so the cancellation's rules are not MCP's
   alone; plain `bulk-delete` stays upstream's "Delete selected".
+- In Securo's own chat the two tools render a card like F-005's, marked "Deletes": the rows that go, for a
+  cancellation the parcels that stay and why, the purchase's count and total after, and Apply, which calls the
+  previewed route only (the cancellation with the parcels it listed). Matheus's choice, 2026-11-29.
 - No refund action and no new model: a credit in the purchase's category plus the cancellation nets the purchase
   to 0.00 in every view. A refund-to-purchase link would need a table of its own (findings on #33).

@@ -1,5 +1,6 @@
 import { RECURRING_TRANSFER_KINDS, type RecurringTransferKind } from '@/fork/recurring-transfers/kinds'
 import { RECURRING_LIFECYCLE_KINDS, type RecurringLifecycleKind } from '@/fork/recurring-lifecycle/kinds'
+import { TRANSACTION_DELETE_KINDS, type TransactionDeleteKind } from '@/fork/transaction-delete/kinds'
 
 export type ProposalKind =
   | 'categorize'
@@ -26,6 +27,7 @@ export type ProposalKind =
   | 'set_account_available' // fork F-001
   | RecurringTransferKind // fork F-004
   | RecurringLifecycleKind // fork F-005
+  | TransactionDeleteKind // fork #33
 
 /** One leg of a transfer pair, as the transfer tools preview it. */
 export interface TransferLeg {
@@ -72,6 +74,7 @@ export function isProposalData(data: unknown): data is ProposalData {
     'set_account_available', // fork F-001
     ...RECURRING_TRANSFER_KINDS, // fork F-004
     ...RECURRING_LIFECYCLE_KINDS, // fork F-005
+    ...TRANSACTION_DELETE_KINDS, // fork #33
   ].includes(k)
 }
 
