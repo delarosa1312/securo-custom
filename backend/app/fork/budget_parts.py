@@ -14,6 +14,7 @@ from typing import Generator, Optional
 
 RECURRING = "recurring"
 SCHEDULED_PAYMENTS = "scheduled_payments"
+POSTED_NET = "posted_net"  # the posted net the projection starts from, before the service floors it
 
 Parts = dict[str, dict[str, Decimal]]  # category id -> part -> amount, in the viewer's currency
 
@@ -36,6 +37,11 @@ def add(category_id: str, part: str, amount: Decimal) -> None:
         return
     by_part = parts.setdefault(category_id, {})
     by_part[part] = by_part.get(part, Decimal("0")) + Decimal(str(amount))
+
+
+def posted_net(net_map: dict[str, Decimal]) -> None:
+    for category_id, net in net_map.items():
+        add(category_id, POSTED_NET, net)
 
 
 def row_part(tx) -> str:

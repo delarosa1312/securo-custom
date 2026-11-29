@@ -80,6 +80,7 @@ async def build_budget_forecast(
                 projected=row.projected_amount,
                 scheduled_payments=parts.get(str(row.category_id), {}).get(budget_parts.SCHEDULED_PAYMENTS, ZERO),
                 recurring=parts.get(str(row.category_id), {}).get(budget_parts.RECURRING, ZERO),
+                posted_net=parts.get(str(row.category_id), {}).get(budget_parts.POSTED_NET, ZERO),
             )
             for row in rows
             if row.budget_amount is not None and str(row.category_id) not in skipped

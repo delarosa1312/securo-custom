@@ -438,6 +438,7 @@ async def get_budget_vs_actual(
         net_map[cat_id] = net_map.get(cat_id, Decimal("0")) + Decimal(str(total))  # fork F-006 (Q9)
 
     projected_spending_map = dict(net_map)  # fork F-006 (Q9): floored once, below
+    fork_parts.posted_net(net_map)  # fork #34
 
     # Add projected recurring transactions for this month (converted to primary currency)
     projections = await _get_recurring_projections(

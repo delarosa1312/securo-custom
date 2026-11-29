@@ -126,6 +126,26 @@ async def test_a_scheduled_refund_larger_than_the_months_spending(session, test_
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("pending_refund", ["10", "25"])
+async def test_a_floored_month_takes_the_floor_off_scheduled_credits_before_refunds_posted(
+    session, test_user, test_workspace, today, pending_refund
+):
+    """A refund of 30 posted with nothing spent, a recurring 20 and a pending refund: the month nets below zero.
+    The pending refund nets down to zero; the posted refund still explains the recurring 20."""
+    ws, user = test_workspace, test_user
+    acct = await _account(session, user, ws)
+    restaurants = await data.category(session, user, ws, "Restaurants")
+    await data.budget(session, user, ws, restaurants, "250")
+    await data.txn(session, user, ws, acct, "30", D(2026, 11, 12), "credit", cat=restaurants)
+    await data.recurring(session, user, ws, acct, "20", D(2026, 11, 28), cat=restaurants)
+    await data.txn(session, user, ws, acct, pending_refund, D(2026, 11, 25), "credit", cat=restaurants,
+                   status="pending")
+
+    november = _category(await _explanation(session, ws, user, months=1), "2026-11", "Restaurants")
+    assert _parts(november) == (Decimal("0.00"), Decimal("20.00"), Decimal("-20.00"), Decimal("0.00"))
+
+
+@pytest.mark.asyncio
 async def test_a_split_pending_row_counts_in_each_category(session, test_user, test_workspace, today):
     ws, user = test_workspace, test_user
     acct = await _account(session, user, ws)
@@ -177,21 +197,24 @@ async def test_the_budgets_page_is_unchanged_and_records_nothing(session, test_u
 
 
 @pytest.mark.parametrize(
-    ("scheduled", "payments", "recurring", "want"),
+    ("projected", "posted", "posted_net", "payments", "recurring", "want"),
     [
-        ("140.00", "40", "100", ("40.00", "100.00", "0.00")),
+        ("140.00", "0.00", "0", "40", "100", ("40.00", "100.00", "0.00")),
         # Unrounded parts: the cent of rounding goes to the larger part, never to refunds posted.
-        ("33.33", "11.111", "22.224", ("11.11", "22.22", "0.00")),
-        ("33.34", "11.111", "22.224", ("11.11", "22.23", "0.00")),
-        ("30.00", "0", "60", ("0.00", "60.00", "-30.00")),
-        # Floored at zero: the rest comes off the scheduled credits, never shows as a refund posted.
-        ("-50.00", "-80", "0", ("-50.00", "0.00", "0.00")),
-        ("-20.00", "-15", "-40", ("0.00", "-20.00", "0.00")),
-        # A posted refund of 30 covering a recurring 20: floored at zero, the refund explains it.
-        ("0.00", "0", "20", ("0.00", "20.00", "-20.00")),
+        ("33.33", "0.00", "0", "11.111", "22.224", ("11.11", "22.22", "0.00")),
+        ("33.34", "0.00", "0", "11.111", "22.224", ("11.11", "22.23", "0.00")),
+        ("0.01", "0.00", "-30", "20.005", "10.005", ("20.00", "10.01", "-30.00")),
+        # A refund of 30 posted above the month's spending, a recurring 60.
+        ("30.00", "0.00", "-30", "0", "60", ("0.00", "60.00", "-30.00")),
+        # Floored at zero: the rest comes off the scheduled credits first, then off refunds posted.
+        ("0.00", "50.00", "50", "-80", "0", ("-50.00", "0.00", "0.00")),
+        ("0.00", "20.00", "20", "-15", "-40", ("0.00", "-20.00", "0.00")),
+        ("0.00", "0.00", "-30", "0", "20", ("0.00", "20.00", "-20.00")),
+        ("0.00", "0.00", "-30", "-25", "20", ("0.00", "20.00", "-20.00")),
+        ("0.00", "0.00", "-30", "-10", "20", ("0.00", "20.00", "-20.00")),
     ],
 )
-def test_scheduled_parts_add_up_to_the_cent(scheduled, payments, recurring, want):
-    got = scheduled_parts(Decimal(scheduled), Decimal(payments), Decimal(recurring))
+def test_scheduled_parts_add_up_to_the_cent(projected, posted, posted_net, payments, recurring, want):
+    got = scheduled_parts(Decimal(projected), Decimal(posted), Decimal(posted_net), Decimal(payments), Decimal(recurring))
     assert got == tuple(Decimal(v) for v in want)
-    assert sum(got) == Decimal(scheduled)
+    assert sum(got) == Decimal(projected) - Decimal(posted)

@@ -168,13 +168,17 @@ to `scheduled` to the cent, which REST and MCP still return; no total changes.
 
 - **Scheduled payments:** pending and future-dated rows of the category in the month, installments included. A
   scheduled refund nets inside it.
-- **Recurring:** the month's recurring occurrences, and a pending row a rule already generated (source
-  `recurring`), since it is that rule's occurrence (Q2). A recurring refund nets inside it.
+- **Recurring:** the month's recurring occurrences, and a pending or future-dated row a rule already generated
+  (source `recurring`), since it is that rule's occurrence (Q2). A recurring refund nets inside it.
 - **Refunds posted:** posted refunds above the month's spending (posted shows 0 and the refund shows here).
   Example: Restaurants posted net -30 after a refund, plus a recurring 60: posted 0, recurring 60, refunds posted
   -30, scheduled 30.
-- **A month that nets below zero** is floored at zero by the budget, so a scheduled refund larger than the month's
-  spending nets only down to zero: posted 50 and a pending refund of 80 read as scheduled payments -50, not -80.
+- **A month that nets below zero** is floored at zero by the budget. The difference comes off the parts holding
+  scheduled credits first (scheduled payments, then recurring), then off refunds posted, so a scheduled refund
+  nets only down to zero: posted 50 and a pending refund of 80 read as scheduled payments -50, not -80.
+- **Known limit:** an exact group split with a negative share (one member owes more than the whole row) makes
+  the budget's posted figure and the posted net it projects from differ without any refund; that difference
+  shows under refunds posted, and can then be positive.
 - A difference under a cent is rounding and goes to the larger part.
 - **Not in any part:** card bill and loan payments, which are transfers that budgets never count.
 

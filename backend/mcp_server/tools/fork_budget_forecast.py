@@ -15,7 +15,8 @@ BUDGET_FORECAST_PARAMETER: dict[str, Any] = {
         "`budget_outflow`, the summary gains `budgetExpenses`, and `budget_forecast` explains every month "
         "and category (budget, posted, scheduled, remaining, forecast). `scheduled` is the sum of "
         "`scheduled_payments` (pending and future rows, installments), `recurring` (the rules' occurrences and "
-        "the pending rows they generated) and `refunds_posted` (posted refunds above the month's spending). "
+        "the pending or future rows they generated) and `refunds_posted` (posted refunds above the month's "
+        "spending). "
         "Nothing is written."
     ),
 }
