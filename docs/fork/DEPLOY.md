@@ -384,6 +384,12 @@ In the custom app, switch off each `transfer` schedule (rehearsed: stock then wr
 transfers by hand in stock). After the return, delete the row stock writes on each `future skipped` date, and
 delete `trashed` schedules in stock if they should not show. Nothing listed: nothing to do.
 
+To keep a transfer running in stock, which has no recurring transfers: two schedules with the same amount, day
+and frequency, from the switched-off schedule's next date: a debit on the source account and a credit on the
+destination. Each month stock then writes two rows that are not linked as a transfer, so its reports count one
+as spending and the other as income; balances stay right. Or enter each month's transfer by hand as a transfer,
+which links the pair.
+
 1. With the new release still running, in any running container of its backend image (Terminal > `backend`; if
    the backend is the part that fails, `celery-worker` or `mcp-server`, which share the image), the commands of the
    release record; back to stock from any custom release:
