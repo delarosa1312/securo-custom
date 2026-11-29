@@ -16,10 +16,10 @@ export interface DeletionRow {
 }
 
 export interface DeletionPreview {
-  kind: 'delete_transaction' | 'cancel_installments'
+  kind: 'delete_transaction' | 'cancel_installments' | 'delete_scope'
   deleted: DeletionRow[]
   kept?: DeletionRow[]
-  series_after?: { parcels: number; total: number; reads: string }[]
+  series_after?: { parcels: number; total: number; reads: string; numbers?: number[] }[]
   amount_cancelled?: number
   apply_endpoint?: string
   apply_body?: { transaction_ids?: string[] }

@@ -51,7 +51,7 @@ async def test_this_and_future_keeps_a_parcel_paid_early(client, auth_headers, s
     body = preview.json()
     assert [row["parcel"] for row in body["deleted"]] == ["3/5", "5/5"]
     assert [(row["parcel"], row.get("note_code")) for row in body["kept"]] == [("4/5", "paid")]
-    assert body["series_after"] == [{"parcels": 4, "total": "300.00", "reads": "4 charges totaling 300.00"}]
+    assert body["series_after"] == [{"parcels": 4, "total": "300.00", "reads": "4 charges totaling 300.00", "numbers": [1, 2, 4]}]
     assert body["apply_endpoint"] == f"DELETE /api/transactions/{rows[2].id}?apply_to=future"
     assert await snapshot(session, test_workspace) == before
 

@@ -50,7 +50,7 @@ async def test_cancel_from_a_parcel_previews_then_deletes_the_pending_ones(sessi
     ]
     assert [(item["parcel"], item["status"]) for item in preview["kept"]] == [("1/4", "posted"), ("2/4", "posted")]
     assert preview["amount_cancelled"] == 149.80
-    assert preview["series_after"] == [{"parcels": 2, "total": 150.07, "reads": "2 charges totaling 150.07"}]
+    assert preview["series_after"] == [{"parcels": 2, "total": 150.07, "reads": "2 charges totaling 150.07", "numbers": [1, 2]}]
     assert preview["apply_body"] == {"transaction_ids": ids(rows[2:])}
     assert await snapshot(session, test_workspace) == before
 
@@ -120,7 +120,7 @@ async def test_a_later_parcel_paid_ahead_stays(session, test_user, test_workspac
 
     out = await _call(CANCEL)(session=session, ctx=ext, transaction_id=str(rows[1].id), apply=True)
     assert out["applied"] is True and out["deleted_ids"] == sorted(ids(rows[1:3]))
-    assert out["series_after"] == [{"parcels": 4, "total": 200.0, "reads": "4 charges totaling 200.00"}]
+    assert out["series_after"] == [{"parcels": 4, "total": 200.0, "reads": "4 charges totaling 200.00", "numbers": [1, 4]}]
     left = await series_rows(session, test_workspace, rows[0].installment_series_id)
     assert [(r.installment_number, r.status) for r in left] == [(1, "posted"), (4, "posted")]
 
@@ -184,7 +184,7 @@ async def test_delete_one_parcel_previews_the_series_after(session, test_user, t
 
     preview = await _call(DELETE)(session=session, ctx=ext, transaction_id=str(rows[1].id))
     assert [item["parcel"] for item in preview["deleted"]] == ["2/4"]
-    assert preview["series_after"] == [{"parcels": 4, "total": 224.84, "reads": "4 charges totaling 224.84"}]
+    assert preview["series_after"] == [{"parcels": 4, "total": 224.84, "reads": "4 charges totaling 224.84", "numbers": [1, 3, 4]}]
     assert preview["apply_endpoint"] == f"DELETE /api/transactions/{rows[1].id}"
     assert await snapshot(session, test_workspace) == before
 

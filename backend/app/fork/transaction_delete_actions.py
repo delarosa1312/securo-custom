@@ -58,7 +58,10 @@ async def describe(session: AsyncSession, plan: deletion.DeletePlan, kind: str) 
         out["kept"] = [_row(row, accounts, [], plan.held.get(row.id)) for row in plan.kept]
     if plan.after:
         out["series_after"] = [
-            {"parcels": item.count, "total": item.total, "reads": f"{item.count} charges totaling {item.total}"}
+            {
+                "parcels": item.count, "total": item.total, "reads": f"{item.count} charges totaling {item.total}",
+                "numbers": item.numbers,
+            }
             for item in plan.after
         ]
     if kind == "cancel_installments":

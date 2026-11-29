@@ -71,6 +71,7 @@ class SeriesAfter:
     series_id: uuid.UUID
     count: int
     total: Decimal
+    numbers: list[int] = field(default_factory=list)  # the parcels left, as the screen names them
 
 
 @dataclass
@@ -220,7 +221,7 @@ async def _after(
         left = [row for row in await _series_rows(session, workspace_id, series_id) if row.id not in gone]
         figures = installments.series_figures(left)
         if figures is not None:
-            out.append(SeriesAfter(series_id, *figures))
+            out.append(SeriesAfter(series_id, *figures, numbers=sorted(row.installment_number or 0 for row in left)))
     return out
 
 

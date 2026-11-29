@@ -19,12 +19,12 @@ export function TransactionDeleteList({ kind, data }: { kind: TransactionDeleteK
   if (!d.deleted?.length) return null
   return (
     <div className="mt-1.5 text-[12px] border rounded px-2 py-1.5 bg-background/40 space-y-1.5">
-      <Section
+      <DeletionSection
         title={t(kind === 'cancel_installments' ? `${KEY}.cancelled` : `${KEY}.deleted`)}
         rows={d.deleted}
         withAccount={kind === 'delete_transaction'}
       />
-      {kept.length > 0 && <Section title={t(`${KEY}.stays`)} rows={kept} muted />}
+      {kept.length > 0 && <DeletionSection title={t(`${KEY}.stays`)} rows={kept} muted />}
     </div>
   )
 }
@@ -38,7 +38,7 @@ function warningTexts(row: DeletionRow, { t, i18n }: ReturnType<typeof useTransl
   })
 }
 
-function Section({ title, rows, muted, withAccount }: { title: string; rows: DeletionRow[]; muted?: boolean; withAccount?: boolean }) {
+export function DeletionSection({ title, rows, muted, withAccount }: { title: string; rows: DeletionRow[]; muted?: boolean; withAccount?: boolean }) {
   const translation = useTranslation()
   const { t } = translation
   const locale = useDisplayLocale()

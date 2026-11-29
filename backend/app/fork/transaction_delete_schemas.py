@@ -33,6 +33,7 @@ class SeriesAfterRead(BaseModel):
     parcels: int
     total: Decimal
     reads: str
+    numbers: list[int] = []
 
 
 class DeletionRead(BaseModel):

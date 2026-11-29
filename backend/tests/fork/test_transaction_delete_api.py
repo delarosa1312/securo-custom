@@ -24,7 +24,7 @@ async def test_cancel_preview_then_apply_matches_mcp(client, auth_headers, sessi
     body = preview.json()
     assert body["amount_cancelled"] == "149.80" and body["applied"] is False
     assert body["apply_body"] == {"transaction_ids": ids(rows[2:])}
-    assert body["series_after"] == [{"parcels": 2, "total": "150.07", "reads": "2 charges totaling 150.07"}]
+    assert body["series_after"] == [{"parcels": 2, "total": "150.07", "reads": "2 charges totaling 150.07", "numbers": [1, 2]}]
     mcp = await REGISTRY["propose_cancel_installments"].handler(
         session=session, ctx=CallContext(user_id=test_user.id, conversation_id=uuid.uuid4()),
         transaction_id=str(rows[2].id),

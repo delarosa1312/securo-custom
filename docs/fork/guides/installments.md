@@ -36,6 +36,9 @@ issue #10, F-007). Example throughout: "Synthetic Laptop", 10 monthly parcels of
   one clicked; "This one" still deletes any single parcel. Example: 5 x 100.00, parcels 1 and 2 posted, parcel 4
   paid early; "This and future" from parcel 3 deletes 3 and 5, and the parcels left read 1/4, 2/4 and 4/4,
   totaling 300.00. When nothing in the range is still to come the delete is refused and nothing changes.
+- When a parcel of the chosen range stays, a second dialog lists what is deleted and what stays (with the reason)
+  and asks again ("Delete 2"); when none stays, the delete runs at once, as before. The message after it says how
+  many installments were deleted.
 - After a delete (one parcel, a scope, several selected rows, or the other side of a transfer that was a parcel)
   the parcels left store the highest parcel number left as the count and the sum of the parcels left as the total
   (Q26). Parcels are never renumbered:
