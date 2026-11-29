@@ -712,3 +712,36 @@ def test_refuses_upstream_and_github_pushes_in_rehearsal_mode(repos):
     assert _sync(repos, "--apply") == 1
     assert "for rehearsals" in (repos.out / "report.md").read_text()
     assert _refs(repos.origin) == before
+
+
+def test_the_sync_app_counts_only_when_the_workflow_names_it():
+    assert sync.trusted_authors("Owner/fork") == {"owner", *sync.TRUSTED_BOTS}
+    with_app = sync.trusted_authors("owner/fork", "Fork-Sync-App")
+    assert {"app/fork-sync-app", "fork-sync-app[bot]"} <= with_app
+    prs = [
+        {"number": 1, "url": "u1", "body": "", "headRefName": "sync/v1.1.0", "state": "OPEN",
+         "isCrossRepository": False, "author": {"login": "app/fork-sync-app"}},
+        {"number": 2, "url": "u2", "body": "", "headRefName": "sync/v1.2.0", "state": "OPEN",
+         "isCrossRepository": False, "author": {"login": "app/another-app"}},
+    ]
+    assert [p.number for p in sync.classify(prs, [], with_app)] == [1]
+    assert sync.classify(prs, [], sync.trusted_authors("owner/fork")) == []
+    assert sync.trusted_authors("owner/fork", "bad slug/../x") == sync.trusted_authors("owner/fork")
+
+
+def test_a_refused_push_writes_the_issue_with_the_local_command(repos):
+    """GitHub refuses the default token's push of upstream workflow files; a hook on origin stands in for it."""
+    hook = repos.origin / "hooks" / "pre-receive"
+    hook.write_text(
+        "#!/bin/sh\nwhile read old new ref; do case \"$ref\" in refs/heads/sync/*) "
+        "echo 'refusing to allow a token to update workflows' >&2; exit 1;; esac; done\n"
+    )
+    hook.chmod(0o755)
+    assert _sync(repos, "--apply") == 0
+    refs = _refs(repos.origin)
+    assert "refs/heads/sync/v1.1.0" not in refs
+    assert refs["refs/heads/upstream-main"] == _git(repos.up, "rev-parse", "main")
+    body = (repos.out / "issue-body.md").read_text()
+    assert "<!-- fork-sync tag=v1.1.0 kind=manual -->" in body
+    assert "python3 fork/tools/sync_upstream.py --tag v1.1.0 --apply" in body
+    assert "push of `sync/v1.1.0` refused" in (repos.out / "report.md").read_text()

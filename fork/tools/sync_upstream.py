@@ -56,8 +56,10 @@ INVENTORY_DOC = "docs/fork/UPSTREAM.md"
 BEFORE_UPDATE_LIMIT = 1500
 # Tokens never reach a command that runs upstream's code (chain checks, uv, alembic).
 TOKEN_VARS = ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "FORK_SYNC_TOKEN")
-# Logins gh reports for the Actions bot (proposals made with the default token); the owner is added per repository.
+# Logins gh reports for the Actions bot (proposals made with the default token); the owner is added per repository,
+# and the sync's GitHub App when the workflow names it (FORK_SYNC_APP_SLUG, docs/fork/UPSTREAM.md).
 TRUSTED_BOTS = ("app/github-actions", "github-actions[bot]", "github-actions")
+APP_SLUG_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
 
 
 def version(tag: str) -> tuple[int, int, int] | None:
@@ -969,8 +971,16 @@ def load_proposals(repo: str) -> list[Proposal]:
             "number,url,body,state,author",
         ]
     )
+    return classify(prs or [], issues or [], trusted_authors(repo, os.environ.get("FORK_SYNC_APP_SLUG", "")))
+
+
+def trusted_authors(repo: str, app_slug: str = "") -> set[str]:
+    """The owner, the Actions bot and, when the workflow minted its token from the sync's GitHub App, that app."""
     trusted = {repo.split("/")[0].lower(), *TRUSTED_BOTS}
-    return classify(prs or [], issues or [], trusted)
+    slug = app_slug.strip().lower()
+    if APP_SLUG_RE.fullmatch(slug):
+        trusted |= {f"app/{slug}", f"{slug}[bot]"}
+    return trusted
 
 
 def ci_runs_line(repo: str, branch: str, run_url: str) -> str:
