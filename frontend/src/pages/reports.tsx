@@ -45,6 +45,7 @@ import { useCollectionFilter } from '@/contexts/collection-filter-context'
 import type { ReportResponse, CategoryTrendItem } from '@/types'
 import { formatCompactCurrency, formatCurrency, ltrAmount } from '@/lib/format'
 import { cashFlowBar, cashFlowTopSeries } from '@/lib/cash-flow-bars'
+import { EstimatePanel, EstimateSettingsButton, EstimateSettingsDialog, cashFlowWithEstimateAndBudgets, useEstimateCombinesWithBudgets, type CashFlowEstimateResponse } from '@/fork/discretionary-estimate'
 import { BUDGET_COLOR, BUDGET_RANGE_KEY, BUDGET_RANGE_OPTION, BudgetForecastPanel, BudgetForecastToggle, budgetCashFlowBar, cashFlowTooltip, cashFlowWithBudgets, isBudgetCompositionGroup, type CashFlowBudgetResponse } from '@/fork/cash-flow-budget'
 import { localDateString, todayInTimezone } from '@/lib/date-utils'
 import { monthLabel } from '@/lib/month-utils'
@@ -301,8 +302,10 @@ export default function ReportsPage() {
   const [sparklineView, setSparklineView] = useState<'byExpenses' | 'byIncome'>('byExpenses')
   const [sparklinePage, setSparklinePage] = useState(0)
   const [cashFlowBaseline, setCashFlowBaseline] = useState(false)
-  // Fork F-002: remaining budgets as spending; excludes the estimate and alone offers 24 months.
+  // Fork F-002: remaining budgets as spending; alone offers 24 months. With the Securo default estimate
+  // (F-003) it excludes "Include estimate"; with a chosen method both can be on.
   const [cashFlowBudgets, setCashFlowBudgets] = useState(false)
+  const [estimateSettingsOpen, setEstimateSettingsOpen] = useState(false)
   const [selectedDate, setSelectedDate] = useState<string | null>(null)
   const [statementMonth, setStatementMonth] = useState(currentMonth)
   const [statementSettings, setStatementSettings] = useState(loadStatementSettings)
@@ -325,6 +328,11 @@ export default function ReportsPage() {
   const pluginReport = isPluginReport ? (pluginReports ?? []).find((entry) => entry.id === activeTab) : undefined
 
   const isCashFlow = activeTab === 'cash_flow'
+  const estimateCombines = useEstimateCombinesWithBudgets(isCashFlow)
+  // A method switched back to the Securo default no longer combines: keep the budgets.
+  useEffect(() => {
+    if (!estimateCombines && cashFlowBaseline && cashFlowBudgets) setCashFlowBaseline(false)
+  }, [estimateCombines, cashFlowBaseline, cashFlowBudgets])
   // The Money Map (Sankey) tab is driven by the same income/expenses
   // composition, aggregated over the selected historical range.
   const isMoneyMap = activeTab === 'money_map'
@@ -491,7 +499,9 @@ export default function ReportsPage() {
     queryKey: ['reports', activeTab, rangeKey, months, period ?? null, days ?? null, interval, isCashFlow ? cashFlowBaseline : false, isCashFlow ? cashFlowBudgets : false, activeAccountIds, activeWalletIds, apiStart ?? null, apiEnd ?? null],
     queryFn: () =>
       isCashFlow
-        ? cashFlowBudgets ? cashFlowWithBudgets(months, interval, acctIds) : reports.cashFlow(months, interval, cashFlowBaseline, acctIds)
+        ? cashFlowBudgets
+          ? cashFlowBaseline ? cashFlowWithEstimateAndBudgets(months, interval, acctIds) : cashFlowWithBudgets(months, interval, acctIds)
+          : reports.cashFlow(months, interval, cashFlowBaseline, acctIds)
         : activeTab === 'income_expenses' || isMoneyMap
           ? reports.incomeExpenses(months, interval, acctIds, period, days, apiStart, apiEnd, !isCustomRange)
           : reports.netWorth(months, interval, acctIds, walletIds, period, apiStart, apiEnd),
@@ -531,6 +541,7 @@ export default function ReportsPage() {
   // Cash-flow columns are drawn as ranges ending at net flow; see cashFlowBar.
   type BarChartDatum = Record<string, string | number | null | [number, number]> & { date: string }
   const budgetForecast = meta?.type === 'cash_flow' ? (data as CashFlowBudgetResponse | undefined)?.budget_forecast : undefined
+  const discretionaryEstimate = meta?.type === 'cash_flow' ? (data as CashFlowEstimateResponse | undefined)?.discretionary_estimate : undefined
   // Only a subtracted budget is part of each period's net flow; a filtered view shows it apart (Q5).
   const budgetSubtracted = budgetForecast?.placement === 'subtracted'
   const barChartData: BarChartDatum[] = chartData.map((point): BarChartDatum =>
@@ -814,7 +825,7 @@ export default function ReportsPage() {
               >
                 <button
                   type="button"
-                  onClick={() => { setCashFlowBaseline((v) => !v); turnOffCashFlowBudgets() }}
+                  onClick={() => { setCashFlowBaseline((v) => !v); if (!estimateCombines) turnOffCashFlowBudgets() }}
                   className="flex items-center gap-2 hover:text-foreground transition-colors"
                   aria-pressed={cashFlowBaseline}
                 >
@@ -838,12 +849,13 @@ export default function ReportsPage() {
                 >
                   <HelpCircle className="h-3.5 w-3.5 opacity-60" />
                 </span>
+                <EstimateSettingsButton onClick={() => setEstimateSettingsOpen(true)} />
               </div>
             )}
             {isCashFlow && (
               <BudgetForecastToggle
                 active={cashFlowBudgets}
-                onToggle={() => { if (cashFlowBudgets) turnOffCashFlowBudgets(); else { setCashFlowBudgets(true); setCashFlowBaseline(false) } }}
+                onToggle={() => { if (cashFlowBudgets) turnOffCashFlowBudgets(); else { setCashFlowBudgets(true); if (!estimateCombines) setCashFlowBaseline(false) } }}
               />
             )}
             {/* On a phone the presets, the custom range and the year picker do
@@ -1470,6 +1482,19 @@ export default function ReportsPage() {
 
       {budgetForecast && (
         <BudgetForecastPanel explanation={budgetForecast} currency={userCurrency} locale={locale} dateLocale={dateLocale} />
+      )}
+      {discretionaryEstimate && (
+        <EstimatePanel explanation={discretionaryEstimate} locale={locale} dateLocale={dateLocale} onOpenSettings={() => setEstimateSettingsOpen(true)} />
+      )}
+      {isCashFlow && (
+        <EstimateSettingsDialog
+          open={estimateSettingsOpen}
+          onClose={() => setEstimateSettingsOpen(false)}
+          months={months}
+          budgetForecast={cashFlowBudgets}
+          accountIds={acctIds}
+          defaultCurrency={userCurrency}
+        />
       )}
 
       {/* Breakdown: Donut + Grouped Bar */}

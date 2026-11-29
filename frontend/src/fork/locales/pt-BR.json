@@ -14,7 +14,7 @@
   },
   "budgetForecast": {
     "toggle": "Incluir orçamentos",
-    "toggleHelp": "Soma o que resta de cada orçamento mensal como gasto previsto, distribuído igualmente por dia (no mês atual, a partir de amanhã). Orçamentos não têm conta: com filtro de conta ou coleção, o valor aparece à parte e não é descontado do saldo. Ainda não pode ser combinado com Incluir estimativa.",
+    "toggleHelp": "Soma o que resta de cada orçamento mensal como gasto previsto, distribuído igualmente por dia (no mês atual, a partir de amanhã). Orçamentos não têm conta: com filtro de conta ou coleção, o valor aparece à parte e não é descontado do saldo. Combina com Incluir estimativa depois que um método de estimativa é escolhido nas configurações dela (a engrenagem).",
     "panelTitle": "De onde vêm os gastos orçados",
     "introSubtracted": "O que resta de cada orçamento mensal (orçamento menos lançado menos agendado, nunca abaixo de zero) entra como gasto e é descontado do saldo projetado.",
     "introUnallocated": "Orçamentos não têm conta: com filtro de conta ou coleção, este valor aparece à parte e não é descontado do saldo.",
@@ -219,6 +219,64 @@
       "trashDelete": " (transações agendadas depois de hoje excluídas)",
       "purge": "{{description}}: excluir permanentemente",
       "restore": "{{description}}: restaurar"
+    }
+  },
+  "discretionaryEstimate": {
+    "panelTitle": "Como a estimativa de gastos é feita",
+    "openSettings": "Configurar estimativa",
+    "method": {
+      "securo": "Padrão do Securo",
+      "mean": "Média",
+      "median": "Mês mediano",
+      "trimmed_mean": "Média aparada",
+      "fixed": "Valor fixo por mês",
+      "budgets": "Só orçamentos"
+    },
+    "introHistory": "{{method}} dos últimos {{count}} meses completos ({{from}} a {{to}}): {{amount}} por mês, distribuídos igualmente por dia.",
+    "introNoHistory": "{{method}}: ainda não há um mês completo de gastos, então nada é estimado.",
+    "introFixed": "Valor fixo: {{amount}} por mês, distribuídos igualmente por dia.",
+    "introBudgets": "Só orçamentos: o que resta de cada orçamento é a estimativa; nada vem do histórico.",
+    "introSecuro": "Padrão do Securo: a média por dia de todas as receitas e despesas dos últimos {{days}} dias, no lugar das recorrências.",
+    "layers": "Recorrências, lançamentos agendados e parcelas em andamento entram por conta própria e ficam fora dela.",
+    "currentMonth": "Este mês: {{amount}} menos {{spent}} já gastos deixa {{rest}}, distribuídos de {{from}} a {{to}}.",
+    "noDaysLeft": "Não restam dias neste mês: nada mais é projetado para ele.",
+    "month": "Mês",
+    "spending": "Gastos",
+    "scheduled": "Agendado",
+    "leftOut": "Fora",
+    "refunds": "Estornos",
+    "counted": "Contado",
+    "leftOutList": "Fora da estimativa: {{items}}.",
+    "leftOutCategory": "categoria {{name}}",
+    "leftOutTransaction": "{{description}}, {{date}} ({{amount}})",
+    "refundRule": "Um estorno abate os gastos da sua categoria no mesmo mês, nunca abaixo de zero.",
+    "nextMonths": "Próximos meses: {{items}}.",
+    "settings": {
+      "title": "Configurar estimativa",
+      "intro": "Estima os gastos comuns que nenhuma recorrência ou orçamento cobre, no Incluir estimativa do Fluxo de caixa e na previsão do assistente. Vale para este espaço de trabalho. Nada no seu histórico ou nos relatórios muda.",
+      "method": "Método",
+      "methodHelp": {
+        "securo": "Média de todas as receitas e despesas, no lugar das recorrências (até 12 meses).",
+        "mean": "Média dos totais mensais do período.",
+        "median": "O mês do meio do período; um mês excepcional quase não o move.",
+        "trimmed_mean": "Média sem os 20% de meses mais altos e mais baixos.",
+        "fixed": "Um valor que você escolhe, todo mês.",
+        "budgets": "Só o que resta dos seus orçamentos; nada do histórico."
+      },
+      "fixedAmount": "Valor por mês",
+      "period": "Período",
+      "lastMonths_one": "Último mês completo",
+      "lastMonths_other": "Últimos {{count}} meses completos",
+      "categories": "Categorias fora da estimativa",
+      "addCategory": "Adicionar categoria",
+      "removeCategory": "Trazer {{name}} de volta",
+      "largest": "Maiores despesas, {{from}} a {{to}}",
+      "markLabel": "Deixar {{description}} fora das previsões",
+      "largestHelp": "Marcada = fora das previsões ({{count}} fora agora). Mostra as dez maiores; marque qualquer outra na própria transação.",
+      "preview": "Com este método e período: {{amount}} por mês. Mudanças de categorias e transações contam depois de salvar.",
+      "previewSecuro": "O cálculo próprio do Securo, como sem esta configuração. Categorias e transações fora da estimativa continuam valendo.",
+      "previewBudgets": "Ligue Incluir estimativa para contar o que resta dos seus orçamentos.",
+      "saved": "Configuração da estimativa salva"
     }
   }
 }
