@@ -18,7 +18,7 @@ from app.schemas.report import (
 )
 from app.services import category_statement_service, plugin_report_service, report_service
 from app.fork.budget_forecast_api import guard_cash_flow_request
-from app.fork.budget_forecast_schemas import CashFlowBudgetResponse
+from app.fork.discretionary_estimate_schemas import CashFlowResponseModel  # fork F-002, F-003
 
 router = APIRouter(prefix="/api/reports", tags=["reports"])
 
@@ -180,7 +180,7 @@ async def get_income_expenses(
     )
 
 
-@router.get("/cash-flow", response_model=CashFlowBudgetResponse | ReportResponse)
+@router.get("/cash-flow", response_model=CashFlowResponseModel)
 async def get_cash_flow(
     request: Request,
     months: int = Query(6, ge=1, le=24),
@@ -191,7 +191,7 @@ async def get_cash_flow(
     ctx: WorkspaceContext = Depends(current_workspace),
     session: AsyncSession = Depends(get_async_session),
 ):
-    guard_cash_flow_request(request, baseline, budget_forecast)
+    await guard_cash_flow_request(request, baseline, budget_forecast, session, ctx.workspace.id)
     return await report_service.get_cash_flow_report(
         session, ctx.workspace.id, ctx.user_id, months, interval, ctx.user.primary_currency,
         baseline=baseline, account_ids=account_ids, budget_forecast=budget_forecast,

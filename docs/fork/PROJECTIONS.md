@@ -49,7 +49,8 @@ Each one answers a different question than the other views, so making it equal w
   accounts and no claims, and detected patterns only from the accounts it follows; the workspace currency (it is
   a workspace figure, read over MCP); no account filter; a detected pattern counts unless a scheduled row of the
   same merchant stands for it within half a period (a one-off purchase at the same merchant can stand for it); the
-  optional discretionary burn is on top. A transfer from an included account into a switched-off one counts as
+  optional discretionary burn is on top (with an F-003 method chosen, that method's estimate instead of the 90-day
+  burn). A transfer from an included account into a switched-off one counts as
   money leaving. A row it cannot convert is left out and reported, never counted 1:1. The MCP tool's description
   says so.
 - **Bill dates, Cash Flow report.** The Cash Flow report is a bill-date cash view: a row with a bill date leaves
@@ -91,8 +92,10 @@ Each one answers a different question than the other views, so making it equal w
   10 USD rule and row). Older than F-006; a follow-up.
 - **Rules without an account** (legacy) count everywhere except the calendar, which lists only rules with an
   account.
-- **Baseline mode** (`baseline=true` on the Cash Flow report) replaces recurring rules with a daily mean, so
-  rules treated as transfers do not move it.
+- **Baseline mode** (`baseline=true` on the Cash Flow report) with the Securo default method replaces recurring
+  rules with a daily mean, so rules treated as transfers do not move it. With an F-003 method chosen it keeps the
+  rules and adds the estimate as spending, so every scheduled move counts as above
+  (`test_discretionary_estimate_reconciliation.py`).
 
 ## Tests
 
@@ -101,6 +104,9 @@ Each one answers a different question than the other views, so making it equal w
   edited, split and deleted series). `MOVES` lists what each
   component should do; `LEFT_OUT` and `CASH_FLOW_BILL_DATE` list the kept differences above. `_projection_data.py` builds the components,
   `_projection_views.py` reads the views.
+- `test_discretionary_estimate_reconciliation.py`: the same harness with an F-003 method chosen (fixed, median):
+  views without the estimate unchanged; with it, the Cash Flow and predictive move by exactly the estimate their
+  explanation reports.
 - `test_predictive_scheduled.py` (detected pattern against a pending row, switched-off account, overdue rows, card
   spending, refunds and bill payments, detector scope), `test_projection_rate_lookups.py`,
   `test_projection_reconciliation_postgres.py` (the harness on PostgreSQL),

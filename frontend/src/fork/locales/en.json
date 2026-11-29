@@ -14,7 +14,7 @@
   },
   "budgetForecast": {
     "toggle": "Include budgets",
-    "toggleHelp": "Adds what is left of each monthly budget as expected spending, spread evenly per day (this month from tomorrow). Budgets have no account: with an account or collection filter the amount is shown apart and not subtracted. Cannot be combined with Include estimate yet.",
+    "toggleHelp": "Adds what is left of each monthly budget as expected spending, spread evenly per day (this month from tomorrow). Budgets have no account: with an account or collection filter the amount is shown apart and not subtracted. Combines with Include estimate once an estimate method is chosen in its settings (the gear).",
     "panelTitle": "Where budgeted spending comes from",
     "introSubtracted": "What is left of each monthly budget (budget minus posted minus scheduled, never below zero) is counted as spending and subtracted from the projected balance.",
     "introUnallocated": "Budgets have no account, so with an account or collection filter this amount is shown apart and not subtracted from the balance.",
@@ -219,6 +219,70 @@
       "trashDelete": " (scheduled transactions after today deleted)",
       "purge": "{{description}}: delete permanently",
       "restore": "{{description}}: restore"
+    }
+  },
+  "discretionaryEstimate": {
+    "panelTitle": "How the spending estimate is made",
+    "openSettings": "Estimate settings",
+    "method": {
+      "securo": "Securo default",
+      "mean": "Average",
+      "median": "Median month",
+      "trimmed_mean": "Trimmed average",
+      "fixed": "Fixed amount per month",
+      "budgets": "Budgets only"
+    },
+    "introHistory": "{{method}} of the last {{count}} complete months ({{from}} to {{to}}): {{amount}} a month, spread evenly per day.",
+    "introNoHistory": "{{method}}: no complete month of spending yet, so nothing is estimated.",
+    "introFixed": "Fixed amount: {{amount}} a month, spread evenly per day.",
+    "introBudgets": "Budgets only: what is left of each budget is the estimate; nothing is taken from history.",
+    "introSecuro": "Securo default: the average per day of all income and spending of the last {{days}} days, in place of the recurring rules.",
+    "layers": "Recurring rules, scheduled rows and running installments are projected on their own and left out of it.",
+    "apartFixed": "A fixed amount cannot be split between accounts, so with an account filter it is shown here and not subtracted from the chart.",
+    "currentMonth": "This month: {{amount}} minus {{spent}} already spent leaves {{rest}}, spread from {{from}} to {{to}}.",
+    "currentMonthScheduled": "This month: {{amount}} minus {{spent}} already spent and {{scheduled}} pending or dated later leaves {{rest}}, spread from {{from}} to {{to}}.",
+    "noDaysLeft": "No days left this month: nothing more is projected for it.",
+    "month": "Month",
+    "spending": "Spending",
+    "scheduled": "Scheduled",
+    "leftOut": "Left out",
+    "refunds": "Refunds",
+    "counted": "Counted",
+    "leftOutList": "Left out: {{items}}.",
+    "leftOutCategory": "category {{name}}",
+    "leftOutTransaction": "{{description}}, {{date}} ({{amount}})",
+    "refundRule": "A refund nets against its category's spending in the same month, never below zero.",
+    "nextMonths": "Next months: {{items}}.",
+    "settings": {
+      "title": "Estimate settings",
+      "intro": "Estimates ordinary spending that no schedule or budget covers, for the Cash Flow's Include estimate and the assistant's forecast. Applies to this workspace. Nothing in your history or reports changes.",
+      "method": "Method",
+      "methodHelp": {
+        "securo": "Average of all income and spending, in place of the recurring rules (up to 12 months).",
+        "mean": "Average of the monthly totals of the period.",
+        "median": "The middle month of the period; one exceptional month barely moves it.",
+        "trimmed_mean": "Average without the highest and lowest 20% of months.",
+        "fixed": "An amount you choose, every month.",
+        "budgets": "Only what is left of your budgets; nothing from history."
+      },
+      "fixedAmount": "Amount per month",
+      "period": "Period",
+      "lastMonths_one": "Last complete month",
+      "lastMonths_other": "Last {{count}} complete months",
+      "categories": "Categories left out",
+      "addCategory": "Add a category",
+      "removeCategory": "Put {{name}} back",
+      "largest": "Largest expenses, {{from}} to {{to}}",
+      "markLabel": "Leave {{description}} out of forecasts",
+      "largestHelp": "Ticked = left out of forecasts ({{count}} left out now). The ten largest are shown; mark any other from its transaction.",
+      "preview": "With these settings: {{amount}} a month.",
+      "previewSecuro": "Securo's own calculation, as without this setting. Categories and transactions left out still apply.",
+      "previewBudgets": "Turn on Include estimate to count what is left of your budgets.",
+      "saved": "Estimate settings saved"
+    },
+    "mark": {
+      "label": "Leave out of forecasts",
+      "hint": "An exceptional expense: it stays in reports and history, but the spending estimate ignores it."
     }
   }
 }

@@ -9,7 +9,12 @@ from app.services import dashboard_service, report_service
 from mcp_server.auth import CallContext
 from mcp_server.registry import tool
 from mcp_server.tools._helpers import parse_date, resolve_workspace_id
-from mcp_server.tools.fork_budget_forecast import BUDGET_FORECAST_PARAMETER, budget_forecast_on
+from mcp_server.tools.fork_budget_forecast import (
+    BASELINE_PARAMETER,
+    BUDGET_FORECAST_PARAMETER,
+    baseline_refusal,
+    budget_forecast_on,
+)
 
 
 def _pri_currency(ctx: CallContext) -> str:
@@ -87,6 +92,7 @@ async def get_income_expenses(
             "months": {"type": "integer", "minimum": 1, "maximum": 24, "default": 6},
             "interval": {"type": "string", "enum": ["daily", "weekly", "monthly"], "default": "daily"},
             "budget_forecast": BUDGET_FORECAST_PARAMETER,
+            "baseline": BASELINE_PARAMETER,  # fork F-003
         },
         "additionalProperties": False,
     },
@@ -99,11 +105,15 @@ async def get_cash_flow(
     months: int = 6,
     interval: str = "daily",
     budget_forecast: bool = False,
+    baseline: bool = False,
 ) -> dict[str, Any]:
     ws_id = await resolve_workspace_id(session, ctx)
+    refused = await baseline_refusal(session, ws_id, baseline, budget_forecast, months)  # fork F-003
+    if refused:
+        return refused
     rep = await report_service.get_cash_flow_report(
         session, ws_id, ctx.user_id, months=int(months), interval=interval, currency=_pri_currency(ctx),
-        budget_forecast=budget_forecast_on(budget_forecast),
+        budget_forecast=budget_forecast_on(budget_forecast), baseline=budget_forecast_on(baseline),
     )
     return _serialize_report(rep)
 

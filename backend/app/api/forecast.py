@@ -5,6 +5,7 @@ from app.core.database import get_async_session
 from app.core.workspace_context import WorkspaceContext, current_workspace
 from app.schemas.forecast import CashflowForecastResponse, RecurringDetectionResponse
 from app.services import cashflow_forecast_service, recurring_detector_service
+from app.fork.discretionary_estimate_schemas import CashflowForecastEstimateResponse  # fork F-003
 
 router = APIRouter(prefix="/api/forecast", tags=["forecast"])
 
@@ -25,7 +26,7 @@ async def get_detected_recurring_transactions(
     )
 
 
-@router.get("/cashflow", response_model=CashflowForecastResponse)
+@router.get("/cashflow", response_model=CashflowForecastEstimateResponse | CashflowForecastResponse)  # fork F-003
 async def get_cashflow_forecast(
     horizon_days: int = Query(90, ge=7, le=365, description="Forecast horizon in days (e.g. 30, 60, 90)"),
     include_discretionary: bool = Query(True, description="Include 90-day daily discretionary baseline burn"),
@@ -38,4 +39,5 @@ async def get_cashflow_forecast(
         workspace_id=ctx.workspace.id,
         horizon_days=horizon_days,
         include_discretionary_burn=include_discretionary,
+        user_id=ctx.user_id,  # fork F-003
     )

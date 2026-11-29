@@ -63,6 +63,8 @@ import {
   type CategoryLineRow,
 } from '@/lib/category-lines'
 import { toast } from 'sonner'
+import { ForecastExclusionBox } from '@/fork/discretionary-estimate/ForecastExclusionBox'
+import { useForecastExclusion, type ForecastExclusionState } from '@/fork/discretionary-estimate/use-forecast-exclusion'
 
 export type SaveAction = 'save' | 'saveAndNew' | 'saveAndDuplicate' | 'saveAndNext'
 
@@ -222,6 +224,8 @@ export function TransactionDialog({
     onClose()
   }
 
+  const forecastExclusion = useForecastExclusion(transaction?.id) // fork F-003: saved when the save is sent
+
   const handleSave = (
     data: TransactionEditPayload,
     recurringData?: { frequency: string; end_date?: string },
@@ -237,12 +241,14 @@ export function TransactionDialog({
       setPendingInstallmentEdit({ data, recurringData, installmentData, pendingFiles, action })
       return
     }
+    forecastExclusion.commit()
     onSave(data, recurringData, installmentData, pendingFiles, action)
   }
 
   const submitInstallmentEdit = (scope: TransactionApplyScope) => {
     if (!pendingInstallmentEdit) return
     const { data, recurringData, installmentData, pendingFiles, action } = pendingInstallmentEdit
+    forecastExclusion.commit()
     onSave({ ...data, apply_to: scope }, recurringData, installmentData, pendingFiles, action)
     setPendingInstallmentEdit(null)
   }
@@ -291,6 +297,7 @@ export function TransactionDialog({
               activePreviewId={preview?.attachmentId ?? null}
               hasPreview={hasPreview}
               hasNext={hasNext}
+              forecastExclusion={forecastExclusion}
             />
           </div>
 
@@ -532,6 +539,7 @@ function TransactionForm({
   activePreviewId,
   hasPreview,
   hasNext,
+  forecastExclusion,
 }: {
   transaction: Transaction | null
   duplicateDraft: TransactionEditPayload | null
@@ -553,6 +561,7 @@ function TransactionForm({
   activePreviewId: string | null
   hasPreview: boolean
   hasNext: boolean
+  forecastExclusion: ForecastExclusionState // fork F-003
 }) {
   const { t } = useTranslation()
   const id = useId()
@@ -1971,6 +1980,7 @@ function TransactionForm({
           </span>
         </label>
       )}
+      {transaction && <ForecastExclusionBox id={id} state={forecastExclusion} />}
 
       {/* Manual bill-cycle override (issue #92). CC accounts only. Empty
           input = use auto bucketing (Pluggy bill_id when available, cycle

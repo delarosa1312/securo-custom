@@ -56,7 +56,8 @@ The budget-aware Cash Flow mode (F-002, "Include budgets") is off by default and
 report (screen, `GET /api/reports/cash-flow?budget_forecast=true`, MCP `get_cash_flow`). Each budgeted category's
 remaining budget is spread evenly per day (this month from tomorrow, later months over all their days) and
 subtracted from the projected balance with all accounts; with an account or collection filter it is shown apart
-as "Unallocated Budget". It excludes "Include estimate" and alone offers 24 months. Example: restaurant budget 250,
+as "Unallocated Budget". It combines with "Include estimate" only once an estimate method is chosen (F-003), and
+alone offers 24 months. Example: restaurant budget 250,
 posted 100, pending 40 on the 25th, today the 20th of a 30-day month: 110 more spending, 11.00 a day from the 21st.
 Transition from provision schedules: `docs/fork/guides/provisions-to-budgets.md`.
 
@@ -115,6 +116,23 @@ permanently, for the whole series). Saving a changed amount, account, category o
 change from when?" with what happens to rows already recorded; End and Delete offer to delete the scheduled rows
 after the date, ticked and listed. The dashboard's Upcoming widget shows one line when occurrences are overdue,
 linking to the section. The assistant's lifecycle proposals apply from the chat card like the others.
+
+Configurable spending estimate (F-003). The estimate of unscheduled spending in the Cash Flow report ("Include
+estimate", `baseline=true`) and the predictive forecast's discretionary burn can use, per workspace, the mean,
+median or trimmed mean of the monthly totals of the last 1 to 24 complete months (6 by default), a fixed monthly
+amount, or the remaining budgets only; "Securo default" keeps upstream's calculation and is the default. With a
+method chosen, "Include estimate" keeps the schedules and adds the estimate as spending on top (the layer rule
+below), and can be combined with "Include budgets". The history leaves out what a schedule already projects,
+transactions marked "Leave out of forecasts", excluded categories and, with budgets in the view, budgeted
+categories; refunds net per category and month, never below zero; the current month gets the monthly amount
+minus what was already spent. Nothing marks, moves or recategorizes a transaction, and no report of the past
+changes. Settings: gear beside "Include estimate", `GET` and `PUT /api/forecast/settings`, MCP
+`get_forecast_settings` and `propose_update_forecast_settings`; marks: the transaction dialog,
+`/api/forecast/exclusions/transactions/{id}`, MCP `propose_exclude_transaction_from_forecast`; the explanation:
+the panel under the Cash Flow chart, `GET /api/forecast/discretionary-estimate`, MCP `get_discretionary_estimate`.
+Guide with worked examples: `docs/fork/guides/discretionary-estimate.md`. Example: Living around 1,200 a month
+and one 5,200 catering in August: the mean says 2,080 a month, the median 1,225, the mean with the catering
+marked 1,213.33.
 
 Three layers a projection may combine, each at most once per unit of spending:
 

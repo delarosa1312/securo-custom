@@ -53,6 +53,7 @@ from app.models.reconciliation import (
     ReconciliationSuggestion,
 )
 from app.fork.models import RecurringOccurrence  # noqa: F401  fork F-004 table
+from app.fork.models import ForecastCategoryExclusion, ForecastSettings, ForecastTransactionExclusion  # noqa: F401  fork F-003
 
 # Side-effect import: register the before_insert listener that auto-stamps
 # workspace_id from user_id on financial entities. Imported last so all

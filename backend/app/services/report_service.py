@@ -60,6 +60,7 @@ from app.services.dashboard_service import (
     _get_open_accounts,
     _open_on,
 )
+from app.fork.discretionary_estimate_service import securo_exclusion_clauses  # fork F-003
 
 CATEGORY_TREND_TOP_N = 11
 
@@ -1553,6 +1554,7 @@ async def _get_baseline_projection(
             Transaction.status == "posted",
             counts_as_pnl(line_category_id()),
             *acct_filter,
+            *securo_exclusion_clauses(workspace_id),  # fork F-003: marked rows, excluded categories
         )
     )
     total_inflow_primary = 0.0
@@ -1822,12 +1824,16 @@ async def get_cash_flow_report(
     cat_totals: dict[tuple[str, str], dict] = {}
     cat_cache: dict[str, dict] = {}
     baseline_lookback_days = 0
+    # Fork F-003: a chosen estimate method keeps the rules and adds spending (app/fork).
+    from app.fork.discretionary_estimate_hooks import CashFlowEstimate
+    fork_estimate = await CashFlowEstimate.start(session, workspace_id, baseline)
 
-    if baseline:
+    if baseline and not fork_estimate.layered:
         projections, baseline_lookback_days = await _get_baseline_projection(
             session, workspace_id, today, end, primary_currency, _to_primary, account_ids,
             accounting_mode,
         )
+        await fork_estimate.explain_securo(session, workspace_id, primary_currency, baseline_lookback_days, today)
     else:
         projections = await _get_recurring_projections(
             session, workspace_id, today + timedelta(days=1), end + timedelta(days=1),
@@ -1906,12 +1912,16 @@ async def get_cash_flow_report(
 
     # Fork F-002: remaining budgets as virtual daily spending (app/fork).
     budget_plan = None
-    if budget_forecast:
+    if fork_estimate.budget_forecast(budget_forecast):
         from app.fork.budget_forecast_service import build_budget_forecast
         budget_plan = await build_budget_forecast(session, workspace_id, user_id, today, end)
         if account_ids is None:
             for budget_day, budget_amount in budget_plan.daily.items():
                 _add_balance_flow(budget_day, float(budget_amount), False)
+    await fork_estimate.add(  # fork F-003
+        session, workspace_id, today, end, primary_currency, _to_primary, account_ids, accounting_mode,
+        budget_plan, _add_flow, _add_balance_flow, cat_totals,
+    )
 
     # 4. Walk day-by-day. The actual section is anchored at today's
     # authoritative balance. The forward projected section starts from that
@@ -2090,5 +2100,5 @@ async def get_cash_flow_report(
     )
     if budget_plan is not None:
         from app.fork.budget_forecast_service import attach_budget_forecast
-        return attach_budget_forecast(response, budget_plan, account_ids is None, interval)
-    return response
+        response = attach_budget_forecast(response, budget_plan, account_ids is None, interval)
+    return fork_estimate.attach(response)

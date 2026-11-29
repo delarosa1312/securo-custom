@@ -23,7 +23,8 @@ For each budgeted category and month:
   all its days. Weekly and monthly views are sums of those days, to the cent.
 - With **all accounts** it is subtracted from the projected balance ("Budgeted Spending"). With an account or
   collection filter it is shown apart as "Unallocated Budget" and not subtracted, because a budget has no account.
-- It cannot be combined with "Include estimate" yet, and only this mode offers the 24 month horizon.
+- It combines with "Include estimate" only once an estimate method is chosen (see `discretionary-estimate.md`),
+  and only this mode offers the 24 month horizon.
 - Budgets on categories that never count as spending (ignored, or treated as transfers) are left out.
 
 Because a provision in a budgeted category counts as scheduled, a budget and a provision of the same amount never
