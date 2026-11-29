@@ -603,7 +603,9 @@ def test_clean_merge_pushes_the_sync_branch_and_fast_forwards_the_mirror_without
     refs = _refs(repos.origin)
     assert refs["refs/heads/main"] == main_before
     assert refs["refs/heads/upstream-main"] == _git(repos.up, "rev-parse", "main")
-    assert not [r for r in refs if r.startswith("refs/tags/")]
+    # The release's own tag only (the release build needs it), as upstream's tag object; no other tag.
+    assert [r for r in refs if r.startswith("refs/tags/")] == ["refs/tags/v1.1.0"]
+    assert refs["refs/tags/v1.1.0"] == _git(repos.up, "rev-parse", "refs/tags/v1.1.0")
     parents = _git(repos.origin, "rev-list", "--parents", "-n1", "sync/v1.1.0").split()[1:]
     assert parents == [main_before, _git(repos.up, "rev-parse", "v1.1.0^{commit}")]
     assert _git(repos.origin, "show", "sync/v1.1.0:app.py") == "a = 1\nb = 3"
@@ -745,3 +747,18 @@ def test_a_refused_push_writes_the_issue_with_the_local_command(repos):
     assert "<!-- fork-sync tag=v1.1.0 kind=manual -->" in body
     assert "python3 fork/tools/sync_upstream.py --tag v1.1.0 --apply" in body
     assert "push of `sync/v1.1.0` refused" in (repos.out / "report.md").read_text()
+
+
+def test_a_different_tag_of_that_name_on_the_fork_is_left_alone(repos):
+    _git(repos.clone, "push", "-q", "origin", "v1.0.0^{commit}:refs/tags/v1.1.0")
+    stray = _refs(repos.origin)["refs/tags/v1.1.0"]
+    assert _sync(repos, "--apply") == 0
+    assert _refs(repos.origin)["refs/tags/v1.1.0"] == stray
+    assert "tag `v1.1.0` on the fork is another object" in (repos.out / "report.md").read_text()
+
+
+def test_a_conflicting_sync_still_pushes_the_release_tag(repos):
+    _move_main(repos, "a = 1\nb = 4\n")
+    assert _sync(repos, "--apply") == 0
+    refs = _refs(repos.origin)
+    assert "refs/heads/sync/v1.1.0" not in refs and "refs/tags/v1.1.0" in refs

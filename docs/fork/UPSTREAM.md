@@ -24,8 +24,10 @@ conflict, its resolution by hand, and today's state.
    the newest published upstream release after it (drafts and prereleases skipped). No newer release: report and
    change nothing, even when upstream `main` has moved (it holds unreleased work, often migrations).
 2. Mirror: `git fetch upstream --tags`, then fast-forward `upstream-main` to `upstream/main` with a plain push
-   (only when `origin/upstream-main` is an ancestor; a plain push refuses anything else). Done only when a release
-   is synced.
+   (only when `origin/upstream-main` is an ancestor; a plain push refuses anything else), and push the target's
+   own tag (`refs/tags/<tag>`, upstream's tag object; the release build requires the base tag on the fork). A tag
+   of that name already on the fork with another object is left alone and reported. Done only when a release is
+   synced.
 3. Trial merge: `sync/<tag>` from `origin/main`, `git merge --no-ff <tag>` (the tag, never upstream `main`). The tool
    merges in a temporary detached worktree, so no local branch moves. When `sync/<tag>` already exists it builds on
    it and merges the newer `main` in, so the branch only moves forward.
@@ -89,7 +91,7 @@ the PostgreSQL service: it trial-merges and runs the chain checks and alembic (`
 `checks.json` on. `propose` has the write permissions and runs only git and `gh` from `main`'s copy of the tool: it
 redoes the merge, refuses unless the tree equals the one `check` tested, then pushes and proposes
 (`--apply --checks-from`). The tool also keeps tokens out of the environment of every command that runs upstream
-code, and its pushes never carry tags (`--no-follow-tags`).
+code, and its pushes carry no tag (`--no-follow-tags`) except the one push of the synced release's own tag.
 
 Which token the write job uses (the first that is set up; "Sync access and repository rules" below):
 
@@ -186,7 +188,8 @@ commit (`gh pr merge <n> --merge -R delarosa1312/securo-custom` or the Merge but
 1. New ruleset, New tag ruleset; name `release tags`; Active; Bypass list empty.
 2. Target tags: Add target, Include by pattern, `v*-custom.*`.
 3. Tick "Restrict updates", "Restrict deletions" and "Block force pushes"; leave "Restrict creations" unticked, so
-   the coordinator still pushes a new tag. Create.
+   the coordinator still pushes a new tag. Create. Upstream's own tags (`v0.23.0`), which the sync pushes, do not
+   match the pattern.
 
 A wrong tag then stays; the next release takes the next number. Removing one means setting this ruleset to Disabled
 for that moment, on purpose.
