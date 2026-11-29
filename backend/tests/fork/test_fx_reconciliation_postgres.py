@@ -11,8 +11,9 @@ from tests.fork.test_fx_reconciliation import (  # noqa: F401
     test_every_view_gives_the_same_balance_for_the_same_day,
     test_items_and_totals_show_future_money_at_todays_rate,
     test_accrual_card_purchase_billed_after_today_leaves_at_todays_rate,
+    test_accrual_usd_purchase_on_a_brl_card_moves_the_cash_by_its_account_amount,
+    test_overdue_pending_usd_row_on_a_brl_account_moves_it_by_its_account_amount,
     test_single_currency_workspace_answers_as_before,
-    test_without_a_rate_today_future_items_keep_the_conversion_saved_with_them,
 )
 
 
