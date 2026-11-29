@@ -10,7 +10,9 @@ export interface DeletionRow {
   account?: string | null
   parcel?: string
   warnings?: string[]
+  warning_codes?: string[]
   note?: string
+  note_code?: 'paid' | 'past_dated'
 }
 
 export interface DeletionPreview {

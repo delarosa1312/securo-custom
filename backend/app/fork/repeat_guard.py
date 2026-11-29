@@ -10,12 +10,13 @@ the risk.
 import uuid
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.money import CENTS
 from app.models.transaction import Transaction
 
 SIMILAR_DAYS = 3
@@ -39,6 +40,10 @@ async def find_repeats(
     on: date,
     description: str,
 ) -> Repeats:
+    # Compared as the row is stored: cents rounded half up, currency trimmed and upper-case, and the text as typed
+    # (a rename rule keeps it in original_description).
+    amount = amount.quantize(CENTS, rounding=ROUND_HALF_UP)
+    currency = currency.strip().upper()
     found = await session.execute(
         select(Transaction)
         .where(
@@ -55,7 +60,8 @@ async def find_repeats(
     text = description.strip().lower()
     exact = [
         row for row in rows
-        if row.date == on and row.currency.upper() == currency.upper() and row.description.strip().lower() == text
+        if row.date == on and row.currency.strip().upper() == currency
+        and text in {(value or "").strip().lower() for value in (row.description, row.original_description)}
     ]
     chosen = {row.id for row in exact}
     return Repeats(exact=exact, similar=[row for row in rows if row.id not in chosen])

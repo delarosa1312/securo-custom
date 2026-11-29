@@ -103,3 +103,18 @@ async def test_create_tool_flags_refuses_and_allows_on_request(session, test_use
     assert allowed["applied"] is True and await count() == 2
     other = await call(apply=True, date=(app_today() - timedelta(days=1)).isoformat())
     assert other["applied"] is True and other["similar_recorded"] and "already_recorded" not in other
+
+
+@pytest.mark.asyncio
+async def test_repeat_matched_as_stored(session, test_user, test_workspace):
+    """Cents rounded as the save rounds them, a padded currency, and a row a rename rule rewrote."""
+    acc = await card(session, test_user, test_workspace)
+    renamed = _credit(test_user, test_workspace, acc, description="Synthetic Store", amount="20.00")
+    renamed.original_description = "SYNTHETIC STORE *REFUND 0042"
+    session.add(renamed)
+    await session.commit()
+    found = await repeat_guard.find_repeats(
+        session, test_workspace.id, account_id=acc.id, type_="credit", amount=Decimal("19.999"), currency=" brl",
+        on=app_today(), description="synthetic store *refund 0042",
+    )
+    assert [row.id for row in found.exact] == [renamed.id]

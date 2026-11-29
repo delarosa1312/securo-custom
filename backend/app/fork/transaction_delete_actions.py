@@ -24,6 +24,7 @@ async def _account_names(session: AsyncSession, rows: list[Transaction]) -> dict
 
 
 def _row(row: Transaction, accounts: dict[uuid.UUID, str], warnings: list[str], note: str | None) -> dict[str, Any]:
+    """The codes go with the English texts so the in-app card can show them in the user's language."""
     out: dict[str, Any] = {
         "id": str(row.id),
         "date": row.date.isoformat(),
@@ -38,8 +39,10 @@ def _row(row: Transaction, accounts: dict[uuid.UUID, str], warnings: list[str], 
         out["parcel"] = f"{row.installment_number}/{row.total_installments}"
     if warnings:
         out["warnings"] = [deletion.WARNINGS[code] for code in warnings]
+        out["warning_codes"] = list(warnings)
     if note:
         out["note"] = note
+        out["note_code"] = "paid" if row.is_paid else "past_dated"
     return out
 
 

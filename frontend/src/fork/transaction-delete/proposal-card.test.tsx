@@ -26,8 +26,8 @@ import { TRANSACTION_DELETE_KINDS } from './kinds'
 
 const ANCHOR = '0b6f3c4e-9a51-4c1f-8f0e-2d7f6a1b3c5d'
 const LAST = '5d2a7c1e-3b4f-4e6a-9c8d-1f2e3a4b5c6d'
-const row = (id: string, parcel: string, date: string, amount: number, status: string, note?: string) => ({
-  id, parcel, date, amount, status, note, currency: 'USD', type: 'debit',
+const row = (id: string, parcel: string, date: string, amount: number, status: string, note?: string, note_code?: string) => ({
+  id, parcel, date, amount, status, note, note_code, currency: 'USD', type: 'debit',
   description: 'Synthetic Appliance', account: 'Synthetic Card',
 })
 const cancel = {
@@ -62,10 +62,18 @@ describe('transaction delete proposals', () => {
     }))
   })
 
-  it('shows why a parcel stays', () => {
-    const held = { ...cancel, kept: [row('k3', '2/4', '2026-11-15', 75.03, 'pending', 'Dated today or earlier: it may already be on a bill.')] }
+  it('shows why a parcel stays, in the user\'s language', () => {
+    const held = {
+      ...cancel,
+      kept: [
+        row('k3', '2/4', '2026-11-15', 75.03, 'pending', 'Parcel 2 is dated 2026-11-15, today or earlier.', 'past_dated'),
+        row('k4', '1/4', '2026-10-15', 75.04, 'pending', 'Parcel 1 is marked paid.', 'paid'),
+      ],
+    }
     renderWithProviders(<ProposalCard toolCallId="call-held" data={held as never} />)
-    expect(screen.getByText('Dated today or earlier: it may already be on a bill.')).toBeInTheDocument()
+    expect(screen.getByText(t('fork.transactionDelete.proposal.held.past_dated', { date: '15 Nov 2026' }))).toBeInTheDocument()
+    expect(screen.getByText(t('fork.transactionDelete.proposal.held.paid'))).toBeInTheDocument()
+    expect(screen.queryByText('Parcel 1 is marked paid.')).not.toBeInTheDocument()
   })
 
   it('deletes one row through the delete route, with its warnings and other transfer leg', async () => {
@@ -74,7 +82,7 @@ describe('transaction delete proposals', () => {
     const data = {
       kind: 'delete_transaction',
       deleted: [
-        { ...row(ANCHOR, '', '2026-11-20', 300, 'posted'), parcel: undefined, description: 'Synthetic Transfer', account: 'Synthetic Checking', warnings: ['Its other leg is deleted too.'] },
+        { ...row(ANCHOR, '', '2026-11-20', 300, 'posted'), parcel: undefined, description: 'Synthetic Transfer', account: 'Synthetic Checking', warnings: ['Backend text', 'Text of a newer code'], warning_codes: ['transfer_counterpart', 'newer_code'] },
         { ...row(LAST, '', '2026-11-20', 300, 'posted'), parcel: undefined, description: 'Synthetic Transfer', account: 'Synthetic Savings' },
       ],
       apply_endpoint: `DELETE /api/transactions/${ANCHOR}`,
@@ -83,7 +91,8 @@ describe('transaction delete proposals', () => {
     expect(screen.getByText(
       'Synthetic Transfer on Synthetic Checking: $300.00. Also its other transfer leg on Synthetic Savings.',
     )).toBeInTheDocument()
-    expect(screen.getByText('Its other leg is deleted too.')).toBeInTheDocument()
+    expect(screen.getByText(t('fork.transactionDelete.proposal.warning.transfer_counterpart'))).toBeInTheDocument()
+    expect(screen.getByText('Text of a newer code')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /Apply/ }))
     await waitFor(() => expect(request).toHaveBeenCalledWith({
       method: 'DELETE', url: `/transactions/${ANCHOR}`, params: { apply_to: 'this' },

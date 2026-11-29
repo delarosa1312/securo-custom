@@ -24,7 +24,9 @@ class DeletionRowRead(BaseModel):
     account: Optional[str] = None
     parcel: Optional[str] = None
     warnings: list[str] = []
+    warning_codes: list[str] = []
     note: Optional[str] = None
+    note_code: Optional[str] = None
 
 
 class SeriesAfterRead(BaseModel):

@@ -241,6 +241,7 @@ async def test_delete_names_side_effects_and_refuses_a_mortgage_principal(sessio
         "From a bank connection: the bank may send it again on the next sync.",
         "An occurrence of a recurring transaction: it reads as removed and is not recorded again.",
     ]
+    assert preview["deleted"][0]["warning_codes"] == ["bank_connection", "recurring_occurrence"]
     refused = await _call(DELETE)(session=session, ctx=ext, transaction_id=str(principal.id), apply=True)
     assert refused == {"error": "Remove the mortgage breakdown on its bank payment instead"}
     assert principal.id in {row[0] for row in await snapshot(session, test_workspace)}
@@ -264,6 +265,8 @@ async def test_pending_parcels_dated_today_or_earlier_or_marked_paid_stay(sessio
     assert [item["parcel"] for item in preview["deleted"]] == ["4/4"]
     notes = {item["parcel"]: item.get("note", "") for item in preview["kept"]}
     assert "today or earlier" in notes["2/4"] and "today or earlier" in notes["3/4"] and notes["1/4"] == ""
+    codes = {item["parcel"]: item.get("note_code") for item in preview["kept"]}
+    assert codes == {"1/4": None, "2/4": "past_dated", "3/4": "past_dated"}
     named = await _call(CANCEL)(
         session=session, ctx=ext, transaction_id=str(rows[0].id), transaction_ids=[str(rows[2].id)], apply=True
     )

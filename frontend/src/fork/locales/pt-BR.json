@@ -298,7 +298,22 @@
       "left_other": " Ficam: {{count}} cobranças totalizando {{total}}.",
       "cancelled": "Canceladas",
       "deleted": "Excluídas",
-      "stays": "Ficam"
+      "stays": "Ficam",
+      "warning": {
+        "transfer_counterpart": "O outro lado da transferência também é excluído.",
+        "bank_connection": "Veio de uma conexão bancária: o banco pode enviá-la de novo na próxima sincronização.",
+        "invoice_payment": "Quita uma cobrança: o valor recebido da cobrança diminui e ela volta a ficar em aberto.",
+        "mortgage_breakdown": "Tem um detalhamento do pagamento do empréstimo: a divisão entre amortização e juros é removida junto.",
+        "recurring_occurrence": "É uma ocorrência de uma recorrência: ela passa a constar como removida e não é registrada de novo.",
+        "group_split": "Dividida com um grupo: os saldos do grupo mudam.",
+        "group_settlement": "Vinculada a um acerto do grupo: o acerto fica, sem o vínculo.",
+        "attachments": "Os anexos dela são excluídos.",
+        "reconciliation_suggestion": "As sugestões de conciliação abertas dela são descartadas."
+      },
+      "held": {
+        "past_dated": "Data {{date}}, hoje ou antes: pode já estar numa fatura, então fica. Exclua-a sozinha se também foi cancelada.",
+        "paid": "Marcada como paga, então fica. Exclua-a sozinha se também foi cancelada."
+      }
     }
   }
 }

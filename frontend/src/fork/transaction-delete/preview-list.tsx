@@ -29,8 +29,18 @@ export function TransactionDeleteList({ kind, data }: { kind: TransactionDeleteK
   )
 }
 
+// The backend's English text stands in for a code this version does not know.
+function warningTexts(row: DeletionRow, { t, i18n }: ReturnType<typeof useTranslation>): string[] {
+  const codes = row.warning_codes ?? []
+  return (row.warnings ?? []).map((text, i) => {
+    const key = `${KEY}.warning.${codes[i]}`
+    return codes[i] && i18n.exists(key) ? t(key) : text
+  })
+}
+
 function Section({ title, rows, muted, withAccount }: { title: string; rows: DeletionRow[]; muted?: boolean; withAccount?: boolean }) {
-  const { t } = useTranslation()
+  const translation = useTranslation()
+  const { t } = translation
   const locale = useDisplayLocale()
   const dateLocale = useDateLocale()
   const { mask } = usePrivacyMode()
@@ -51,8 +61,14 @@ function Section({ title, rows, muted, withAccount }: { title: string; rows: Del
                 <span>{parts.join(' · ')}</span>
                 <span className="tabular-nums">{mask(formatCurrency(Number(row.amount), row.currency, locale))}</span>
               </div>
-              {row.note && <div className="text-[11px]">{row.note}</div>}
-              {row.warnings?.map((warning) => (
+              {row.note && (
+                <div className="text-[11px]">
+                  {row.note_code
+                    ? t(`${KEY}.held.${row.note_code}`, { date: showDate(row.date, dateLocale, true) })
+                    : row.note}
+                </div>
+              )}
+              {warningTexts(row, translation).map((warning) => (
                 <div key={warning} className="text-[11px] text-amber-700 dark:text-amber-300">{warning}</div>
               ))}
             </li>

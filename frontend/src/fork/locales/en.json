@@ -298,7 +298,22 @@
       "left_other": " Left: {{count}} charges totaling {{total}}.",
       "cancelled": "Cancelled",
       "deleted": "Deleted",
-      "stays": "Stays"
+      "stays": "Stays",
+      "warning": {
+        "transfer_counterpart": "The other leg of the transfer is deleted too.",
+        "bank_connection": "From a bank connection: the bank may send it again on the next sync.",
+        "invoice_payment": "Pays an invoice: the invoice's received amount drops and it is open again.",
+        "mortgage_breakdown": "Carries a loan payment breakdown: the principal and interest split is removed with it.",
+        "recurring_occurrence": "An occurrence of a recurring transaction: it reads as removed and is not recorded again.",
+        "group_split": "Split with a group: the group's balances change.",
+        "group_settlement": "Linked to a group settlement: the settlement stays, without the link.",
+        "attachments": "Its attachments are deleted.",
+        "reconciliation_suggestion": "Its open reconciliation suggestions are dropped."
+      },
+      "held": {
+        "past_dated": "Dated {{date}}, today or earlier: it may already be on a bill, so it stays. Delete it on its own if it was cancelled too.",
+        "paid": "Marked paid, so it stays. Delete it on its own if it was cancelled too."
+      }
     }
   }
 }
