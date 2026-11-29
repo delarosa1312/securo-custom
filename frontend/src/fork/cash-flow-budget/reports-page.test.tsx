@@ -64,10 +64,12 @@ function budgetReport(): CashFlowBudgetResponse {
       placement: 'subtracted', rule: 'even_daily', total: '110.00',
       months: [{
         month: '2026-09', spread_from: '2026-09-13', spread_to: '2026-09-30', days: 18,
-        budget: '250.00', posted: '100.00', scheduled: '40.00', remaining: '110.00', forecast: '110.00',
+        budget: '250.00', posted: '100.00', scheduled: '40.00', scheduled_payments: '40.00', recurring: '0.00',
+          refunds_posted: '0.00', remaining: '110.00', forecast: '110.00',
         categories: [{
           category_id: 'c1', name: 'Restaurants', color: null, icon: null, group_id: null, group_name: null,
-          budget: '250.00', posted: '100.00', scheduled: '40.00', remaining: '110.00', forecast: '110.00',
+          budget: '250.00', posted: '100.00', scheduled: '40.00', scheduled_payments: '40.00', recurring: '0.00',
+          refunds_posted: '0.00', remaining: '110.00', forecast: '110.00',
         }],
       }],
     },

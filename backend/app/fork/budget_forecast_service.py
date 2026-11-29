@@ -14,6 +14,7 @@ from decimal import Decimal
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.fork import budget_parts
 from app.fork.budget_forecast import (
     ZERO,
     BudgetForecastPlan,
@@ -64,7 +65,8 @@ async def build_budget_forecast(
     skipped = await _never_spending_category_ids(session, workspace_id)
     months: list[tuple[date, list[CategoryInput]]] = []
     for month_start in horizon_months(today, horizon_end):
-        rows = await budget_service.get_budget_vs_actual(session, workspace_id, user_id, month_start)
+        with budget_parts.collect() as parts:
+            rows = await budget_service.get_budget_vs_actual(session, workspace_id, user_id, month_start)
         items = [
             CategoryInput(
                 category_id=str(row.category_id),
@@ -76,6 +78,9 @@ async def build_budget_forecast(
                 budget=row.budget_amount,
                 posted=row.actual_amount,
                 projected=row.projected_amount,
+                scheduled_payments=parts.get(str(row.category_id), {}).get(budget_parts.SCHEDULED_PAYMENTS, ZERO),
+                recurring=parts.get(str(row.category_id), {}).get(budget_parts.RECURRING, ZERO),
+                posted_net=parts.get(str(row.category_id), {}).get(budget_parts.POSTED_NET, ZERO),
             )
             for row in rows
             if row.budget_amount is not None and str(row.category_id) not in skipped
@@ -96,6 +101,9 @@ def explanation(plan: BudgetForecastPlan, placement: Placement) -> BudgetForecas
             budget=month.budget,
             posted=month.posted,
             scheduled=month.scheduled,
+            scheduled_payments=month.scheduled_payments,
+            recurring=month.recurring,
+            refunds_posted=month.refunds_posted,
             remaining=month.remaining,
             forecast=month.forecast,
             categories=[
@@ -109,6 +117,9 @@ def explanation(plan: BudgetForecastPlan, placement: Placement) -> BudgetForecas
                     budget=c.budget,
                     posted=c.posted,
                     scheduled=c.scheduled,
+                    scheduled_payments=c.scheduled_payments,
+                    recurring=c.recurring,
+                    refunds_posted=c.refunds_posted,
                     remaining=c.remaining,
                     forecast=c.forecast,
                 )

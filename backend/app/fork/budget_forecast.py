@@ -12,6 +12,11 @@ Rules (decided by Matheus, ledger Q4):
 - cents are split deterministically: every day gets the same whole number of
   cents and the leftover cents go one each to the earliest days, so the days
   add up exactly to the remaining amount.
+
+Scheduled spending is shown in parts (#34): scheduled payments (pending and
+future rows, installments), recurring occurrences, and refunds posted (what
+posted refunds above the month's spending take off it). The parts add up
+exactly to the scheduled figure.
 """
 from __future__ import annotations
 
@@ -83,6 +88,10 @@ class CategoryInput:
     icon: Optional[str] = None
     group_id: Optional[str] = None
     group_name: Optional[str] = None
+    # The parts of projected minus posted the budget service added (#34); not rounded.
+    scheduled_payments: Decimal = ZERO
+    recurring: Decimal = ZERO
+    posted_net: Decimal = ZERO
 
 
 @dataclass(frozen=True)
@@ -93,6 +102,36 @@ class CategoryPlan:
     scheduled: Decimal
     remaining: Decimal
     forecast: Decimal
+    scheduled_payments: Decimal = ZERO
+    recurring: Decimal = ZERO
+    refunds_posted: Decimal = ZERO
+
+
+def scheduled_parts(
+    projected: Decimal, posted: Decimal, posted_net: Decimal, payments: Decimal, recurring: Decimal,
+) -> tuple[Decimal, Decimal, Decimal]:
+    """Scheduled payments, recurring and refunds posted, to the cent, adding up exactly to projected - posted.
+
+    Refunds posted is the posted net below what posted shows (a refund above the month's spending). A month the
+    service floors at zero gives back the difference off the parts holding scheduled credits first (payments,
+    then recurring), then off refunds posted, so a scheduled refund nets only down to zero. A rest under a cent
+    is rounding, and goes to the larger of the first two parts.
+    """
+    scheduled = projected - posted
+    payments, recurring = to_cents(payments), to_cents(recurring)
+    refunds = to_cents(posted_net) - posted
+    if projected == ZERO:
+        floor = scheduled - payments - recurring - refunds
+        taken = min(max(floor, ZERO), max(-payments, ZERO))
+        payments, floor = payments + taken, floor - taken
+        taken = min(max(floor, ZERO), max(-recurring, ZERO))
+        recurring, floor = recurring + taken, floor - taken
+        taken = min(max(floor, ZERO), max(-refunds, ZERO))
+        refunds = refunds + taken
+    residue = scheduled - payments - recurring - refunds
+    if abs(recurring) > abs(payments):
+        return payments, recurring + residue, refunds
+    return payments + residue, recurring, refunds
 
 
 @dataclass
@@ -112,6 +151,18 @@ class MonthPlan:
     @property
     def scheduled(self) -> Decimal:
         return sum((c.scheduled for c in self.categories), ZERO)
+
+    @property
+    def scheduled_payments(self) -> Decimal:
+        return sum((c.scheduled_payments for c in self.categories), ZERO)
+
+    @property
+    def recurring(self) -> Decimal:
+        return sum((c.recurring for c in self.categories), ZERO)
+
+    @property
+    def refunds_posted(self) -> Decimal:
+        return sum((c.refunds_posted for c in self.categories), ZERO)
 
     @property
     def remaining(self) -> Decimal:
@@ -142,8 +193,11 @@ def plan_category(item: CategoryInput, days: Sequence[date]) -> tuple[CategoryPl
     remaining = max(budget - projected, ZERO)
     parts = spread_evenly(remaining, days)
     forecast = sum((amount for _, amount in parts), ZERO)
+    payments, recurring, refunds = scheduled_parts(
+        projected, posted, item.posted_net, item.scheduled_payments, item.recurring,
+    )
     return (
-        CategoryPlan(item, budget, posted, scheduled, remaining, forecast),
+        CategoryPlan(item, budget, posted, scheduled, remaining, forecast, payments, recurring, refunds),
         parts,
     )
 
