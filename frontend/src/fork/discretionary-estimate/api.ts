@@ -44,11 +44,20 @@ export interface EstimatePreview {
   method?: EstimateMethod
   lookbackMonths?: number
   fixedAmount?: string
+  fixedCurrency?: string
+  /** Unsaved categories left out; an empty list previews none left out. */
+  excludedCategoryIds?: string[]
+  /** Unsaved marks: transaction id to left out or counted again. */
+  marks?: Record<string, boolean>
 }
 
 /** The Cash Flow estimate's explanation; method, period and amount preview unsaved settings. */
 export async function previewCashFlowEstimate(preview: EstimatePreview): Promise<DiscretionaryEstimateExplanation> {
   const filtered = !!preview.accountIds && preview.accountIds.length > 0
+  const categories = preview.excludedCategoryIds
+  const marks = Object.entries(preview.marks ?? {})
+  const leaveOut = marks.filter(([, out]) => out).map(([id]) => id)
+  const putBack = marks.filter(([, out]) => !out).map(([id]) => id)
   const { data } = await api.get('/forecast/discretionary-estimate', {
     params: {
       view: 'cash_flow',
@@ -58,8 +67,13 @@ export async function previewCashFlowEstimate(preview: EstimatePreview): Promise
       ...(preview.method ? { method: preview.method } : {}),
       ...(preview.lookbackMonths ? { lookback_months: preview.lookbackMonths } : {}),
       ...(preview.fixedAmount ? { fixed_amount: preview.fixedAmount } : {}),
+      ...(preview.fixedAmount && preview.fixedCurrency ? { fixed_currency: preview.fixedCurrency } : {}),
+      ...(categories && categories.length > 0 ? { excluded_category_ids: categories } : {}),
+      ...(categories && categories.length === 0 ? { no_excluded_categories: true } : {}),
+      ...(leaveOut.length > 0 ? { leave_out: leaveOut } : {}),
+      ...(putBack.length > 0 ? { put_back: putBack } : {}),
     },
-    ...(filtered ? { paramsSerializer: { indexes: null as null } } : {}),
+    paramsSerializer: { indexes: null as null },
   })
   return data
 }

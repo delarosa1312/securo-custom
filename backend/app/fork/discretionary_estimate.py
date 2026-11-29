@@ -192,6 +192,7 @@ class MonthEstimate:
     forecast: Decimal  # the part spread over this month's days in the horizon
     days: list[date]
     budgeted_left_out: tuple[str, ...] = ()
+    scheduled: Decimal = ZERO  # spending of the same kind already scheduled this month (pending, dated ahead)
 
 
 @dataclass
@@ -217,12 +218,16 @@ def plan_estimate(
     fixed_amount: Optional[Decimal] = None,
     budgeted: Optional[Mapping[date, Iterable[str]]] = None,
     current_month_lines: Sequence[HistoryLine] = (),
+    ahead_lines: Sequence[HistoryLine] = (),
 ) -> EstimatePlan:
     """Estimate every month of the horizon and date it per day.
 
     ``budgeted`` maps a horizon month to the categories the budget layer carries
     that month (when the view includes budgets); their history leaves that
-    month's estimate. ``current_month_lines`` are this month's lines up to today.
+    month's estimate. ``current_month_lines`` are this month's lines up to today. ``ahead_lines`` are
+    rows of the same kind the projection already holds (pending, or dated after today), each dated in the
+    month it counts in: they cover that much of their month's estimate (the layer rule), as posted
+    spending does.
     """
     if method not in METHODS or method == "securo":
         raise ValueError(f"not a fork estimate method: {method}")
@@ -237,9 +242,8 @@ def plan_estimate(
         spent = ZERO
         if month_start == current:
             spent = to_cents(spent_this_month(current_month_lines, current, skip))
-            remaining = max(amount - spent, ZERO)
-        else:
-            remaining = amount
+        covered = to_cents(spent_this_month(ahead_lines, month_start, skip))
+        remaining = max(amount - spent - covered, ZERO)
         days = spread_days(month_start, today, horizon_end)
         month_days = spread_days(month_start, today, _month_last_day(month_start))
         if days and len(days) < len(month_days):
@@ -249,7 +253,7 @@ def plan_estimate(
         for day, part in parts:
             daily[day] = daily.get(day, ZERO) + part
         months.append(MonthEstimate(
-            month=month_start, estimate=amount, spent_so_far=spent,
+            month=month_start, estimate=amount, spent_so_far=spent, scheduled=covered,
             forecast=sum((p for _, p in parts), ZERO), days=days, budgeted_left_out=skip,
         ))
     return EstimatePlan(method=method, window=list(window), history=history, months=months, daily=daily)

@@ -6,6 +6,7 @@ figure a settings preview shows is the one the report will subtract.
 from __future__ import annotations
 
 import calendar
+import dataclasses
 import uuid
 from datetime import timedelta
 from decimal import Decimal
@@ -52,7 +53,10 @@ async def cash_flow_explanation(
     account_ids: Optional[list[uuid.UUID]] = None,
     budget_forecast: bool = False,
     preview: Optional[ForecastSettingsUpdate] = None,
+    marks: Optional[dict[uuid.UUID, bool]] = None,
 ) -> DiscretionaryEstimateExplanation:
+    """The Cash Flow's estimate explained; ``preview`` and ``marks`` (transaction id: left out) show unsaved
+    settings. A mark of another workspace's transaction changes nothing: history reads this workspace only."""
     from app.fork.budget_forecast_service import build_budget_forecast
     from app.services.admin_service import get_credit_card_accounting_mode
     from app.services.fx_rate_service import get_rate
@@ -62,8 +66,17 @@ async def cash_flow_explanation(
     primary = user.primary_currency if user else "USD"
     settings = await service.load_settings(session, workspace_id)
     if preview is not None:
+        from app.models.workspace import Workspace
+
         await service.validate_update(session, workspace_id, preview, settings)
-        settings = apply_update(settings, preview, primary)
+        workspace = await session.get(Workspace, workspace_id)
+        # The same default currency update_settings stores.
+        settings = apply_update(settings, preview, workspace.default_currency if workspace else primary)
+    if marks:
+        excluded = set(settings.excluded_transaction_ids)
+        excluded |= {tx_id for tx_id, out in marks.items() if out}
+        excluded -= {tx_id for tx_id, out in marks.items() if not out}
+        settings = dataclasses.replace(settings, excluded_transaction_ids=excluded)
     today = app_today()
     end_month = _add_months(today.replace(day=1), months)
     end = end_month.replace(day=calendar.monthrange(end_month.year, end_month.month)[1])
@@ -81,6 +94,7 @@ async def cash_flow_explanation(
             session, workspace_id, today, today + timedelta(days=1), primary, to_primary, account_ids, mode,
         )
         explanation = await service.securo_explanation(session, workspace_id, settings, primary, lookback_days, today)
+        assert explanation is not None
         for proj in projections:
             amount = Decimal(str(proj["amount"])).quantize(Decimal("0.01"))
             if proj["type"] == "credit":
@@ -120,6 +134,7 @@ async def predictive_explanation(
         explanation = await service.securo_explanation(
             session, workspace_id, settings, currency, PREDICTIVE_SECURO_DAYS, forecast.summary.start_date,
         )
+        assert explanation is not None
     if explanation.method == "securo" and len(forecast.daily_trajectory) > 1:
         explanation.securo_daily_spending = forecast.daily_trajectory[1].discretionary_burn
     return explanation

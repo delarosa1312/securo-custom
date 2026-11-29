@@ -30,9 +30,9 @@ const saved: ForecastSettings = {
 const preview: DiscretionaryEstimateExplanation = {
   method: 'median', currency: 'USD', lookback_months: 6, lookback_days: null, window_from: '2026-05', window_to: '2026-10',
   months_used: 6, fixed_amount: null, refund_rule: 'category_month', current_month_rule: 'remaining', history: [],
-  months: [{ month: '2026-11', estimate: '1225.00', spent_so_far: '900.00', forecast: '325.00',
+  months: [{ month: '2026-11', estimate: '1225.00', spent_so_far: '900.00', forecast: '325.00', scheduled: '0.00',
     spread_from: '2026-11-21', spread_to: '2026-11-30', days: 10 }],
-  total: '325.00', excluded_categories: [], excluded_transactions: [], budgets_in_view: false,
+  total: '325.00', excluded_categories: [], excluded_transactions: [], budgets_in_view: false, placement: 'subtracted',
   largest_expenses: [{ transaction_id: 'tx1', date: '2026-08-14', description: 'Wedding catering', category_id: 'events',
     category_name: 'Events', amount: '5200.00', left_out: false }],
   securo_daily_spending: null, securo_daily_income: null,
@@ -87,5 +87,20 @@ describe('EstimateSettingsDialog', () => {
     renderDialog()
     await waitFor(() => expect(screen.getByTestId('estimate-settings-preview')).toHaveTextContent('$1,225.00 a month'))
     expect(screen.getByTestId('estimate-largest-expenses')).toHaveTextContent('Wedding catering')
+  })
+
+  it('previews unsaved categories and marks with the rest of the settings', async () => {
+    const { user } = renderDialog()
+    await user.click(await screen.findByRole('checkbox', {
+      name: t('fork.discretionaryEstimate.settings.markLabel', { description: 'Wedding catering' }),
+    }))
+    await user.click(screen.getByRole('button', {
+      name: t('fork.discretionaryEstimate.settings.removeCategory', { name: 'Travel' }),
+    }))
+    await waitFor(() => expect(estimate.previewCashFlowEstimate).toHaveBeenLastCalledWith(expect.objectContaining({
+      method: 'median', excludedCategoryIds: [], marks: { tx1: true },
+    })))
+    expect(estimate.updateForecastSettings).not.toHaveBeenCalled()
+    expect(estimate.setTransactionExclusion).not.toHaveBeenCalled()
   })
 })

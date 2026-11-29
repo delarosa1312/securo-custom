@@ -94,9 +94,12 @@ class CashFlowEstimate:
             convert, convert_latest,
             await service.active_rule_ids(session, workspace_id),
             budget_plan=budget_plan,
-            skip_row=await service.manual_payment_matcher(session, workspace_id, convert_latest),
+            skip_row=await service.manual_payment_matcher(session, workspace_id, convert_latest, account_ids),
         )
         self.explanation = result.explanation
+        if account_ids is not None and self.settings.method == "fixed":
+            result.explanation.placement = "apart"
+            return
         total = ZERO
         for day, amount in result.daily.items():
             if today < day <= end and amount:
@@ -117,7 +120,7 @@ class CashFlowEstimate:
     ) -> None:
         if self.baseline and not self.layered and self.settings.has_exclusions:
             self.explanation = await service.securo_explanation(
-                session, workspace_id, self.settings, currency, lookback_days, today,
+                session, workspace_id, self.settings, currency, lookback_days, today, only_if_changed=True,
             )
 
     def attach(self, response):
@@ -183,6 +186,7 @@ class PredictiveEstimate:
             if self.settings.has_exclusions:
                 self.explanation = await service.securo_explanation(
                     session, workspace_id, self.settings, base_currency, PREDICTIVE_SECURO_DAYS, today,
+                    only_if_changed=True,
                 )
             return
 
@@ -209,7 +213,8 @@ class PredictiveEstimate:
         result = await service.build_plan(
             session, workspace_id, self.settings, today, end_date, base_currency,
             service.HistoryScope(exclude_account_ids=left_out),
-            convert, convert_latest, manual_recurring_ids, skip_row=skip_row,
+            convert, convert_latest, await service.active_rule_ids(session, workspace_id, manual_recurring_ids),
+            skip_row=skip_row,
         )
         self.daily = dict(result.daily)
         if budget_plan is not None:

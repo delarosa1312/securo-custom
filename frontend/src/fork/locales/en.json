@@ -238,7 +238,9 @@
     "introBudgets": "Budgets only: what is left of each budget is the estimate; nothing is taken from history.",
     "introSecuro": "Securo default: the average per day of all income and spending of the last {{days}} days, in place of the recurring rules.",
     "layers": "Recurring rules, scheduled rows and running installments are projected on their own and left out of it.",
+    "apartFixed": "A fixed amount cannot be split between accounts, so with an account filter it is shown here and not subtracted from the chart.",
     "currentMonth": "This month: {{amount}} minus {{spent}} already spent leaves {{rest}}, spread from {{from}} to {{to}}.",
+    "currentMonthScheduled": "This month: {{amount}} minus {{spent}} already spent and {{scheduled}} pending or dated later leaves {{rest}}, spread from {{from}} to {{to}}.",
     "noDaysLeft": "No days left this month: nothing more is projected for it.",
     "month": "Month",
     "spending": "Spending",
@@ -273,7 +275,7 @@
       "largest": "Largest expenses, {{from}} to {{to}}",
       "markLabel": "Leave {{description}} out of forecasts",
       "largestHelp": "Ticked = left out of forecasts ({{count}} left out now). The ten largest are shown; mark any other from its transaction.",
-      "preview": "With this method and period: {{amount}} a month. Category and transaction changes count once saved.",
+      "preview": "With these settings: {{amount}} a month.",
       "previewSecuro": "Securo's own calculation, as without this setting. Categories and transactions left out still apply.",
       "previewBudgets": "Turn on Include estimate to count what is left of your budgets.",
       "saved": "Estimate settings saved"

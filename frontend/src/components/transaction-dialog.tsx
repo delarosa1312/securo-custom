@@ -64,7 +64,7 @@ import {
 } from '@/lib/category-lines'
 import { toast } from 'sonner'
 import { ForecastExclusionBox } from '@/fork/discretionary-estimate/ForecastExclusionBox'
-import { useForecastExclusion } from '@/fork/discretionary-estimate/use-forecast-exclusion'
+import { useForecastExclusion, type ForecastExclusionState } from '@/fork/discretionary-estimate/use-forecast-exclusion'
 
 export type SaveAction = 'save' | 'saveAndNew' | 'saveAndDuplicate' | 'saveAndNext'
 
@@ -224,6 +224,8 @@ export function TransactionDialog({
     onClose()
   }
 
+  const forecastExclusion = useForecastExclusion(transaction?.id) // fork F-003: saved when the save is sent
+
   const handleSave = (
     data: TransactionEditPayload,
     recurringData?: { frequency: string; end_date?: string },
@@ -239,12 +241,14 @@ export function TransactionDialog({
       setPendingInstallmentEdit({ data, recurringData, installmentData, pendingFiles, action })
       return
     }
+    forecastExclusion.commit()
     onSave(data, recurringData, installmentData, pendingFiles, action)
   }
 
   const submitInstallmentEdit = (scope: TransactionApplyScope) => {
     if (!pendingInstallmentEdit) return
     const { data, recurringData, installmentData, pendingFiles, action } = pendingInstallmentEdit
+    forecastExclusion.commit()
     onSave({ ...data, apply_to: scope }, recurringData, installmentData, pendingFiles, action)
     setPendingInstallmentEdit(null)
   }
@@ -293,6 +297,7 @@ export function TransactionDialog({
               activePreviewId={preview?.attachmentId ?? null}
               hasPreview={hasPreview}
               hasNext={hasNext}
+              forecastExclusion={forecastExclusion}
             />
           </div>
 
@@ -534,6 +539,7 @@ function TransactionForm({
   activePreviewId,
   hasPreview,
   hasNext,
+  forecastExclusion,
 }: {
   transaction: Transaction | null
   duplicateDraft: TransactionEditPayload | null
@@ -555,6 +561,7 @@ function TransactionForm({
   activePreviewId: string | null
   hasPreview: boolean
   hasNext: boolean
+  forecastExclusion: ForecastExclusionState // fork F-003
 }) {
   const { t } = useTranslation()
   const id = useId()
@@ -880,7 +887,6 @@ function TransactionForm({
   const [excludeFromReports, setExcludeFromReports] = useState(
     seed?.exclude_from_pnl ?? false,
   )
-  const forecastExclusion = useForecastExclusion(transaction?.id) // fork F-003
   const [togglingIgnore, setTogglingIgnore] = useState(false)
   const [isFlagged, setIsFlagged] = useState(seed?.is_flagged ?? false)
   const [togglingFlag, setTogglingFlag] = useState(false)
@@ -1342,7 +1348,6 @@ function TransactionForm({
               status,
             })
           : undefined
-        forecastExclusion.commit()
         onSave(txData, recurringData, installmentData, isCreating && pendingFiles.length > 0 ? pendingFiles : undefined, action)
       }}
       className={cn(

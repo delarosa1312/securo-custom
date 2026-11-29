@@ -14,6 +14,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 
 from app.fork import discretionary_estimate_service as service
+from app.fork.discretionary_estimate_schemas import ForecastSettingsUpdate
 from app.fork.models import ForecastCategoryExclusion, ForecastSettings, ForecastTransactionExclusion
 from app.models.category import Category
 from app.models.transaction import Transaction
@@ -59,6 +60,37 @@ async def test_concurrent_marks_keep_one_row(session, postgres_sessions, test_us
     results = await asyncio.wait_for(asyncio.gather(mark(), mark()), timeout=30)
     assert results == [True, True]
     assert await _count(session, ForecastTransactionExclusion) == 1
+
+
+async def test_two_first_saves_at_once_both_apply(session, postgres_sessions, test_user, test_workspace, monkeypatch):
+    """Neither save finds a settings row; the loser of the insert retries under the winner's row lock."""
+    events = await data.category(session, test_user, test_workspace, "Events")
+    travel = await data.category(session, test_user, test_workspace, "Travel")
+    barrier = asyncio.Barrier(2)
+    calls = 0
+    real_write = service._write_settings
+
+    async def gated(*args):
+        nonlocal calls
+        calls += 1
+        if calls <= 2:
+            await barrier.wait()
+        await real_write(*args)
+
+    async def save(update):
+        async with postgres_sessions() as run_session:
+            return await service.update_settings(run_session, test_workspace.id, update, "BRL")
+
+    monkeypatch.setattr(service, "_write_settings", gated)
+    await asyncio.wait_for(asyncio.gather(
+        save(ForecastSettingsUpdate(method="median", excluded_category_ids=[events.id])),
+        save(ForecastSettingsUpdate(lookback_months=12, excluded_category_ids=[events.id, travel.id])),
+    ), timeout=30)
+    assert calls == 3
+    assert await _count(session, ForecastSettings) == 1
+    row = await session.scalar(select(ForecastSettings))
+    assert (row.method, row.lookback_months) == ("median", 12)
+    assert await _count(session, ForecastCategoryExclusion) in (1, 2)
 
 
 async def test_unique_keys_refuse_duplicates(session, test_user, test_workspace):

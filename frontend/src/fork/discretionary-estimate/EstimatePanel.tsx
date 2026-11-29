@@ -79,12 +79,20 @@ export function EstimatePanel({ explanation, locale, dateLocale, onOpenSettings 
         {explanation.method !== 'securo' && explanation.method !== 'budgets' && (
           <p className="text-xs text-muted-foreground mt-1">{t('fork.discretionaryEstimate.layers')}</p>
         )}
+        {explanation.placement === 'apart' && (
+          <p className="text-xs text-muted-foreground mt-1" data-testid="cash-flow-estimate-apart">
+            {t('fork.discretionaryEstimate.apartFixed')}
+          </p>
+        )}
         {current && explanation.method !== 'securo' && explanation.method !== 'budgets' && (
           <p className="text-xs text-muted-foreground mt-1" data-testid="cash-flow-estimate-current">
             {current.days > 0 && current.spread_from && current.spread_to
-              ? t('fork.discretionaryEstimate.currentMonth', {
+              ? t(Number(current.scheduled ?? 0) > 0
+                ? 'fork.discretionaryEstimate.currentMonthScheduled'
+                : 'fork.discretionaryEstimate.currentMonth', {
                 amount: money(current.estimate),
                 spent: money(current.spent_so_far),
+                scheduled: money(current.scheduled ?? 0),
                 rest: money(current.forecast),
                 from: day(current.spread_from),
                 to: day(current.spread_to),

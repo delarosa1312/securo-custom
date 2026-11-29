@@ -58,9 +58,9 @@ const settings = (method: ForecastSettings['method']): ForecastSettings => ({
 const explanation: DiscretionaryEstimateExplanation = {
   method: 'median', currency: 'USD', lookback_months: 6, lookback_days: 103, window_from: '2026-03', window_to: '2026-08',
   months_used: 6, fixed_amount: null, refund_rule: 'category_month', current_month_rule: 'remaining', history: [],
-  months: [{ month: '2026-09', estimate: '1225.00', spent_so_far: '400.00', forecast: '825.00',
+  months: [{ month: '2026-09', estimate: '1225.00', spent_so_far: '400.00', forecast: '825.00', scheduled: '0.00',
     spread_from: '2026-09-13', spread_to: '2026-09-30', days: 18 }],
-  total: '825.00', excluded_categories: [], excluded_transactions: [], largest_expenses: [], budgets_in_view: true,
+  total: '825.00', excluded_categories: [], excluded_transactions: [], largest_expenses: [], budgets_in_view: true, placement: 'subtracted',
   securo_daily_spending: null, securo_daily_income: null,
 }
 

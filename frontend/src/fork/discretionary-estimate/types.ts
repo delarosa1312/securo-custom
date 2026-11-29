@@ -51,6 +51,8 @@ export interface EstimateMonth {
   estimate: string
   spent_so_far: string
   forecast: string
+  /** Pending or later-dated spending of the same kind already in the projection for this month. */
+  scheduled: string
   spread_from: string | null
   spread_to: string | null
   days: number
@@ -84,6 +86,8 @@ export interface DiscretionaryEstimateExplanation {
   excluded_transactions: ExcludedTransaction[]
   largest_expenses: LargeExpense[]
   budgets_in_view: boolean
+  /** "apart": a fixed amount under an account filter, shown in the panel and not subtracted. */
+  placement: 'subtracted' | 'apart'
   securo_daily_spending: string | null
   securo_daily_income: string | null
 }

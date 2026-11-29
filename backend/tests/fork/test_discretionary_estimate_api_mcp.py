@@ -142,6 +142,33 @@ async def test_estimate_route_preview_and_report_agree(client, auth_headers, ses
 
 
 @pytest.mark.asyncio
+async def test_preview_counts_unsaved_categories_and_marks(client, auth_headers, session, test_user, test_workspace,
+                                                           today):
+    example = await ex.example(session, test_user, test_workspace)
+
+    async def mean(**extra):
+        params = {"method": "mean", "months": 1, **extra}
+        response = await client.get(ESTIMATE, params=params, headers=auth_headers)
+        assert response.status_code == 200, response.text
+        return response.json()["months"][1]["estimate"]
+
+    counted = await mean()
+    assert await mean(leave_out=str(example.catering.id)) == "1213.33"
+    assert await mean(excluded_category_ids=str(example.events.id)) == "1213.33"
+    await ex.exclude_category(session, test_workspace, example.events)
+    assert await mean() == "1213.33"
+    assert await mean(no_excluded_categories="true") == counted
+    await ex.exclude_transaction(session, test_workspace, example.catering)
+    assert await mean(no_excluded_categories="true") == "1213.33"
+    assert await mean(put_back=str(example.catering.id), no_excluded_categories="true") == counted
+    # Nothing of it was saved.
+    saved = (await client.get(SETTINGS, headers=auth_headers)).json()
+    assert saved["excluded_category_ids"] == [str(example.events.id)] and saved["excluded_transaction_count"] == 1
+    bad = await client.get(ESTIMATE, params={"method": "fixed", "fixed_amount": "12.345"}, headers=auth_headers)
+    assert bad.status_code == 422
+
+
+@pytest.mark.asyncio
 async def test_cash_flow_combinations_over_rest(client, auth_headers, session, test_user, test_workspace, today):
     await ex.example(session, test_user, test_workspace)
     both = {"baseline": "true", "budget_forecast": "true"}

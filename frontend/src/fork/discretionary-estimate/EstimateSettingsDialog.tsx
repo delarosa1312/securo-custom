@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -75,11 +75,16 @@ function SettingsForm({
   const fixedValid = method !== 'fixed' || (fixedAmount !== '' && Number(fixedAmount) >= 0)
 
   const preview = useQuery({
-    queryKey: ['fork', 'estimate-preview', months, budgetForecast, accountIds, method, lookback, fixedAmount],
+    queryKey: ['fork', 'estimate-preview', months, budgetForecast, accountIds, method, lookback, fixedAmount,
+      fixedCurrency, excludedCategories, marks],
     queryFn: () => previewCashFlowEstimate({
       months, budgetForecast, accountIds, method, lookbackMonths: lookback,
       fixedAmount: method === 'fixed' ? fixedAmount : undefined,
+      fixedCurrency: method === 'fixed' ? fixedCurrency : undefined,
+      excludedCategoryIds: excludedCategories,
+      marks,
     }),
+    placeholderData: keepPreviousData,
     enabled: fixedValid,
     retry: false,
   })

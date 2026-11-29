@@ -29,9 +29,9 @@ function explanation(overrides: Partial<DiscretionaryEstimateExplanation> = {}):
       history('2026-08', '7900.00', '1200.00', { left_out_transactions: '5200.00' }),
     ],
     months: [
-      { month: '2026-11', estimate: '1225.00', spent_so_far: '900.00', forecast: '325.00',
+      { month: '2026-11', estimate: '1225.00', spent_so_far: '900.00', forecast: '325.00', scheduled: '0.00',
         spread_from: '2026-11-21', spread_to: '2026-11-30', days: 10 },
-      { month: '2026-12', estimate: '1225.00', spent_so_far: '0.00', forecast: '1225.00',
+      { month: '2026-12', estimate: '1225.00', spent_so_far: '0.00', forecast: '1225.00', scheduled: '0.00',
         spread_from: '2026-12-01', spread_to: '2026-12-31', days: 31 },
     ],
     total: '1550.00',
@@ -40,6 +40,7 @@ function explanation(overrides: Partial<DiscretionaryEstimateExplanation> = {}):
       amount: '5200.00', currency: 'USD', category_id: null }],
     largest_expenses: [],
     budgets_in_view: false,
+    placement: 'subtracted',
     securo_daily_spending: null,
     securo_daily_income: null,
     ...overrides,
@@ -64,6 +65,23 @@ describe('EstimatePanel', () => {
       }),
     )
     expect(panel).toHaveTextContent('December 2026 $1,225.00')
+  })
+
+  it('counts pending spending of the same kind in the current month', () => {
+    const [current, next] = explanation().months
+    renderPanel(explanation({ months: [{ ...current, scheduled: '200.00', forecast: '125.00' }, next] }))
+    expect(screen.getByTestId('cash-flow-estimate-current')).toHaveTextContent(
+      t('fork.discretionaryEstimate.currentMonthScheduled', {
+        amount: '$1,225.00', spent: '$900.00', scheduled: '$200.00', rest: '$125.00', from: 'Nov 21', to: 'Nov 30',
+      }),
+    )
+  })
+
+  it('says when a fixed amount is shown apart under an account filter', () => {
+    renderPanel()
+    expect(screen.queryByTestId('cash-flow-estimate-apart')).toBeNull()
+    renderPanel(explanation({ method: 'fixed', placement: 'apart' }))
+    expect(screen.getByTestId('cash-flow-estimate-apart')).toHaveTextContent(t('fork.discretionaryEstimate.apartFixed'))
   })
 
   it('lists each history month and what was left out', () => {

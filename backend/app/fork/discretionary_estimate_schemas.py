@@ -66,6 +66,7 @@ class EstimateMonth(BaseModel):
     month: str  # YYYY-MM
     estimate: Decimal  # the method's monthly amount
     spent_so_far: Decimal  # current month: counted spending up to today
+    scheduled: Decimal = Decimal("0")  # same-kind spending already in the projection (pending, dated ahead)
     forecast: Decimal  # what the projection adds over this month's days
     spread_from: Optional[str] = None
     spread_to: Optional[str] = None
@@ -102,6 +103,8 @@ class DiscretionaryEstimateExplanation(BaseModel):
     excluded_transactions: list[ExcludedTransaction] = []
     largest_expenses: list[LargeExpense] = []
     budgets_in_view: bool = False
+    # A fixed amount has no account: with an account filter it is shown here and not subtracted (as budgets, Q5).
+    placement: Literal["subtracted", "apart"] = "subtracted"
     # `securo` read through GET /api/forecast/discretionary-estimate: upstream's mean per day.
     securo_daily_spending: Optional[Decimal] = None
     securo_daily_income: Optional[Decimal] = None

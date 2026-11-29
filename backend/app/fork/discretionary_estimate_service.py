@@ -16,7 +16,7 @@ from decimal import Decimal
 from typing import Any, Optional, cast
 
 from fastapi import HTTPException, status
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -152,6 +152,23 @@ async def update_settings(
 ) -> ForecastSettingsRead:
     current = await load_settings(session, workspace_id)
     await validate_update(session, workspace_id, update, current)
+    # Two saves at once: the first to insert the row or a category wins the unique key; the other is
+    # applied again on top of it, now under the row lock.
+    for attempt in range(2):
+        try:
+            await _write_settings(session, workspace_id, update, default_currency)
+            await session.commit()
+            break
+        except IntegrityError:
+            await session.rollback()
+            if attempt:
+                raise HTTPException(status_code=409, detail="The settings changed meanwhile; try again.") from None
+    return settings_read(await load_settings(session, workspace_id))
+
+
+async def _write_settings(
+    session: AsyncSession, workspace_id: uuid.UUID, update: ForecastSettingsUpdate, default_currency: str,
+) -> None:
     row = (
         await session.execute(
             select(ForecastSettings).where(ForecastSettings.workspace_id == workspace_id).with_for_update()
@@ -159,8 +176,8 @@ async def update_settings(
     ).scalar_one_or_none()
     if row is None:
         row = ForecastSettings(
-            id=uuid.uuid4(), workspace_id=workspace_id, method=current.method,
-            lookback_months=current.lookback_months,
+            id=uuid.uuid4(), workspace_id=workspace_id, method=est.DEFAULT_METHOD,
+            lookback_months=est.DEFAULT_LOOKBACK_MONTHS,
         )
         session.add(row)
     if update.method is not None:
@@ -174,20 +191,19 @@ async def update_settings(
         row.fixed_currency = update.fixed_currency.upper()
     if update.excluded_category_ids is not None:
         wanted = set(update.excluded_category_ids)
-        stale = delete(ForecastCategoryExclusion).where(ForecastCategoryExclusion.workspace_id == workspace_id)
-        if wanted:
-            stale = stale.where(ForecastCategoryExclusion.category_id.not_in(wanted))
-        await session.execute(stale)
-        for category_id in sorted(wanted - current.excluded_category_ids, key=str):
+        existing = set((await session.execute(
+            select(ForecastCategoryExclusion.category_id).where(ForecastCategoryExclusion.workspace_id == workspace_id)
+        )).scalars().all())
+        stale = existing - wanted
+        if stale:
+            await session.execute(delete(ForecastCategoryExclusion).where(
+                ForecastCategoryExclusion.workspace_id == workspace_id,
+                ForecastCategoryExclusion.category_id.in_(list(stale)),
+            ))
+        for category_id in sorted(wanted - existing, key=str):
             session.add(ForecastCategoryExclusion(
                 id=uuid.uuid4(), workspace_id=workspace_id, category_id=category_id,
             ))
-    try:
-        await session.commit()
-    except IntegrityError:
-        # Two saves at once: the other one won; report what is stored now.
-        await session.rollback()
-    return settings_read(await load_settings(session, workspace_id))
 
 
 async def _workspace_transaction(session: AsyncSession, workspace_id: uuid.UUID, transaction_id: uuid.UUID):
@@ -358,21 +374,35 @@ class History:
     first_spending: Optional[date]
     rows: list[_Row]
     unconverted_currencies: set[str] = field(default_factory=set)
+    ahead: list[est.HistoryLine] = field(default_factory=list)
 
 
-async def active_rule_ids(session: AsyncSession, workspace_id: uuid.UUID) -> set[uuid.UUID]:
+async def active_rule_ids(
+    session: AsyncSession, workspace_id: uuid.UUID, current: Optional[Collection[uuid.UUID]] = None,
+) -> set[uuid.UUID]:
+    """Active rules (or ``current``), plus the earlier parts of a series changed from a date (F-005)
+    whose current part is one of them: their rows are the same bill the successor projects."""
     result = await session.execute(
-        select(RecurringTransaction.id).where(
-            RecurringTransaction.workspace_id == workspace_id, RecurringTransaction.is_active.is_(True),
+        select(RecurringTransaction.id, RecurringTransaction.predecessor_id, RecurringTransaction.is_active).where(
+            RecurringTransaction.workspace_id == workspace_id,
         )
     )
-    return set(result.scalars().all())
+    rows = result.all()
+    predecessor = {rule_id: before for rule_id, before, _ in rows}
+    ids = set(current) if current is not None else {rule_id for rule_id, _, active in rows if active}
+    for rule_id in list(ids):
+        before = predecessor.get(rule_id)
+        while before is not None and before not in ids:
+            ids.add(before)
+            before = predecessor.get(before)
+    return ids
 
 
 async def manual_payment_matcher(
     session: AsyncSession,
     workspace_id: uuid.UUID,
     convert_latest: Callable[[Decimal, str], Awaitable[Optional[Decimal]]],
+    account_ids: Optional[Collection[uuid.UUID]] = None,
 ) -> Callable[[str, Decimal], bool]:
     """Whether a hand-typed debit is a payment of an active outgoing rule (same name, near amount).
 
@@ -383,14 +413,16 @@ async def manual_payment_matcher(
     from app.services.cashflow_forecast_service import _is_manual_bill_payment
     from app.services.recurring_detector_service import normalize_merchant_name
 
-    result = await session.execute(
-        select(RecurringTransaction.description, RecurringTransaction.amount, RecurringTransaction.currency).where(
-            RecurringTransaction.workspace_id == workspace_id,
-            RecurringTransaction.is_active.is_(True),
-            RecurringTransaction.type == "debit",
-            RecurringTransaction.destination_account_id.is_(None),
-        )
+    query = select(RecurringTransaction.description, RecurringTransaction.amount, RecurringTransaction.currency).where(
+        RecurringTransaction.workspace_id == workspace_id,
+        RecurringTransaction.is_active.is_(True),
+        RecurringTransaction.type == "debit",
+        RecurringTransaction.destination_account_id.is_(None),
     )
+    if account_ids is not None:
+        # Only rules the filtered view projects.
+        query = query.where(RecurringTransaction.account_id.in_(list(account_ids)))
+    result = await session.execute(query)
     rules = []
     for description, amount, currency in result.all():
         converted = await convert_latest(abs(Decimal(str(amount))), currency)
@@ -424,7 +456,7 @@ async def running_installment_series(session: AsyncSession, workspace_id: uuid.U
 def _scope_filters(workspace_id: uuid.UUID, scope: HistoryScope) -> list:
     filters = [
         Transaction.workspace_id == workspace_id,
-        Transaction.status == "posted",
+        Transaction.status.in_(("posted", "pending")),
         Transaction.source != "opening_balance",
     ]
     if scope.account_ids is not None:
@@ -446,75 +478,97 @@ async def read_history(
     convert: Converter,
     scheduled_rule_ids: Collection[uuid.UUID],
     skip_row: Optional[Callable[[str, Decimal], bool]] = None,
+    horizon_end: Optional[date] = None,
 ) -> History:
-    """Posted P&L lines from ``start`` to today in the view's currency, each marked with why it is left out."""
+    """Posted P&L lines from ``start`` to today in the view's currency, each marked with why it is left out.
+
+    With ``horizon_end``, also the rows the projection already holds (pending, or dated after today, as
+    card purchases billed later are in accrual mode), in ``History.ahead``, each dated in the month it
+    counts in (overdue pending rows count this month, from tomorrow).
+    """
     date_col = scope.date_col if scope.date_col is not None else Transaction.date
     filters = _scope_filters(workspace_id, scope)
     first_spending = (
         await session.execute(
             with_category_lines(select(func.min(date_col)).select_from(Transaction)).where(
-                *filters, Transaction.type == "debit", counts_as_pnl(line_category_id()), date_col <= today,
+                *filters, Transaction.status == "posted", Transaction.type == "debit",
+                counts_as_pnl(line_category_id()), date_col <= today,
             )
         )
     ).scalar_one_or_none()
     history = History(lines=[], first_spending=first_spending, rows=[])
-    if first_spending is None:
-        return history
     running_series = await running_installment_series(session, workspace_id, today)
-    result = await session.execute(
-        with_category_lines(
-            select(
-                Transaction.id,
-                date_col,
-                Transaction.type,
-                line_amount(),
-                line_amount_primary(),
-                Transaction.currency,
-                line_category_id(),
-                Transaction.recurring_transaction_id,
-                Transaction.installment_series_id,
-                Transaction.description,
-                Transaction.payee,
-            ).select_from(Transaction)
-        ).where(*filters, counts_as_pnl(line_category_id()), date_col >= start, date_col <= today)
-    )
-    by_transaction: dict[uuid.UUID, list[_Row]] = {}
-    for tx_id, on, tx_type, amount, amount_primary, currency, category_id, rule_id, series_id, description, payee in result.all():
-        native = abs(Decimal(str(amount or 0)))
-        primary = abs(Decimal(str(amount_primary))) if amount_primary is not None else None
-        converted = await convert(native, primary, currency, on)
-        if converted is None:
-            history.unconverted_currencies.add(currency)
-            continue
-        if not converted:
-            continue
-        reason: Optional[str] = None
-        if rule_id is not None and rule_id in scheduled_rule_ids:
-            reason = "scheduled"
-        elif series_id is not None and series_id in running_series:
-            reason = "scheduled"
-        elif tx_id in settings.excluded_transaction_ids:
-            reason = "transaction"
-        elif category_id is not None and category_id in settings.excluded_category_ids:
-            reason = "category"
-        by_transaction.setdefault(tx_id, []).append(_Row(
-            transaction_id=tx_id, on=on, is_credit=tx_type == "credit", amount=converted,
-            category_id=str(category_id) if category_id is not None else None,
-            description=description or "", name=(payee or description or ""), left_out=reason,
-        ))
-    for rows in by_transaction.values():
-        if skip_row is not None and not rows[0].is_credit:
-            total = sum((r.amount for r in rows), ZERO)
-            if skip_row(rows[0].name, total):
-                for r in rows:
-                    if r.left_out is None:
-                        r.left_out = "scheduled"
-        for r in rows:
-            history.rows.append(r)
-            history.lines.append(est.HistoryLine(
-                on=r.on, amount=r.amount, is_credit=r.is_credit, category_id=r.category_id,
-                transaction_id=str(r.transaction_id), left_out=cast(Optional[est.LeftOutReason], r.left_out),
+
+    async def collect(*where) -> list[_Row]:
+        result = await session.execute(
+            with_category_lines(
+                select(
+                    Transaction.id,
+                    date_col,
+                    Transaction.type,
+                    line_amount(),
+                    line_amount_primary(),
+                    Transaction.currency,
+                    line_category_id(),
+                    Transaction.recurring_transaction_id,
+                    Transaction.installment_series_id,
+                    Transaction.description,
+                    Transaction.payee,
+                ).select_from(Transaction)
+            ).where(*filters, counts_as_pnl(line_category_id()), *where)
+        )
+        by_transaction: dict[uuid.UUID, list[_Row]] = {}
+        for tx_id, on, tx_type, amount, amount_primary, currency, category_id, rule_id, series_id, description, payee in result.all():
+            native = abs(Decimal(str(amount or 0)))
+            primary = abs(Decimal(str(amount_primary))) if amount_primary is not None else None
+            converted = await convert(native, primary, currency, min(on, today))
+            if converted is None:
+                history.unconverted_currencies.add(currency)
+                continue
+            if not converted:
+                continue
+            reason: Optional[str] = None
+            if rule_id is not None and rule_id in scheduled_rule_ids:
+                reason = "scheduled"
+            elif series_id is not None and series_id in running_series:
+                reason = "scheduled"
+            elif tx_id in settings.excluded_transaction_ids:
+                reason = "transaction"
+            elif category_id is not None and category_id in settings.excluded_category_ids:
+                reason = "category"
+            by_transaction.setdefault(tx_id, []).append(_Row(
+                transaction_id=tx_id, on=on, is_credit=tx_type == "credit", amount=converted,
+                category_id=str(category_id) if category_id is not None else None,
+                description=description or "", name=(payee or description or ""), left_out=reason,
             ))
+        rows: list[_Row] = []
+        for group in by_transaction.values():
+            if skip_row is not None and not group[0].is_credit:
+                total = sum((r.amount for r in group), ZERO)
+                if skip_row(group[0].name, total):
+                    for r in group:
+                        if r.left_out is None:
+                            r.left_out = "scheduled"
+            rows.extend(group)
+        return rows
+
+    def line(r: _Row, on: date) -> est.HistoryLine:
+        return est.HistoryLine(
+            on=on, amount=r.amount, is_credit=r.is_credit, category_id=r.category_id,
+            transaction_id=str(r.transaction_id), left_out=cast(Optional[est.LeftOutReason], r.left_out),
+        )
+
+    if first_spending is not None:
+        for r in await collect(Transaction.status == "posted", date_col >= start, date_col <= today):
+            history.rows.append(r)
+            history.lines.append(line(r, r.on))
+    if horizon_end is not None:
+        current = today.replace(day=1)
+        ahead = await collect(
+            or_(Transaction.status == "pending", and_(Transaction.status == "posted", date_col > today)),
+            date_col <= horizon_end,
+        )
+        history.ahead = [line(r, max(r.on, current)) for r in ahead]
     return history
 
 
@@ -556,7 +610,8 @@ def _history_months(plan: est.EstimatePlan) -> list[EstimateHistoryMonth]:
 def _estimate_months(plan: est.EstimatePlan) -> list[EstimateMonth]:
     return [
         EstimateMonth(
-            month=_label(m.month), estimate=m.estimate, spent_so_far=m.spent_so_far, forecast=m.forecast,
+            month=_label(m.month), estimate=m.estimate, spent_so_far=m.spent_so_far, scheduled=m.scheduled,
+            forecast=m.forecast,
             spread_from=m.days[0].isoformat() if m.days else None,
             spread_to=m.days[-1].isoformat() if m.days else None, days=len(m.days),
         )
@@ -568,7 +623,8 @@ async def _largest(session: AsyncSession, rows: list[_Row], window_start: date, 
     totals: dict[uuid.UUID, _Row] = {}
     amounts: dict[uuid.UUID, Decimal] = {}
     for r in rows:
-        if r.is_credit or r.left_out == "scheduled" or not (window_start <= r.on <= window_end):
+        # Rows a schedule carries or an excluded category leaves out cannot be marked usefully.
+        if r.is_credit or r.left_out in ("scheduled", "category") or not (window_start <= r.on <= window_end):
             continue
         totals.setdefault(r.transaction_id, r)
         amounts[r.transaction_id] = amounts.get(r.transaction_id, ZERO) + r.amount
@@ -579,7 +635,7 @@ async def _largest(session: AsyncSession, rows: list[_Row], window_start: date, 
             transaction_id=t, date=totals[t].on, description=totals[t].description,
             category_id=uuid.UUID(totals[t].category_id) if totals[t].category_id else None,
             category_name=names.get(totals[t].category_id or ""),
-            amount=amounts[t], left_out=totals[t].left_out in ("transaction", "category"),
+            amount=amounts[t], left_out=totals[t].left_out == "transaction",
         )
         for t in ranked
     ]
@@ -597,13 +653,34 @@ async def _excluded_lists(
     return categories, transactions
 
 
+async def _excluded_categories_used(
+    session: AsyncSession, workspace_id: uuid.UUID, settings: Settings, since: date, today: date,
+) -> bool:
+    if not settings.excluded_category_ids:
+        return False
+    found = await session.execute(
+        with_category_lines(select(Transaction.id).select_from(Transaction)).where(
+            Transaction.workspace_id == workspace_id,
+            Transaction.status == "posted",
+            line_category_id().in_(list(settings.excluded_category_ids)),
+            Transaction.date >= since,
+            Transaction.date <= today,
+        ).limit(1)
+    )
+    return found.first() is not None
+
+
 async def securo_explanation(
     session: AsyncSession, workspace_id: uuid.UUID, settings: Settings, currency: str,
-    lookback_days: int, today: date,
-) -> DiscretionaryEstimateExplanation:
-    categories, transactions = await _excluded_lists(
-        session, workspace_id, settings, today - timedelta(days=lookback_days),
-    )
+    lookback_days: int, today: date, only_if_changed: bool = False,
+) -> Optional[DiscretionaryEstimateExplanation]:
+    """Upstream's mean with the left-out rows; with ``only_if_changed``, None when none falls in its window."""
+    since = today - timedelta(days=lookback_days)
+    categories, transactions = await _excluded_lists(session, workspace_id, settings, since)
+    if only_if_changed and not transactions and not await _excluded_categories_used(
+        session, workspace_id, settings, since, today,
+    ):
+        return None
     return DiscretionaryEstimateExplanation(
         method="securo", currency=currency, lookback_days=lookback_days,
         excluded_categories=categories, excluded_transactions=transactions,
@@ -641,6 +718,7 @@ async def build_plan(
         earliest = est.previous_month(earliest)
     history = await read_history(
         session, workspace_id, today, earliest, scope, settings, convert, scheduled_rule_ids, skip_row,
+        horizon_end=horizon_end,
     )
     window = est.window_months(today, settings.lookback_months, history.first_spending)
     fixed_amount: Optional[Decimal] = None
@@ -657,6 +735,7 @@ async def build_plan(
     plan = est.plan_estimate(
         method, history.lines, window, today, horizon_end,
         fixed_amount=fixed_amount, budgeted=budgeted, current_month_lines=current_lines,
+        ahead_lines=history.ahead,
     )
     explanation.fixed_amount = fixed_amount
     explanation.months_used = len(window)

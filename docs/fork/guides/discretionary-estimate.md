@@ -56,7 +56,7 @@ Each line of spending in a past month is counted once, in the first of these tha
 
 | Left out because | Why |
 | --- | --- |
-| It belongs to a schedule: a row of an active recurring rule, a payment typed by hand with the name and (within a small margin) the amount of an active rule, or a parcel of an installment series that still has parcels to come | the schedule already projects it, so counting its history too would count it twice |
+| It belongs to a schedule: a row of an active recurring rule or of an earlier part of one (a rule changed "from a date" keeps its old rows), a payment typed by hand with the name and (within a small margin) the amount of an active rule, or a parcel of an installment series that still has parcels to come | the schedule already projects it, so counting its history too would count it twice |
 | You marked the transaction "Leave out of forecasts" | an exceptional expense: a wedding, a renovation, a reimbursed purchase |
 | Its category is in the excluded categories | a kind of spending that does not repeat (for example "Travel") |
 | Its category has a budget, and budgets are in the view | the budget layer covers it |
@@ -64,9 +64,15 @@ Each line of spending in a past month is counted once, in the first of these tha
 Transfers, rows excluded from reports and ignored categories never count, as in every report. The predictive
 forecast also keeps its own exclusions (merchants the detector schedules, accounts switched off).
 
-Marking a transaction: the transaction dialog's "Leave out of forecasts" box; `PUT` and `DELETE
+A rule that was deleted and replaced by a new one is not an earlier part: its old rows are left out only when
+their name and amount match the new rule. Otherwise mark them or exclude their category.
+
+Marking a transaction: the transaction dialog's "Leave out of forecasts" box (saved when the dialog's save is
+sent, after the installment question when there is one); `PUT` and `DELETE
 /api/forecast/exclusions/transactions/{id}`; MCP `propose_exclude_transaction_from_forecast`. The mark also
-applies to the Securo default method, which then averages without that row.
+applies to the Securo default method, which then averages without that row: the Cash Flow and predictive
+responses then carry `discretionary_estimate`, and only while a marked row or an excluded category falls in the
+period that method reads.
 
 ### Refunds
 
@@ -80,9 +86,14 @@ spent and a 300 return in Living in June: June counts 900. A 300 return in a mon
 The estimate is a monthly amount. For the current month, what you have already spent in the counted categories
 comes off it, and the rest is spread from tomorrow to the month's end:
 
-    rest of this month = monthly amount - spent so far this month, never below zero
+    rest of this month = monthly amount - spent so far this month - already in the projection, never below zero
 
-Later months get the whole amount spread evenly over their days (to the cent: the first days take the extra cent).
+"Already in the projection" is spending of the counted kind that the Cash Flow shows on its own date: a pending
+row, a row dated after today, or a credit card purchase billed in a later month (accrual mode). It comes off the
+month it falls in, so the same purchase is not counted once as itself and again as estimate. Example: Living 900
+spent and a pending Living row of 200 on 18 November: the rest of November is 1,225 - 900 - 200 = 125.
+
+Later months get the whole amount, less what is already in the projection for them, spread evenly over their days (to the cent: the first days take the extra cent).
 A horizon that ends inside a month gets that month's share for its days.
 
 ## Worked example
@@ -110,7 +121,14 @@ Rent keeps counting 1,500 on the 5th of each month from its rule, once.
 
 With "Include estimate" on, a panel under the Cash Flow chart shows the method, the period, the monthly amount and
 a table of the history months (spending, scheduled, left out, refunds, counted), with the largest expenses of the
-period and a link to the settings. The same data: `GET /api/forecast/discretionary-estimate` (`view=cash_flow` or
-`predictive`; `method`, `lookback_months` and `fixed_amount` preview other settings without saving) and MCP
+period and a link to the settings. The settings dialog previews every change before it is saved: method, period,
+amount, categories and the marks in its list of largest expenses.
+
+With an account filter, the history methods read only those accounts. A fixed amount cannot be split between
+accounts, so under a filter it is shown in the panel ("placement": "apart") and not subtracted from the chart.
+
+The same data: `GET /api/forecast/discretionary-estimate` (`view=cash_flow` or `predictive`; `method`,
+`lookback_months`, `fixed_amount`, `fixed_currency`, `excluded_category_ids` (or `no_excluded_categories`),
+`leave_out` and `put_back` preview other settings without saving) and MCP
 `get_discretionary_estimate`. The Cash Flow and predictive responses carry it as `discretionary_estimate` only
 when the fork changed the number; otherwise they are upstream's responses unchanged.

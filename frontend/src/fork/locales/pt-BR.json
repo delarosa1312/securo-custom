@@ -238,7 +238,9 @@
     "introBudgets": "Só orçamentos: o que resta de cada orçamento é a estimativa; nada vem do histórico.",
     "introSecuro": "Padrão do Securo: a média por dia de todas as receitas e despesas dos últimos {{days}} dias, no lugar das recorrências.",
     "layers": "Recorrências, lançamentos agendados e parcelas em andamento entram por conta própria e ficam fora dela.",
+    "apartFixed": "Um valor fixo não pode ser dividido entre contas; com um filtro de contas, ele aparece aqui e não é descontado do gráfico.",
     "currentMonth": "Este mês: {{amount}} menos {{spent}} já gastos deixa {{rest}}, distribuídos de {{from}} a {{to}}.",
+    "currentMonthScheduled": "Este mês: {{amount}} menos {{spent}} já gastos e {{scheduled}} pendentes ou com data mais adiante deixa {{rest}}, distribuídos de {{from}} a {{to}}.",
     "noDaysLeft": "Não restam dias neste mês: nada mais é projetado para ele.",
     "month": "Mês",
     "spending": "Gastos",
@@ -273,7 +275,7 @@
       "largest": "Maiores despesas, {{from}} a {{to}}",
       "markLabel": "Deixar {{description}} fora das previsões",
       "largestHelp": "Marcada = fora das previsões ({{count}} fora agora). Mostra as dez maiores; marque qualquer outra na própria transação.",
-      "preview": "Com este método e período: {{amount}} por mês. Mudanças de categorias e transações contam depois de salvar.",
+      "preview": "Com estas configurações: {{amount}} por mês.",
       "previewSecuro": "O cálculo próprio do Securo, como sem esta configuração. Categorias e transações fora da estimativa continuam valendo.",
       "previewBudgets": "Ligue Incluir estimativa para contar o que resta dos seus orçamentos.",
       "saved": "Configuração da estimativa salva"

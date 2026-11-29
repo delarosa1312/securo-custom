@@ -425,3 +425,100 @@ async def test_budget_mode_alone_is_unchanged(session, test_user, test_workspace
     await ex.settings(session, test_workspace, method="median")
     report = await _report(session, test_workspace, test_user, baseline=False, budget_forecast=True)
     assert type(report) is CashFlowBudgetResponse
+
+
+# ---------------------------------------------------------------------------
+# Deep review fixes: what the projection already holds covers the estimate
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_pending_spending_of_the_same_kind_covers_this_month(session, test_user, test_workspace, today):
+    example = await ex.example(session, test_user, test_workspace)
+    await data.txn(session, test_user, test_workspace, example.checking, "200", date(2026, 11, 18),
+                   cat=example.living, status="pending")
+    await data.txn(session, test_user, test_workspace, example.checking, "300", date(2026, 12, 3),
+                   cat=example.living, status="pending")
+    await ex.settings(session, test_workspace, method="median")
+    explanation = (await _report(session, test_workspace, test_user)).discretionary_estimate
+    nov, dec = _month(explanation, "2026-11"), _month(explanation, "2026-12")
+    assert (nov.spent_so_far, nov.scheduled, nov.forecast) == (D("900.00"), D("200.00"), D("125.00"))
+    assert (dec.scheduled, dec.forecast) == (D("300.00"), D("925.00"))
+
+
+@pytest.mark.asyncio
+async def test_scheduled_rows_of_a_schedule_do_not_cover_the_estimate(session, test_user, test_workspace, today):
+    """A pending rent row is the rule's kind of spending, which the estimate never held."""
+    example = await ex.example(session, test_user, test_workspace)
+    rent = await data.txn(session, test_user, test_workspace, example.checking, "1500", date(2026, 12, 5),
+                          cat=example.housing, status="pending")
+    rent.recurring_transaction_id = example.rent_rule.id
+    await session.commit()
+    await ex.settings(session, test_workspace, method="median")
+    explanation = (await _report(session, test_workspace, test_user)).discretionary_estimate
+    assert _month(explanation, "2026-12").scheduled == D("0")
+
+
+@pytest.mark.asyncio
+async def test_accrual_card_purchase_billed_next_month_covers_that_month(session, test_user, test_workspace, today):
+    from app.services import admin_service
+
+    example = await ex.example(session, test_user, test_workspace)
+    card = await data.account(session, test_user, test_workspace, name="Card", acct_type="credit_card")
+    await data.txn(session, test_user, test_workspace, card, "400", date(2026, 11, 12), cat=example.living,
+                   effective_date=date(2026, 12, 10))
+    await admin_service.set_app_setting(session, "credit_card_accounting_mode", "accrual")
+    await ex.settings(session, test_workspace, method="median")
+    explanation = (await _report(session, test_workspace, test_user)).discretionary_estimate
+    dec = _month(explanation, "2026-12")
+    assert (dec.scheduled, dec.forecast) == (D("400.00"), D("825.00"))
+    assert _month(explanation, "2026-11").spent_so_far == D("900.00")
+
+
+@pytest.mark.asyncio
+async def test_rows_of_an_earlier_part_of_a_continuing_series_are_scheduled(session, test_user, test_workspace, today):
+    """F-005 "change from a date": the old part is inactive, its rows stay linked to it."""
+    example = await ex.example(session, test_user, test_workspace)
+    old = example.rent_rule
+    old.is_active = False
+    successor = await data.recurring(session, test_user, test_workspace, example.checking, "1800",
+                                     date(2026, 12, 5), cat=example.housing)
+    successor.predecessor_id = old.id
+    await session.commit()
+    await ex.settings(session, test_workspace, method="median")
+    explanation = (await _report(session, test_workspace, test_user)).discretionary_estimate
+    assert _month(explanation, "2026-12").estimate == D("1225.00")
+    assert _history(explanation, "2026-08").scheduled == D("1500")
+
+
+@pytest.mark.asyncio
+async def test_fixed_amount_is_shown_apart_under_an_account_filter(session, test_user, test_workspace, today):
+    example = await ex.example(session, test_user, test_workspace)
+    await ex.settings(session, test_workspace, method="fixed", fixed="1300")
+    filtered = await _report(session, test_workspace, test_user, account_ids=[example.checking.id])
+    plain = await _report(session, test_workspace, test_user, account_ids=[example.checking.id], baseline=False)
+    assert filtered.discretionary_estimate.placement == "apart"
+    assert [p.value for p in filtered.trend] == [p.value for p in plain.trend]
+    everything = await _report(session, test_workspace, test_user)
+    assert everything.discretionary_estimate.placement == "subtracted"
+
+
+@pytest.mark.asyncio
+async def test_securo_mark_outside_the_window_leaves_the_response_upstreams(session, test_user, test_workspace, today):
+    example = await ex.example(session, test_user, test_workspace)
+    old = await data.txn(session, test_user, test_workspace, example.checking, "50", date(2024, 1, 10),
+                         cat=example.living)
+    await ex.exclude_transaction(session, test_workspace, old)
+    report = await _report(session, test_workspace, test_user, months=3)
+    assert type(report) is ReportResponse
+    await ex.exclude_transaction(session, test_workspace, example.catering)
+    assert type(await _report(session, test_workspace, test_user, months=3)) is CashFlowEstimateResponse
+
+
+@pytest.mark.asyncio
+async def test_largest_expenses_leave_out_excluded_categories(session, test_user, test_workspace, today):
+    example = await ex.example(session, test_user, test_workspace)
+    await ex.settings(session, test_workspace, method="median")
+    await ex.exclude_category(session, test_workspace, example.events)
+    explanation = (await _report(session, test_workspace, test_user)).discretionary_estimate
+    assert "Wedding catering" not in [e.description for e in explanation.largest_expenses]

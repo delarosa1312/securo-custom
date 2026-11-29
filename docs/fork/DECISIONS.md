@@ -245,22 +245,32 @@ days / 90, on top of the schedules). One exceptional expense moves both for mont
 - **Layer rule.** With a chosen method "Include estimate" no longer replaces the rules: scheduled rows count as
   without it, budgets when in the view, and the estimate is added as spending only (no estimated income). So it
   can be combined with "Include budgets". A history line is counted at most once, in the first of: a schedule
-  carries it (an active rule's row, a parcel of an installment series with parcels to come), the user marked it,
+  carries it (a row of an active rule or of an earlier part of a continuing series (F-005 `predecessor_id`), a
+  parcel of an installment series with parcels to come), the user marked it,
   its category is excluded, its category is budgeted while budgets are in the view. A payment typed by hand
   that matches an active outgoing rule (upstream's predictive test `_is_manual_bill_payment`: same merchant name,
-  amount within its margin) is the rule's bill, so it counts as scheduled in both engines.
+  amount within its margin) is the rule's bill, so it counts as scheduled in both engines. A deleted rule replaced
+  by a new one is caught only by that test; anything else is the user's to mark.
+- **What the projection already holds covers the estimate.** Spending of the counted kind that the Cash Flow
+  shows on its own future date (pending rows, rows dated after today, accrual card purchases billed later) comes
+  off the estimate of the month it falls in, as spending so far does for the current month. Without this a
+  pending grocery purchase counted twice: as itself and as estimate.
 - **Exclusions never write to a transaction or category.** A mark is a row in `forecast_transaction_exclusions`
   (unique per transaction, deleted with it); category exclusions likewise. Both also apply to `securo`, which then
   averages without them; no report of the past reads them.
 - **Refunds** net per category and month, floored at zero; uncategorized credits never net, and a reimbursement
   booked in another category does not net (the user marks the purchase instead) (Q21). The current month adds the
-  monthly amount minus what was already spent, from tomorrow, never below zero (Q22). Amounts spread evenly per
-  day, as F-002.
+  monthly amount minus what was already spent and what is already projected, from tomorrow, never below zero
+  (Q22). Amounts spread evenly per day, as F-002.
+- **Account filter.** The history methods read only the filtered accounts. A fixed amount has no per-account
+  share, so under a filter it is explained ("placement": "apart") and not subtracted from the chart.
 - **Screens.** A settings button beside "Include estimate" on the Cash Flow opens "Estimate settings" with the
   resulting monthly figure; no Workspace settings section (Q23). "Leave out of forecasts" sits under "Exclude from
-  reports" in the transaction dialog, and Estimate settings lists the period's ten largest expenses with tick
-  boxes (Q24).
-- **Explanation.** Responses carry `discretionary_estimate` only when F-003 changed the number (D-009 pattern);
+  reports" in the transaction dialog, saved when the dialog's save is sent (after the installment scope
+  question), and Estimate settings lists the period's ten largest expenses with tick boxes (Q24). The settings
+  preview counts every unsaved change, marks and categories included.
+- **Explanation.** Responses carry `discretionary_estimate` only when F-003 changed the number (D-009 pattern;
+  with `securo`, only while a mark or an excluded category falls in the period it reads);
   `GET /api/forecast/discretionary-estimate` and MCP `get_discretionary_estimate` explain and preview.
 
 The dashboard's "typical spending" band (a median of daily changes) is a different figure and stays upstream's.
