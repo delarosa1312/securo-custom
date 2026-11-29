@@ -231,3 +231,25 @@ async def test_bank_rows_never_merge_into_a_transfer(session, test_user, test_wo
         session, checking.id, Decimal("200"), "BRL", "debit", day, "Savings plan",
     )
     assert placeholder is None
+
+
+@pytest.mark.asyncio
+async def test_import_pool_never_merges_into_a_transfer(session, test_user, test_workspace):
+    """Upstream's import reads bills and placeholders once per file (v0.23.0): the same exclusion holds."""
+    checking, savings, rec = await _setup(session, test_user, test_workspace)
+    day = next_month_day(10)
+    session.add(Transaction(
+        id=uuid.uuid4(), user_id=test_user.id, workspace_id=test_workspace.id, account_id=checking.id,
+        description="Savings plan", amount=Decimal("200"), currency="BRL", date=day, effective_date=day,
+        type="debit", source="recurring", status="pending", transfer_pair_id=uuid.uuid4(),
+        recurring_transaction_id=rec.id,
+    ))
+    await session.commit()
+    pool = await recurring_match_service.load_incoming_pool(session, test_user.id, checking, day, day)
+    assert pool.bills == [] and pool.placeholders == []
+    assert await recurring_match_service.find_bill_for_incoming(
+        session, test_user.id, checking.id, Decimal("200"), "BRL", "debit", day, "Savings plan", pool=pool,
+    ) is None
+    assert await recurring_match_service.find_placeholder_for_incoming(
+        session, checking.id, Decimal("200"), "BRL", "debit", day, "Savings plan", pool=pool,
+    ) is None
