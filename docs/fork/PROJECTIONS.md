@@ -49,7 +49,7 @@ accounts in several currencies gets the same balance for the same day everywhere
 | A posted row saved without a conversion (no rate then) | in the balances, the calendar and the Cash Flow, at its own date's stored rate (before: today's); see Known limits for the monthly totals |
 | A balance on a day before today | each currency held that day at that day's stored rate (the last one on or before it) |
 | Today's balance, and every item after today: pending rows, future-dated rows, overdue pending rows, recurring occurrences, each leg of a transfer, open invoices, and in accrual mode a card purchase billed after today (the chart and the Cash Flow) | at today's rate, from the item's own amount (a balance moves by its account's amount); a transfer between accounts in different currencies moves the total by the difference of its two amounts |
-| An item after today in a currency with no rate for today (no provider configured, or a currency it lacks) | with the conversion saved with it, as upstream; never 1:1 in its place. The line below leaves that currency out |
+| A row after today in a currency with no rate for today (no provider configured, or a currency it lacks) | with the conversion saved with it, as upstream, never 1:1 in its place; a recurring occurrence reads as upstream (see Missing exchange rate). The line below leaves that currency out |
 | Remaining budget (F-002), spending estimate (F-003) | already in the primary currency |
 
 On screen, only when an account in another currency is in view: a line under the Cash Flow chart and the
@@ -108,6 +108,8 @@ Each one answers a different question than the other views, so making it equal w
 - **Group splits.** Balance views move by the full amount of a row; P&L views (bars, budgets) use the user's share.
 - **Missing exchange rate.** Into the viewer's currency, the card, chart, Cash Flow, calendar and budgets convert
   at 1:1 and the card flags it (`fx_fallback`); the predictive forecast leaves the row out and lists the currency.
+  With no rate for today, a pending or future row keeps the conversion saved with it (#20); a recurring
+  occurrence shows the schedule's saved one in the calendar and 1:1 elsewhere, as upstream.
   A row in another currency than its account's, with no stored account amount, moves its account by 0 in the
   card, chart and calendar; the Cash Flow converts it.
 - **Budget limits** in another currency convert at the month's rate (the month's first day, or today for a later
@@ -131,9 +133,10 @@ Each one answers a different question than the other views, so making it equal w
 - **A saved conversion that differs from its day's rate** (typed by hand, ADR 0031, or saved ahead): the Cash Flow
   bar shows the saved figure and the line moves by the day's rate; the gap is not in "Exchange-rate change".
   A future row with a typed conversion reads at today's rate until its date.
-- **A row in another currency than its account's, dated after today:** the card, chart and calendar move the
-  balance by its account amount, the Cash Flow by its own amount, both at today's rate. The line names account
-  currencies only, so a USD purchase on a BRL card changes the figures with no line to explain it.
+- **A row in another currency than its account's** (a USD purchase on a BRL card): every view moves the balance
+  by its account amount, as saved; the bars and listed items show its own amount at today's rate after today. In
+  a third currency (USD on a EUR account) the Cash Flow moves the balance by the saved conversion, not the account
+  amount at today's rate. The line names account currencies only, so no line explains such a row.
 - **Monthly totals and a row saved without a conversion:** the card's income and expenses, spending by category,
   budget actuals, the monthly trend and the income and expenses report read it as upstream does (its own amount,
   unconverted: 2 USD as R$ 2), while the balances, calendar and Cash Flow read it at its own date's rate.

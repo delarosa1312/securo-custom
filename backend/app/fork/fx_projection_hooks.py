@@ -109,15 +109,27 @@ async def posted_item(session, tx, primary: str, shown: float) -> float:
     return shown if own_date is None else float(own_date)
 
 
+async def balance_item(session, tx, primary: str, shown: float, rates=None) -> float:
+    """A row the Cash Flow moves a balance by after today: its own amount at today's rate when it is in its
+    account's currency. A row in another currency moves its account by the account amount, which the other views
+    read; the saved conversion (``shown``) stands for it, as upstream."""
+    account_currency = tx.account.currency if tx.account else tx.currency
+    if code(tx.currency) != code(account_currency):
+        return shown
+    return await forecast_item(session, tx, primary, shown, rates)
+
+
 async def posted_flow(
-    session, amount, stamp, currency: str, primary: str, moves_on: date, dated: date, to_primary,
+    session, amount, stamp, currency: str, account_currency: str, primary: str, moves_on: date, dated: date,
+    to_primary,
 ) -> float:
-    """A posted row's Cash Flow amount. ``moves_on`` is the day it moves the balance (in accrual mode a card
-    purchase's bill date). After today, its own amount at today's rate; before, the saved conversion, or the
-    rate of its own date (``dated``) when none was saved. Upstream: the saved one, else ``to_primary``."""
+    """A posted row's Cash Flow amount on ``moves_on`` (the bar's day, or the day it moves the balance: in
+    accrual mode a card purchase's bill date). After today, its own amount at today's rate when it is in its
+    account's currency (see ``balance_item``); otherwise the saved conversion, or the rate of its own date
+    (``dated``) when none was saved. Upstream: the saved one, else ``to_primary``."""
     if not HOOKS_ON or code(currency) == code(primary):
         return float(stamp) if stamp is not None else await to_primary(Decimal(str(amount or 0)), currency)
-    if moves_on > app_today():
+    if moves_on > app_today() and code(currency) == code(account_currency):
         converted = await _at_today(session, None, abs(Decimal(str(amount or 0))), currency, primary)
         if converted is not None:
             return float(converted)
@@ -391,6 +403,6 @@ async def today_rates(session, workspace_id, primary: str, account_ids) -> tuple
 
 
 __all__ = [
-    "HOOKS_ON", "ONLY_OWN", "CashFlowPast", "DayRates", "RateBook", "TodayRates", "posted_flow", "add_fx_change", "calendar_past", "cash_flow_past",
+    "HOOKS_ON", "ONLY_OWN", "CashFlowPast", "DayRates", "RateBook", "TodayRates", "balance_item", "posted_flow", "add_fx_change", "calendar_past", "cash_flow_past",
     "chart_past", "forecast_item", "forecast_row", "fill_balances_primary", "opening_rate", "posted_item", "predictive_rules", "rule_stamp", "today_rates", "unstamped_row", "view_currencies",
 ]

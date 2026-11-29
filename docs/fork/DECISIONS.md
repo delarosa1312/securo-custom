@@ -347,8 +347,9 @@ Decision (Matheus, Q1 and Q2, 2026-11-29, both recommended):
 
 Consequence: past days are rebuilt per currency through each view's own balance helpers (`fx_projection_hooks`),
 so a later upstream change to a view's dates is followed automatically; `test_fx_past_days.py` forces the
-rebuild on every F-006 component and fails if a view's own dates drift from it. With no rate for today an item
-keeps its saved conversion (never 1:1). A row saved without a conversion reads at its own date's rate in the
+rebuild on every F-006 component and fails if a view's own dates drift from it. With no rate for today a pending
+or future row keeps its saved conversion instead of 1:1 (a recurring occurrence reads as upstream). A row in
+another currency than its account's moves the balance by its account amount in every view. A row saved without a conversion reads at its own date's rate in the
 balances, calendar and Cash Flow; the monthly totals (card income and expenses, spending, budget actuals, trend,
 income and expenses report) still read it unconverted, as upstream (follow-up). The rule and its known limits are
 in `PROJECTIONS.md`.
