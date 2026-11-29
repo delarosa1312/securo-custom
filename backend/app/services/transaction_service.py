@@ -2666,7 +2666,8 @@ async def update_transaction(
     if lines_payload is not None and lines_payload.lines:
         await session.flush()
         for row in rows:
-            await category_line_service.replace_lines(session, row, lines_payload)
+            if fork_installments.takes_new_split(row, transaction.id, apply_to):
+                await category_line_service.replace_lines(session, row, lines_payload)
     elif {"type", "account_id"} & update_data.keys():
         # Every split installment the edit reached, not only the one opened.
         await session.flush()
@@ -3272,15 +3273,14 @@ async def delete_transaction(
 
     await cleanup_attachment_files(session, tx_ids_to_cleanup)
 
-    touched_series = fork_installments.series_ids(rows)
+    touched_series = await fork_installments.series_to_resync(session, workspace_id, tx_ids_to_cleanup)
     for paired_tx in paired_txs:
         await session.delete(paired_tx)
     for row in rows:
         await session.delete(row)
-    if touched_series:
-        await session.flush()
-        await fork_installments.resync_after_delete(session, workspace_id, touched_series)
     await session.commit()
+    if touched_series:
+        await fork_installments.resync_after_delete(session, workspace_id, touched_series)
     return True
 
 
@@ -3323,13 +3323,13 @@ async def bulk_delete_transactions(
     # attachment records, and after that their storage keys are unreachable.
     await cleanup_attachment_files(session, valid_ids + paired_ids)
 
-    touched_series = await fork_installments.series_ids_for(session, workspace_id, valid_ids + paired_ids)
+    touched_series = await fork_installments.series_to_resync(session, workspace_id, valid_ids + paired_ids)
     await session.execute(
         delete(Transaction).where(Transaction.id.in_(valid_ids + paired_ids))
     )
+    await session.commit()
     if touched_series:
         await fork_installments.resync_after_delete(session, workspace_id, touched_series)
-    await session.commit()
     return len(valid_ids)
 
 

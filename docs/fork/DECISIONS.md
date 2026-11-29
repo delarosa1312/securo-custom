@@ -238,15 +238,21 @@ The investigation (#10, findings comment) found upstream's installment series co
 one row per parcel, scoped edits and deletes, projections that count parcels as ordinary rows. The fork adds no
 model and no migration, only three corrections Matheus agreed (Q25 to Q28):
 
-- **Count and total follow the rows after any delete** (`app/fork/installment_lifecycle.py`, called from
-  `delete_transaction` and `bulk_delete_transactions`): the highest parcel number left and the sum of the parcels
-  left. The highest number, not the number of rows, so parcels are never renumbered and a middle parcel deleted
-  alone leaves the count as it was; the sum of the rows, as upstream already does after an amount edit. Only series
-  Securo created and with no synchronized parcel: a bank reports its own count and total, and its duplicate check
-  matches synchronized parcels on the count, so changing it could duplicate a parcel at the next sync.
+- **Count and total follow the rows after a delete** (`app/fork/installment_lifecycle.py`, called from
+  `delete_transaction` and `bulk_delete_transactions`, including a parcel removed as the other leg of a transfer):
+  the highest parcel number left and the sum of the parcels left. The highest number, not the number of rows, so
+  parcels are never renumbered and a middle parcel deleted alone leaves the count as it was; the sum of the rows, as
+  upstream already does after an amount edit. Only series Securo created and that held no synchronized parcel before
+  the delete: a bank reports its own count and total, and its duplicate check matches synchronized parcels on the
+  count, so changing it could duplicate a parcel at the next sync. The figures are written in a transaction of their
+  own after the delete is committed, with the parcels locked in parcel order: written inside the delete, two deletes
+  in one series deadlocked (each held its own row and updated the other's) and the losing request had already
+  removed its attachment files. If the recompute itself is refused, the delete stands and the next delete or amount
+  edit in that series fixes the figures.
 - **"This and future" leaves a later posted parcel's amount** (with its currency and FX, which give the amount its
-  meaning); the other scoped fields still apply. A synchronized posted parcel is not skipped: upstream refuses any
-  edit that would change its amount, and that refusal stays. "All installments" keeps reaching every parcel.
+  meaning, and its split across categories, whose parts are amounts); the other scoped fields still apply. A
+  synchronized posted parcel is not skipped: upstream refuses any edit that would change its amount, and that
+  refusal stays. "All installments" keeps reaching every parcel.
 - **The delete scope prompt on the account page and the dashboard**, with upstream's own dialog wording.
 
 Everything else is documented in `docs/fork/guides/installments.md` (Q27) or split into issues #26 (series view and

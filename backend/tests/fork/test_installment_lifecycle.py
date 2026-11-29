@@ -254,3 +254,131 @@ async def test_future_edit_from_a_posted_parcel_changes_that_parcel(session, tes
     assert rows[4] == Decimal("140.00")
     assert rows[5] == Decimal("140.00")
     assert rows[3] == Decimal("150.00")
+
+
+async def test_future_edit_keeps_amount_primary_and_fx_but_takes_type_and_account(session, test_user, test_workspace):
+    series = await _laptop(session, test_user, test_workspace)
+    series[5].amount_primary = Decimal("150.00")
+    series[5].fx_rate_used = Decimal("1")
+    await session.commit()
+    await update_transaction(session, series[5].id, test_workspace.id, test_user.id, TransactionUpdate(status="posted"))
+    other_card = await account(session, test_user, test_workspace, "Second Card", type_="credit_card", opening="0")
+    await session.commit()
+    await update_transaction(
+        session, series[3].id, test_workspace.id, test_user.id,
+        TransactionUpdate(
+            amount=Decimal("140.00"), amount_primary=Decimal("140.00"), fx_rate_used=Decimal("1"),
+            account_id=other_card.id, type="credit", apply_to="future",
+        ),
+    )
+
+    paid = {r.installment_number: r for r in await _rows(session, test_workspace, series[0].installment_series_id)}[6]
+    assert (paid.amount, paid.amount_primary, paid.fx_rate_used) == (Decimal("150.00"), Decimal("150.00"), Decimal("1"))
+    assert (paid.account_id, paid.type) == (other_card.id, "credit")
+
+
+# --- Review findings ---------------------------------------------------------------------------------------
+
+
+async def test_parcel_deleted_as_the_other_transfer_leg_recomputes_its_series(session, test_user, test_workspace):
+    series = await _laptop(session, test_user, test_workspace)
+    savings = await account(session, test_user, test_workspace, "Synthetic Savings", type_="savings", opening="0")
+    pair = uuid.uuid4()
+    credit = Transaction(
+        id=uuid.uuid4(), user_id=test_user.id, workspace_id=test_workspace.id, account_id=savings.id,
+        description="Synthetic transfer in", amount=Decimal("150.00"), currency="BRL", date=series[9].date,
+        type="credit", source="manual", status="pending", transfer_pair_id=pair,
+    )
+    series[9].transfer_pair_id = pair
+    session.add(credit)
+    await session.commit()
+    await delete_transaction(session, credit.id, test_workspace.id)
+
+    rows = await _rows(session, test_workspace, series[0].installment_series_id)
+    assert _state(rows) == ([1, 2, 3, 4, 5, 6, 7, 8, 9], {9}, {Decimal("1350.00")})
+
+
+async def test_bulk_delete_of_the_other_transfer_leg_recomputes_its_series(session, test_user, test_workspace):
+    series = await _laptop(session, test_user, test_workspace)
+    savings = await account(session, test_user, test_workspace, "Synthetic Savings", type_="savings", opening="0")
+    pair = uuid.uuid4()
+    credit = Transaction(
+        id=uuid.uuid4(), user_id=test_user.id, workspace_id=test_workspace.id, account_id=savings.id,
+        description="Synthetic transfer in", amount=Decimal("150.00"), currency="BRL", date=series[9].date,
+        type="credit", source="manual", status="pending", transfer_pair_id=pair,
+    )
+    series[9].transfer_pair_id = pair
+    session.add(credit)
+    await session.commit()
+    await bulk_delete_transactions(session, test_workspace.id, [credit.id])
+
+    rows = await _rows(session, test_workspace, series[0].installment_series_id)
+    assert _state(rows) == ([1, 2, 3, 4, 5, 6, 7, 8, 9], {9}, {Decimal("1350.00")})
+
+
+async def test_deleting_the_synchronized_parcel_still_keeps_the_bank_figures(session, test_user, test_workspace):
+    series = await _laptop(session, test_user, test_workspace)
+    series[0].source = "sync"
+    await session.commit()
+    await delete_transaction(session, series[0].id, test_workspace.id)
+
+    rows = await _rows(session, test_workspace, series[1].installment_series_id)
+    assert _state(rows) == ([2, 3, 4, 5, 6, 7, 8, 9, 10], {10}, {Decimal("1500.00")})
+
+
+async def test_future_split_edit_leaves_a_paid_ahead_parcels_split(client, auth_headers, test_categories):
+    food, home, _ = test_categories
+    acct = (await client.post(
+        "/api/accounts", headers=auth_headers,
+        json={"name": "Synthetic Wallet", "type": "checking", "balance": 0, "currency": "USD"},
+    )).json()
+
+    def exact(a, b):
+        return {"share_type": "exact", "lines": [
+            {"category_id": str(food.id), "amount": a}, {"category_id": str(home.id), "amount": b},
+        ]}
+
+    created = (await client.post(
+        "/api/transactions/installments", headers=auth_headers,
+        json={"installments": 10, "base": {
+            "account_id": acct["id"], "description": "Synthetic Sofa", "amount": 150, "date": "2026-09-12",
+            "type": "debit", "currency": "USD", "category_lines": exact(100, 50),
+        }},
+    )).json()
+    assert (await client.patch(
+        f"/api/transactions/{created[5]['id']}", headers=auth_headers, json={"status": "posted"},
+    )).status_code == 200
+
+    resp = await client.patch(
+        f"/api/transactions/{created[3]['id']}", headers=auth_headers,
+        json={"amount": 200, "category_lines": exact(130, 70), "category_id": None, "apply_to": "future"},
+    )
+    assert resp.status_code == 200, resp.text
+
+    def lines(row_id):
+        return client.get(f"/api/transactions/{row_id}", headers=auth_headers)
+
+    paid = (await lines(created[5]["id"])).json()
+    later = (await lines(created[6]["id"])).json()
+    assert Decimal(str(paid["amount"])) == Decimal("150")
+    assert [Decimal(str(line["amount"])) for line in paid["category_lines"]] == [Decimal("100"), Decimal("50")]
+    assert Decimal(str(later["amount"])) == Decimal("200")
+    assert [Decimal(str(line["amount"])) for line in later["category_lines"]] == [Decimal("130"), Decimal("70")]
+
+
+async def test_rest_bulk_delete_reports_the_new_count_and_total(client, auth_headers, test_account):
+    items = (await client.post(
+        "/api/transactions/installments", headers=auth_headers,
+        json={"base": {
+            "account_id": str(test_account.id), "description": "Synthetic Lamp", "amount": "20.00",
+            "date": "2026-09-12", "type": "debit",
+        }, "installments": 5},
+    )).json()
+    response = await client.post(
+        "/api/transactions/bulk-delete", headers=auth_headers,
+        json={"transaction_ids": [items[3]["id"], items[4]["id"]]},
+    )
+    assert response.json() == {"deleted": 2}
+
+    read = (await client.get(f"/api/transactions/{items[0]['id']}", headers=auth_headers)).json()
+    assert (read["total_installments"], Decimal(str(read["installment_total_amount"]))) == (3, Decimal("60.00"))

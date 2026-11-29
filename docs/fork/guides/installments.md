@@ -13,9 +13,9 @@ issue #10, F-007). Example throughout: "Synthetic Laptop", 10 monthly parcels of
   ("10 charges totaling 1500"). The Transactions page shows the current month by default, so search for the
   purchase and widen the date range to see every parcel.
 - **Edit the remaining parcels**: open the first parcel not paid yet, change it, and choose "This and future". A
-  later parcel already posted (paid ahead) keeps its amount (Q25); its description, category, payee and notes
-  still follow. "All installments" changes every parcel, paid ones included. A change of status alone never asks
-  and touches only that parcel.
+  later parcel already posted (paid ahead) keeps its amount and its split across categories (Q25); its
+  description, category, payee, notes, type and account still follow. "All installments" changes every parcel,
+  paid ones included. A change of status alone never asks and touches only that parcel.
 - **Confirm one payment**: open the parcel, set Status to Posted and save: the parcel keeps its own date. The "Mark
   as posted today" check icon in the Transactions list also posts it but moves its date to today, so a parcel
   due 12 October confirmed on 29 November ends up dated 29 November (on a card, on another bill). Use it only for
@@ -30,17 +30,20 @@ issue #10, F-007). Example throughout: "Synthetic Laptop", 10 monthly parcels of
 - **Cancel the rest**: open the first parcel to cancel and delete it with "This and future". The Transactions page,
   the account page and the dashboard all ask which installments to delete (This one, This and future, All
   installments).
-- After any delete the parcels left store the highest parcel number left as the count and the sum of the parcels
-  left as the total (Q26). Parcels are never renumbered:
+- After a delete (one parcel, a scope, several selected rows, or the other side of a transfer that was a parcel)
+  the parcels left store the highest parcel number left as the count and the sum of the parcels left as the total
+  (Q26). Parcels are never renumbered:
   - cancelled from parcel 8: badges 1/7 to 7/7, "7 charges totaling 1050";
   - parcel 2 deleted alone first: the count stays 10 while parcel 10 is there; after cancelling from parcel 8 the
     six rows left read up to 7/7, "7 charges totaling 900" (860 if parcels 4 to 7 had been changed to 140);
   - the last parcel deleted alone: the count drops to 9.
-  A series with a parcel the bank synchronized keeps the bank's count and total.
+  A series that held a parcel the bank synchronized keeps the bank's count and total, also when that parcel is
+  the one deleted.
 - **Pay off early** (no single action yet, issue #27 proposes one): first delete the parcels being paid off with
   "This and future" from the one after the payment, then open the parcel that carries the payment, set its amount
-  to what was paid and its status to Posted. Example on 5 x 100.00 paid off at parcel 2 with 400.00: delete parcel
-  3 with "This and future", then set parcel 2 to 400.00, Posted. The series reads 2/2, "2 charges totaling 500".
+  to what was paid and its status to Posted, and save it with "This one". Example on 5 x 100.00 paid off at
+  parcel 2 with 400.00: delete parcel 3 with "This and future", then set parcel 2 to 400.00, Posted, "This one".
+  The series reads 2/2, "2 charges totaling 500".
 
 ## Imported and synchronized parcels
 
@@ -49,7 +52,7 @@ issue #10, F-007). Example throughout: "Synthetic Laptop", 10 monthly parcels of
   note line (`Parcela (...): 3/10`). Nothing converts them; issue #28 proposes a preview-first recognition applied
   one series at a time.
 - Parcels from a bank connection (Pluggy) carry the bank's number, count, total and purchase date but no series
-  id, so the screens edit and delete them one at a time (over REST `apply_to` still finds the siblings by their
+  id, so the screens edit and delete them one at a time (over REST `apply_to` still finds the siblings by account,
   purchase date and count). Their amount and date belong to the bank. Upstream issue #633 tracks the screen side.
 
 ## Projections and the assistant
