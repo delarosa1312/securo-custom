@@ -213,6 +213,8 @@ test('Recurring transfers: screen, REST, MCP, conversion and generation', async 
   saveEvidence('f004.mcp.json', { listed, preview, sameMcp, updated, cancelled })
   expect((await summary([checking.id])).projected_balance_primary).toBeCloseTo(beforeCancel.projected_balance_primary + 250, 2)
   await page.goto('/recurring')
-  await expect(page.getByRole('row').filter({ hasText: PLAN }).getByText('Inactive')).toBeVisible()
+  // Since F-005 a cancelled plan is listed under the Inactive tab, not the default Active one.
+  await page.getByTestId('recurring-tab-inactive').click()
+  await expect(page.getByRole('row').filter({ hasText: PLAN })).toBeVisible()
   await screenshot(page, 'f004.list.cancelled')
 })
