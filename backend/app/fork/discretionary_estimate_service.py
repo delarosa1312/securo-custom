@@ -369,6 +369,46 @@ async def active_rule_ids(session: AsyncSession, workspace_id: uuid.UUID) -> set
     return set(result.scalars().all())
 
 
+async def manual_payment_matcher(
+    session: AsyncSession,
+    workspace_id: uuid.UUID,
+    convert_latest: Callable[[Decimal, str], Awaitable[Optional[Decimal]]],
+) -> Callable[[str, Decimal], bool]:
+    """Whether a hand-typed debit is a payment of an active outgoing rule (same name, near amount).
+
+    The rule projects that bill, so its unlinked history rows must not count again: the predictive
+    burn's own test (`_is_manual_bill_payment`), here for the Cash Flow.
+    """
+    from app.schemas.forecast import FlowDirectionEnum
+    from app.services.cashflow_forecast_service import _is_manual_bill_payment
+    from app.services.recurring_detector_service import normalize_merchant_name
+
+    result = await session.execute(
+        select(RecurringTransaction.description, RecurringTransaction.amount, RecurringTransaction.currency).where(
+            RecurringTransaction.workspace_id == workspace_id,
+            RecurringTransaction.is_active.is_(True),
+            RecurringTransaction.type == "debit",
+            RecurringTransaction.destination_account_id.is_(None),
+        )
+    )
+    rules = []
+    for description, amount, currency in result.all():
+        converted = await convert_latest(abs(Decimal(str(amount))), currency)
+        if not description or converted is None:
+            continue
+        rules.append({
+            "name_key": normalize_merchant_name(description).lower(),
+            "direction": FlowDirectionEnum.OUTFLOW,
+            "amount": converted,
+        })
+
+    def matches(name: str, amount: Decimal) -> bool:
+        key = normalize_merchant_name(name).lower()
+        return any(_is_manual_bill_payment(key, amount, rule) for rule in rules)
+
+    return matches
+
+
 async def running_installment_series(session: AsyncSession, workspace_id: uuid.UUID, today: date) -> set[uuid.UUID]:
     """Installment series with a parcel still to come: those parcels are scheduled rows."""
     result = await session.execute(

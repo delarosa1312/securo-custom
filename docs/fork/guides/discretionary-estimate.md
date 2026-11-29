@@ -56,7 +56,7 @@ Each line of spending in a past month is counted once, in the first of these tha
 
 | Left out because | Why |
 | --- | --- |
-| It belongs to a schedule: a row of an active recurring rule, or a parcel of an installment series that still has parcels to come | the schedule already projects it, so counting its history too would count it twice |
+| It belongs to a schedule: a row of an active recurring rule, a payment typed by hand with the name and (within a small margin) the amount of an active rule, or a parcel of an installment series that still has parcels to come | the schedule already projects it, so counting its history too would count it twice |
 | You marked the transaction "Leave out of forecasts" | an exceptional expense: a wedding, a renovation, a reimbursed purchase |
 | Its category is in the excluded categories | a kind of spending that does not repeat (for example "Travel") |
 | Its category has a budget, and budgets are in the view | the budget layer covers it |

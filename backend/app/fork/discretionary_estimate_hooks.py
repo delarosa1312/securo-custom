@@ -94,6 +94,7 @@ class CashFlowEstimate:
             convert, convert_latest,
             await service.active_rule_ids(session, workspace_id),
             budget_plan=budget_plan,
+            skip_row=await service.manual_payment_matcher(session, workspace_id, convert_latest),
         )
         self.explanation = result.explanation
         total = ZERO

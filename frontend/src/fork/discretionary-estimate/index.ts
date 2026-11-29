@@ -2,6 +2,8 @@ import '@/fork/i18n'
 
 export { cashFlowWithEstimateAndBudgets } from './api'
 export { EstimatePanel } from './EstimatePanel'
+export { ForecastExclusionBox } from './ForecastExclusionBox'
+export { useForecastExclusion } from './use-forecast-exclusion'
 export { EstimateSettingsButton } from './EstimateSettingsButton'
 export { EstimateSettingsDialog } from './EstimateSettingsDialog'
 export { useEstimateCombinesWithBudgets } from './hooks'

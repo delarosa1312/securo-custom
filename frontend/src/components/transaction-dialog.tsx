@@ -63,6 +63,8 @@ import {
   type CategoryLineRow,
 } from '@/lib/category-lines'
 import { toast } from 'sonner'
+import { ForecastExclusionBox } from '@/fork/discretionary-estimate/ForecastExclusionBox'
+import { useForecastExclusion } from '@/fork/discretionary-estimate/use-forecast-exclusion'
 
 export type SaveAction = 'save' | 'saveAndNew' | 'saveAndDuplicate' | 'saveAndNext'
 
@@ -878,6 +880,7 @@ function TransactionForm({
   const [excludeFromReports, setExcludeFromReports] = useState(
     seed?.exclude_from_pnl ?? false,
   )
+  const forecastExclusion = useForecastExclusion(transaction?.id) // fork F-003
   const [togglingIgnore, setTogglingIgnore] = useState(false)
   const [isFlagged, setIsFlagged] = useState(seed?.is_flagged ?? false)
   const [togglingFlag, setTogglingFlag] = useState(false)
@@ -1339,6 +1342,7 @@ function TransactionForm({
               status,
             })
           : undefined
+        forecastExclusion.commit()
         onSave(txData, recurringData, installmentData, isCreating && pendingFiles.length > 0 ? pendingFiles : undefined, action)
       }}
       className={cn(
@@ -1971,6 +1975,7 @@ function TransactionForm({
           </span>
         </label>
       )}
+      {transaction && <ForecastExclusionBox id={id} state={forecastExclusion} />}
 
       {/* Manual bill-cycle override (issue #92). CC accounts only. Empty
           input = use auto bucketing (Pluggy bill_id when available, cycle

@@ -277,6 +277,10 @@
       "previewSecuro": "Securo's own calculation, as without this setting. Categories and transactions left out still apply.",
       "previewBudgets": "Turn on Include estimate to count what is left of your budgets.",
       "saved": "Estimate settings saved"
+    },
+    "mark": {
+      "label": "Leave out of forecasts",
+      "hint": "An exceptional expense: it stays in reports and history, but the spending estimate ignores it."
     }
   }
 }

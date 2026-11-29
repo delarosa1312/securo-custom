@@ -164,6 +164,26 @@ async def test_methods_through_the_cash_flow(session, test_user, test_workspace,
 
 
 @pytest.mark.asyncio
+async def test_hand_typed_payments_of_a_rule_are_not_estimated_again(session, test_user, test_workspace, today):
+    """Rent typed by hand each month (not linked to the rule, as before the rule existed) is the rule's bill."""
+    from sqlalchemy import update
+
+    from app.models.transaction import Transaction
+
+    example = await ex.example(session, test_user, test_workspace)
+    await session.execute(
+        update(Transaction).where(Transaction.recurring_transaction_id == example.rent_rule.id)
+        .values(recurring_transaction_id=None, description="Landlord", payee="Landlord")
+    )
+    example.rent_rule.description = "Landlord"
+    await session.commit()
+    await ex.settings(session, test_workspace, method="median")
+    explanation = (await _report(session, test_workspace, test_user)).discretionary_estimate
+    assert _month(explanation, "2026-12").estimate == D("1225.00")
+    assert _history(explanation, "2026-08").scheduled == D("1500")
+
+
+@pytest.mark.asyncio
 async def test_layered_estimate_keeps_rules_and_drops_unscheduled_income(session, test_user, test_workspace, today):
     await ex.example(session, test_user, test_workspace)
     await ex.settings(session, test_workspace, method="median")

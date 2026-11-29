@@ -246,7 +246,9 @@ days / 90, on top of the schedules). One exceptional expense moves both for mont
   without it, budgets when in the view, and the estimate is added as spending only (no estimated income). So it
   can be combined with "Include budgets". A history line is counted at most once, in the first of: a schedule
   carries it (an active rule's row, a parcel of an installment series with parcels to come), the user marked it,
-  its category is excluded, its category is budgeted while budgets are in the view.
+  its category is excluded, its category is budgeted while budgets are in the view. A payment typed by hand
+  that matches an active outgoing rule (upstream's predictive test `_is_manual_bill_payment`: same merchant name,
+  amount within its margin) is the rule's bill, so it counts as scheduled in both engines.
 - **Exclusions never write to a transaction or category.** A mark is a row in `forecast_transaction_exclusions`
   (unique per transaction, deleted with it); category exclusions likewise. Both also apply to `securo`, which then
   averages without them; no report of the past reads them.

@@ -3,7 +3,8 @@
 
 Synthetic only: invented names and round amounts, a throwaway login for the local stack. Covers what the
 forecast features need: accounts of each kind, posted history, pending rows (past and future), recurring
-schedules, an installment series, transfers (past and future) and budgets (recurring and month-specific).
+schedules, an installment series, transfers (past and future), budgets (recurring and month-specific) and one
+exceptional expense (the outlier month the F-003 estimate methods are tested against).
 Dates are relative to today, so the Cash Flow report always has a past and a future.
 Stdlib only. Usage: seed.py --base-url http://127.0.0.1:18000
 """
@@ -94,6 +95,7 @@ def main() -> int:
     salary, rent, groceries = category("Salary"), category("Rent"), category("Groceries")
     dining, transport, subscriptions = category("Restaurants"), category("Transport"), category("Subscriptions")
     electronics, insurance = category("Electronics"), category("Insurance")
+    events = category("Events")
 
     counts: dict[str, int] = {}
 
@@ -117,6 +119,9 @@ def main() -> int:
             when = month_day(today, back, day)
             if when <= today:
                 tx(acct, desc, amount, when, kind, cat)
+
+    # One exceptional expense two months ago: the month a mean is distorted by and a median is not (F-003).
+    tx(checking, "Synthetic Wedding catering", "2400.00", month_day(today, 2, 14), "debit", events)
 
     # Pending rows: one not yet cleared by the bank, two scheduled in the future.
     tx(card, "Synthetic Bistro (pending)", "48.20", today - timedelta(days=1), "debit", dining, "pending")

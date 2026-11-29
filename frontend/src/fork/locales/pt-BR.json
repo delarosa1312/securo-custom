@@ -277,6 +277,10 @@
       "previewSecuro": "O cálculo próprio do Securo, como sem esta configuração. Categorias e transações fora da estimativa continuam valendo.",
       "previewBudgets": "Ligue Incluir estimativa para contar o que resta dos seus orçamentos.",
       "saved": "Configuração da estimativa salva"
+    },
+    "mark": {
+      "label": "Deixar fora das previsões",
+      "hint": "Uma despesa excepcional: continua nos relatórios e no histórico, mas a estimativa de gastos a ignora."
     }
   }
 }
