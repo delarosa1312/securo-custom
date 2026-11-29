@@ -7,7 +7,7 @@ apply). The deletes themselves stay upstream's `DELETE /api/transactions/{id}`. 
 from __future__ import annotations
 
 import uuid
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -42,7 +42,7 @@ async def delete_impact(
 @router.get("/{transaction_id}/delete-scope", response_model=DeletionRead)
 async def delete_scope(
     transaction_id: uuid.UUID,
-    apply_to: str = Query(..., pattern="^(future|all)$"),
+    apply_to: Literal["future", "all"] = Query(...),
     ctx: WorkspaceContext = Depends(current_workspace),
     session: AsyncSession = Depends(get_async_session),
 ):
