@@ -130,6 +130,8 @@ async def resync_after_delete(
                 )
                 .order_by(Transaction.installment_number, Transaction.id)
                 .with_for_update()
+                # The session keeps objects across commits: a parcel the delete kept must be read as now stored.
+                .execution_options(populate_existing=True)
             )
             rows = list(result.scalars().all())
             figures = series_figures(rows)

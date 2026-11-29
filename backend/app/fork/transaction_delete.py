@@ -36,13 +36,14 @@ from app.services import transaction_service
 
 NOT_FOUND = "Transaction not found"
 MORTGAGE = "Remove the mortgage breakdown on its bank payment instead"
-NOT_IN_A_SCOPE = "Not a parcel of an installment purchase; it is deleted on its own"
 NOT_A_SERIES = (
     "Not a parcel of an installment purchase made in Securo; delete it on its own with propose_delete_transaction"
 )
 NOTHING_PENDING = "No parcel still to come (pending, dated after today, not marked paid) from this one on"
 OTHER_WORKSPACE_LEG = "The other leg of this transfer is in another workspace; it cannot be deleted from here"
 _ON_ITS_OWN = "Delete it on its own with propose_delete_transaction if it was cancelled too."
+# The screen preview (#44) names no MCP tool.
+_ON_ITS_OWN_SCREEN = "Delete it on its own if it was cancelled too."
 
 # Side effects a preview names, by code. The ones in _PROTECTED keep a parcel out of a cancellation.
 WARNINGS = {
@@ -114,7 +115,7 @@ async def _counterparts(session: AsyncSession, workspace_id: uuid.UUID, rows: li
     return legs
 
 
-def _not_cancellable(row: Transaction, today: date) -> str | None:
+def _not_cancellable(row: Transaction, today: date, on_its_own: str = _ON_ITS_OWN) -> str | None:
     """Why a parcel is not one still to come (the screen's scope delete rule, #44), or None when it is."""
     why = installments.why_kept(row, today)
     if why == installments.POSTED:
@@ -123,11 +124,11 @@ def _not_cancellable(row: Transaction, today: date) -> str | None:
             "(delete a posted one on its own with propose_delete_transaction)"
         )
     if why == installments.PAID:
-        return f"Parcel {row.installment_number} is marked paid. {_ON_ITS_OWN}"
+        return f"Parcel {row.installment_number} is marked paid. {on_its_own}"
     if why == installments.PAST_DATED:
         return (
             f"Parcel {row.installment_number} is dated {row.date.isoformat()}, today or earlier, so it may already "
-            f"be on a bill. {_ON_ITS_OWN}"
+            f"be on a bill. {on_its_own}"
         )
     return None
 
@@ -242,10 +243,10 @@ async def plan_scope(
 ) -> DeletePlan:
     """What ``DELETE /api/transactions/{id}?apply_to=future|all`` removes (#44): the parcels still to come in the
     range and their transfer legs; the parcels of the range that stay. Reads only; the delete picks again under its
-    lock, so a parcel paid meanwhile is kept."""
+    lock, so a parcel paid meanwhile is kept. A row outside a series is deleted on its own, as upstream does."""
     anchor = await _row(session, workspace_id, transaction_id)
     if not transaction_service._is_installment(anchor):
-        raise DeleteRefused(NOT_IN_A_SCOPE)
+        return await plan_delete(session, workspace_id, transaction_id)
     rows = await transaction_service._get_series_transactions(session, workspace_id, anchor, apply_to)
     today = app_today()
     targets = installments.still_to_come(rows, today)
@@ -254,12 +255,13 @@ async def plan_scope(
     if any(row.source == MORTGAGE_PRINCIPAL_SOURCE for row in targets):
         raise DeleteRefused(MORTGAGE)
     deleted = [*targets, *await _counterparts(session, workspace_id, targets)]
-    chosen = {row.id for row in targets}
-    kept = [row for row in rows if row.id not in chosen]
+    # A kept parcel that is a deleted parcel's transfer leg goes with it, so it is listed once, as deleted.
+    gone = {row.id for row in deleted}
+    kept = [row for row in rows if row.id not in gone]
     held = {
         row.id: reason
         for row in kept
-        if row.status == "pending" and (reason := _not_cancellable(row, today)) is not None
+        if row.status == "pending" and (reason := _not_cancellable(row, today, _ON_ITS_OWN_SCREEN)) is not None
     }
     return DeletePlan(
         target=anchor,
