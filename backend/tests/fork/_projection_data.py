@@ -153,6 +153,15 @@ async def _foreign_pending(b: Base):
     await b.txn(usd, "10", date(2026, 11, 25), status="pending", amount_primary="50")
 
 
+async def _foreign_rate_moved(b: Base):
+    """#20: the rate moves from 5.00 to 6.00 today; past days at their own rate, the future at today's."""
+    usd = await data.account(b.session, b.user, b.ws, "USD", currency="USD")
+    await data.usd_rate(b.session, "BRL", "5", when=OPENED)
+    await data.usd_rate(b.session, "BRL", "6", when=data.TODAY)
+    await b.txn(usd, "100", OPENED, "credit", source="opening_balance", amount_primary="500")
+    await b.txn(usd, "10", date(2026, 11, 25), status="pending", amount_primary="50")
+
+
 async def _connected_pending(b: Base):
     from app.models.bank_connection import BankConnection
 
@@ -269,6 +278,7 @@ COMPONENTS = {
     "card_rule": _card_rule,
     "invoice_claim": _invoice_claim,
     "foreign_pending": _foreign_pending,
+    "foreign_rate_moved": _foreign_rate_moved,
     "connected_pending": _connected_pending,
     "pending_overdue_and_today": _pending_overdue_and_today,
     "month_edges": _month_edges,

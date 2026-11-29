@@ -113,3 +113,7 @@ baseline, which merge by hand in minutes). F-004 and F-005 share almost every re
 the other. F-006 touches every engine and starts after F-002, with its findings feeding F-003.
 F-007 (#10) touches `services/transaction_service.py` (scoped update and delete), `frontend/src/pages/dashboard.tsx`
 and `account-detail.tsx`; no migration.
+#20 (one exchange-rate rule, D-019) touches every engine like F-006 (`dashboard_service`, `report_service`,
+`transaction_calendar_service`, `budget_service`, `cashflow_forecast_service`), plus `api/accounts.py`,
+`mcp_server/tools/accounts.py`, `app/main.py`, `frontend/src/pages/reports.tsx`, `dashboard.tsx` and
+`components/transaction-calendar-view.tsx`; no migration.

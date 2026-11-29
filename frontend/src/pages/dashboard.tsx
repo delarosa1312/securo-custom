@@ -60,6 +60,7 @@ import { useIsMobile } from '@/hooks/use-mobile'
 import { useAuth } from '@/contexts/auth-context'
 import { WorkspaceContext } from '@/contexts/workspace-context'
 import { useCollectionFilter } from '@/contexts/collection-filter-context'
+import { FxRuleLine } from '@/fork/fx-projection'
 import { resolveDateFnsLocale } from '@/lib/date-fns-locale'
 import type { Rule, Transaction, TransactionApplyScope } from '@/types'
 import { formatCompactCurrency, formatCurrency, ltrAmount } from '@/lib/format'
@@ -1124,6 +1125,7 @@ export default function DashboardPage() {
                       </div>
                     )}
                   </div>
+                  <FxRuleLine accountIds={acctIds} locale={locale} dateLocale={dateLocale} className="mt-1.5 pt-1.5 border-t border-background/20 text-[11px]" />
                 </TooltipContent>
               </Tooltip>
             </p>

@@ -12,6 +12,7 @@ from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from app.api.accounts import router as accounts_router
 from app.fork.api.available_balance import router as fork_available_balance_router
 from app.fork.api.forecast_settings import router as fork_forecast_settings_router
+from app.fork.api.fx_projection import router as fork_fx_projection_router  # fork #20
 from app.fork.api.recurring_lifecycle import router as fork_recurring_lifecycle_router
 from app.fork.api.recurring_transfers import router as fork_recurring_transfers_router
 from app.fork.api.transaction_delete import router as fork_transaction_delete_router
@@ -267,6 +268,7 @@ app.include_router(connections_router)
 app.include_router(fork_recurring_transfers_router)
 app.include_router(fork_recurring_lifecycle_router)  # fork F-005: before recurring_router (/overdue)
 app.include_router(fork_forecast_settings_router)  # fork F-003
+app.include_router(fork_fx_projection_router)  # fork #20
 app.include_router(recurring_router)
 app.include_router(forecast_router)
 app.include_router(budgets_router)
