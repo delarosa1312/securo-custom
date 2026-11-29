@@ -46,6 +46,7 @@ from app.models.recurring_transaction import RecurringTransaction
 from app.models.transaction import Transaction
 from app.models.user import User
 from app.fiscal.registry import TaxIdKind, normalise_and_validate
+from app.fork import repeat_guard  # fork #33
 from app.schemas.budget import (
     BudgetCreate,
     BudgetUpdate,
@@ -808,6 +809,12 @@ def _budget_target(budget: Budget, category_name: str | None) -> dict[str, Any]:
         "`share_type='exact'` with an `amount` per line adding up to "
         "`amount`, or `'percent'` with `share_pct` adding up to 100. Cannot "
         "be combined with `group_id`."
+        # fork #33 (D-020)
+        "\n\nRepeats: the preview lists `already_recorded` (same account, type, "
+        "amount, currency, date and description) and `similar_recorded` (same "
+        "account, type and amount within 3 days). Apply refuses an exact repeat; "
+        "pass `allow_duplicate=true` only when the user confirms a second "
+        "identical transaction."
     ),
     parameters={
         "type": "object",
@@ -864,6 +871,7 @@ def _budget_target(budget: Budget, category_name: str | None) -> dict[str, Any]:
                 "additionalProperties": False,
             },
             "category_lines": _CATEGORY_LINES_FIELD,
+            "allow_duplicate": {"type": "boolean", "default": False},  # fork #33
             "apply": _APPLY_FIELD,
         },
         "required": ["description", "amount", "type", "account_id"],
@@ -887,6 +895,7 @@ async def propose_create_transaction(
     group_id: str | None = None,
     splits: dict[str, Any] | None = None,
     category_lines: dict[str, Any] | None = None,
+    allow_duplicate: bool = False,  # fork #33
     apply: bool = False,
 ) -> dict[str, Any]:
     ws_id = await resolve_workspace_id(session, ctx)
@@ -1047,6 +1056,14 @@ async def propose_create_transaction(
         "proposed": proposed,
         "apply_endpoint": "POST /api/transactions",
     }
+    # fork #33 (D-020): flag a row already recorded; an exact repeat is refused on apply.
+    repeats = await repeat_guard.find_repeats(
+        session, ws_id, account_id=acc.id, type_=type, amount=Decimal(str(amount)),
+        currency=proposed["currency"], on=target_date, description=proposed["description"],
+    )
+    preview.update(repeat_guard.preview_fields(repeats))
+    if _can_apply(ctx, apply) and not allow_duplicate and (refused := repeat_guard.refusal(repeats)):
+        return {**preview, "error": refused}
 
     if _can_apply(ctx, apply):
         # Re-shape splits for the service. The propose tool used `member_id`
