@@ -1,6 +1,7 @@
 """F-005: the whole series (change from a date, correct, end, delete, restore, delete permanently).
 Synthetic data; dates relative to today."""
 
+import uuid
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
@@ -15,7 +16,7 @@ from app.models.transaction import Transaction
 from app.schemas.recurring_transaction import RecurringTransactionCreate, RecurringTransactionUpdate
 from app.services import dashboard_service
 from app.services import recurring_transaction_service as service
-from tests.fork._lifecycle_data import ledger, linked_rows, month_day, schedule
+from tests.fork._lifecycle_data import ledger, linked_rows, month_day, other_workspace, schedule
 from tests.fork._transfer_data import account, transfer_schedule
 
 
@@ -345,3 +346,20 @@ async def test_a_duplicate_in_deleted_says_where_it_is(session, test_user, test_
     )
     with pytest.raises(service.RecurringConflictError, match="restore it"):
         await service.create_recurring_transaction(session, test_workspace.id, test_user.id, data)
+
+
+@pytest.mark.asyncio
+async def test_change_from_refuses_another_workspaces_category(session, test_user, test_workspace):
+    """Upstream's create and update refuse a category of another workspace (#1890); a change from a date too."""
+    from app.models.category import Category
+
+    checking = await account(session, test_user, test_workspace, "Checking")
+    rec = await schedule(session, test_user, test_workspace, checking, start=month_day(-2, 10), pointer=month_day(0, 10))
+    other = await other_workspace(session, test_user)
+    foreign = Category(id=uuid.uuid4(), user_id=test_user.id, workspace_id=other.id, name="Elsewhere")
+    session.add(foreign)
+    await session.flush()
+    with pytest.raises(ValueError, match="Category not found"):
+        await series.change_from(
+            session, test_workspace.id, rec.id, month_day(1, 10), _changes(category_id=str(foreign.id)), preview=True,
+        )
