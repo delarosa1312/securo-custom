@@ -160,18 +160,24 @@ here writes: no Save, no Redeploy, no Restart. The output prints no host name, c
 
 ```bash
 U=<service uuid>
-ids=$(docker ps -aq --filter "label=com.docker.compose.project=$U")
-[ -n "$ids" ] || ids=$(docker ps -aq --filter "name=$U")
+ids=$(docker ps -aq --filter "label=com.docker.compose.project=$U"); how=label
+[ -n "$ids" ] || { ids=$(docker ps -aq --filter "name=$U"); how=name; }
+echo "found by $how: $(echo $ids | wc -w) containers"
 for id in $ids; do
   img=$(docker inspect -f '{{.Image}}' "$id")
   docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}} | {{.Config.Image}} | {{.State.Status}} exit={{.State.ExitCode}}' "$id"
-  docker image inspect -f '    id={{.Id}} digest={{join .RepoDigests ","}} version={{index .Config.Labels "org.opencontainers.image.version"}} revision={{index .Config.Labels "org.opencontainers.image.revision"}}' "$img" 2>/dev/null || echo "    id=$img (image no longer on disk)"
+  docker image inspect -f '    id={{.Id}} digest={{join .RepoDigests ","}} {{with index .Config "Labels"}}version={{index . "org.opencontainers.image.version"}} revision={{index . "org.opencontainers.image.revision"}}{{end}}' "$img" 2>/dev/null || echo "    id=$img (image no longer on disk)"
 done
 c() { for id in $ids; do [ "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}}' "$id")" = "$1" ] && echo "$id"; done; }
 docker exec "$(c db)" psql -U postgres -d securo -Atc 'select version_num from alembic_version order by 1'
-docker exec "$(c backend)" alembic heads
+docker exec "$(c db)" psql -U postgres -d securo -Atc 'select count(*) from users'
 docker logs --tail 15 "$(c migrate)" 2>&1 | grep -E 'Running upgrade|Error' || echo "(no migration lines)"
 ```
+
+Not `alembic heads` or `alembic current` here: both load the app, which creates the instance secret when none is
+stored (found in the #40 review). The heads come from the image's `version=` and the release record instead.
+If `found by name` is printed, this Coolify does not label containers with the UUID: the label filters in the
+blocks below find nothing there, so use the containers' names (`docker ps --format '{{.Names}}' | grep "$U"`).
 
 How to read it:
 
@@ -179,6 +185,7 @@ How to read it:
   started from, and a `latest` pulled again since can point elsewhere. `migrate`, `backend`, `celery-worker`,
   `celery-beat` and `mcp-server` must show the same `id=`. Different ids: stop and ask, do not deploy over it.
 - `version=` is the upstream (or custom) version of that image; upstream and our images both carry it.
+- The user count: above 0 means the Service is on the volume that holds the data.
 - The `alembic_version` rows, against the heads of each version: upstream `124` = v0.21.0, `131` = v0.22.0,
   `135` = v0.23.0; a custom release's heads are in its record (`v0.22.0-custom.4`: `f004`; on v0.23.0 two rows,
   `135` and the fork head).
@@ -186,10 +193,12 @@ How to read it:
 | What the check shows | Meaning | Next |
 | --- | --- | --- |
 | one row `131`, every backend service `version=0.22.0`, same `id=` | stock v0.22.0, as the first custom release expects | go on with the steps below |
+| the rows are the heads of the custom release every backend service runs (`version=v0.22.0-custom.4` and `f004`; a `v0.23.0` release: `135` and its fork head) | production on that custom release | go on with the next release's upgrade |
 | one row `135`, `version=0.23.0` | stock v0.23.0 | wait for a `v0.23.0-custom.<n>` release; a `v0.22.0` custom image refuses this database (`Can't locate revision identified by '135'`, rehearsed) |
 | the row is the head of `version=`, but neither of the above | another stock version | stop and ask: no custom release has that base |
 | the row does not match `version=` (for example `135` with `0.22.0` images) | the database was migrated by a newer image than the one running now | stop and ask; do not deploy anything |
-| two rows, or a row that is no head listed here | a partial or foreign migration | stop and ask; see Recovery by database state |
+| two rows that are not a custom release's heads, or a row that is no head listed here | a partial or foreign migration | stop and ask; see Recovery by database state |
+| users `0` | the Service is not on production's data | stop and ask; deploy nothing |
 
 ### Before the first change (a look, no edits)
 
@@ -324,18 +333,22 @@ U=<service uuid>
 s() { docker ps -aq --filter "label=com.docker.compose.project=$U" --filter "label=com.docker.compose.service=$1"; }
 docker exec "$(s db)" psql -U postgres -d securo -Atc 'select version_num from alembic_version order by 1'
 docker ps -a --filter "label=com.docker.compose.project=$U" --format '{{.Label "com.docker.compose.service"}} | {{.Image}} | {{.Status}}'
-docker logs --tail 30 "$(s migrate)" 2>&1 | grep -E 'Running|Error|FAILED|Traceback'
+docker exec "$(s db)" psql -U postgres -d securo -Atc 'select count(*) from users'
+docker logs "$(s migrate)" > ~/securo-migrate-$(date +%Y%m%d-%H%M).log 2>&1; grep -E 'Running|Error|FAILED' ~/securo-migrate-*.log | tail -20
 docker exec "$(s db)" psql -U postgres -d securo -Atc "select pid, state, wait_event_type, now() - xact_start, left(query, 60) from pg_stat_activity where datname = 'securo' and pid <> pg_backend_pid()"
 ```
 
-Old heads: what the backup printed before the deploy. New heads: the release record's.
+The full `migrate` log is saved first because any Redeploy recreates the container and loses it. Old heads:
+what the backup printed before the deploy. New heads: the release record's.
 
 | `alembic_version` shows | `migrate` | What happened | Next |
 | --- | --- | --- | --- |
 | the old heads | exited with an error, other services `Created` | nothing was applied (rehearsed: a failure after `f001`, and one in upstream's `134` with two heads, both left the database identical) | put the previous images back (previous tag, or the pinned stock compose), Redeploy, Verify; read the error in `migrate`'s log before trying again |
 | the old heads | still running, the last query shows a `Lock` wait or a long statement | the run is waiting or working | wait; do not stop it |
 | the old heads | killed or gone (cancelled deploy, host restart) | the run's transaction is rolled back, but PostgreSQL can keep it and its locks until its current statement ends (rehearsed: the next run waited about 28 s, then finished normally) | when the last query no longer shows the old run, Redeploy (a new `migrate` starts over), or put the previous images back |
+| the new heads, but the user count is `0` | exited 0 | `migrate` built a new schema on an empty volume (rehearsed: it exits 0 and records the heads); production's data is not attached | stop and ask; no rollback, nothing to restore into this database |
 | the new heads | exited 0 | the migration is done; the problem is elsewhere | fix forward, or Rollback A (keeps entries) or B; never the previous tag alone |
+| `f000` (or `135` and `f000`), or the old heads, during a Rollback A | exited 0 earlier | a Rollback A stopped between its commands (each downgrade is one transaction: a failed one leaves the revision it started from) | finish it: run the remaining downgrade, then its step 2; or go back with `alembic upgrade heads` in a container of the release image |
 | a revision between: on the way from old to new, not one of the new heads (for example `f001` when the record says `f004`), or one line moved and the other not | exited with an error | a migration committed on its own, then a later step failed; objects of the failed step can exist without being recorded (rehearsed: `f001` plus an index from the failing step) | stop and ask; the way out is Rollback B. Neither a new `migrate` nor a downgrade knows about the half-made objects |
 | a revision the running images do not know (fork heads with stock images; `135` with `0.22.0` images) | `Can't locate revision identified by ...`, others `Created` | an older tag was put back after a successful migration; the database is fine (rehearsed) | put the release's tag back, Redeploy, then Rollback A or B |
 | nothing, `relation "alembic_version" does not exist`, or `database "securo" does not exist` | any | the Service is on a new, empty volume: a new resource or a renamed volume | stop and ask; production's data is not in this database; do not let `migrate` run on it |
@@ -353,8 +366,8 @@ compose and the commands are the return to stock below.
 
 Only when the release record offers it: the release brought no upstream migration, and for a return to stock
 upstream's line is still where the fork root was added. Rehearsed (#40): back to stock `v0.22.0` from
-`v0.22.0-custom.4`, back to stock `v0.23.0` from a two-head database (`135` and `f004`, a simulation of a
-`v0.23.0` release), and from `v0.22.0-custom.4` to stock `v0.23.0` (downgrade to `131`, then stock `v0.23.0`'s
+`v0.22.0-custom.4`, back to stock `v0.23.0` from a two-head database (`135` and `f004`, with the migration files
+of the `v0.23.0` sync, #25), and from `v0.22.0-custom.4` to stock `v0.23.0` (downgrade to `131`, then stock `v0.23.0`'s
 `migrate` runs `132` to `135`); every row entered after the deploy stayed. Not by downgrade: from a `v0.23.0`
 custom release back to stock `v0.22.0` (it would undo upstream's `132` to `135` and their data): Rollback B.
 
@@ -363,8 +376,9 @@ What a return to stock loses or changes:
 - Gone with their columns and tables: the per-account "include in available balance" switches, the spending
   estimate settings and exclusions, the occurrence ledger, recurring transfer destinations.
 - Stock misreads three kinds of rows (rehearsed with stock's own recurring generator): an active recurring
-  transfer becomes a plain monthly debit on its source account, with no credit on the destination; a future date
-  skipped on the custom release is written again when it comes due; a schedule in the trash shows as Inactive.
+  transfer becomes a plain monthly debit on its source account, with no credit on the destination; a date after
+  a schedule's next due date that was skipped, or recorded or edited ahead, on the custom release is written
+  again by stock when it comes due (a recorded one then shows twice); a schedule in the trash shows as Inactive.
   Transfer pairs written before the rollback stay correct.
 
 Before step 1, with the custom release still running, list those rows (read-only; `s` as in Recovery by database
@@ -381,14 +395,15 @@ union all select 'trashed', r.description, r.deleted_at::date::text from recurri
 ```
 
 In the custom app, switch off each `transfer` schedule (rehearsed: stock then wrote nothing for it; record those
-transfers by hand in stock). After the return, delete the row stock writes on each `future skipped` date, and
-delete `trashed` schedules in stock if they should not show. Nothing listed: nothing to do.
+transfers by hand in stock). After the return, delete the row stock writes on each `future ...` date (skipped,
+generated or overridden), and delete `trashed` schedules in stock if they should not show. Nothing listed:
+nothing to do.
 
 To keep a transfer running in stock, which has no recurring transfers: two schedules with the same amount, day
 and frequency, from the switched-off schedule's next date: a debit on the source account and a credit on the
-destination. Each month stock then writes two rows that are not linked as a transfer, so its reports count one
-as spending and the other as income; balances stay right. Or enter each month's transfer by hand as a transfer,
-which links the pair.
+destination, both in a category with "Treat as transfer" switched on (Categories, edit), so stock's reports
+count them neither as spending nor as income. The two rows stock writes each month are not linked as one
+transfer; balances stay right. Or enter each month's transfer by hand as a transfer, which links the pair.
 
 1. With the new release still running, in any running container of its backend image (Terminal > `backend`; if
    the backend is the part that fails, `celery-worker` or `mcp-server`, which share the image), the commands of the
@@ -396,9 +411,10 @@ which links the pair.
    `alembic downgrade fork@f000` then `alembic downgrade fork@f000-1` (removes the empty fork root, leaving
    upstream's line as it was: `131` on a `v0.22.0` release, `135` on a `v0.23.0` one). Always with `fork@`: a bare
    `f000-1` also undoes upstream migrations newer than `131` (rehearsed on two heads: `135` to `132` went too),
-   and `fork@base` walks into upstream's line (D-003; rehearsed: it undid `135` to `132` and left ours). `alembic
-   current` must then show the previous release's heads. Over SSH instead of the Terminal: `docker exec $(c
-   celery-worker) alembic downgrade fork@f000`, with `c` from the Backups section.
+   and `fork@base` walks into upstream's line (D-003; on two heads Alembic plans it down to upstream's first
+   migration, the whole schema). `alembic current` must then show the previous release's heads. Over SSH instead
+   of the Terminal: `docker exec $(c celery-worker) alembic downgrade fork@f000`, with `c` from the Backups
+   section. No container of the release image running at all: stop and ask (Rollback B does not need one).
 2. Right away (the running new images now see a schema without their columns): previous custom release: set
    `SECURO_CUSTOM_TAG` to it and Redeploy; back to stock: Edit Compose File, paste your pinned private copy of the
    stock compose, Save, remove `SECURO_CUSTOM_TAG`, Redeploy.
@@ -406,46 +422,83 @@ which links the pair.
 
 ### B: restore the pre-deploy dump (anything entered after the dump is lost)
 
-Over SSH, in `~/securo-backups`, with `c` and `DB` as in the Backups section. Each step must print its `ok`;
-until step 3 nothing live has changed, so a failure there leaves production as it was. From step 2 until the
-Redeploy after step 4 the app is down. Rehearsed (#40) on a Compose project shaped like the Coolify Service, with
-these commands as written: the database and both volumes came back equal to the backup, and the entries, the
-upload and the knowledge file added after it were gone.
+Over SSH, in `~/securo-backups`, in two parts pasted one at a time. Each part runs in `( ... )` and stops at the
+first failure with a `STOP:` line saying where it stopped and what is live. Part 1 changes nothing live: the app
+keeps running while the dump is restored into a side database. Part 2 stops the app, swaps the databases and
+restores the volumes; the app is down from part 2 until the Redeploy after it. Rehearsed (#40) on a Compose
+project shaped like the Coolify Service, both parts pasted as written: the database and both volumes came back
+equal to the backup; a wrong file name, a leftover database and a missing side database each stopped before
+anything live changed.
+
+Part 1, check and restore aside (the app keeps running):
 
 ```bash
-umask 077; U=<service uuid>; F=<the backup name>; cd ~/securo-backups
+umask 077; U=<service uuid>; F=<the backup name, without .dump>; cd ~/securo-backups
 c() { docker ps -q --filter "label=com.docker.compose.project=$U" --filter "label=com.docker.compose.service=$1"; }
-DB=$(c db)
-# 0. No leftover from an earlier rollback: this must print nothing (else drop or rename it first, see below).
-docker exec "$DB" psql -U postgres -Atc "select datname from pg_database where datname in ('securo_restore', 'securo_before_rollback')"
-# 1. Check the files, then restore into a side database while the app still runs.
-docker exec -i "$DB" pg_restore -f /dev/null < "$F.dump" && echo "dump ok"
-for v in attachments agent_knowledge; do [ ! -e "$F-$v.tgz" ] || { gzip -t "$F-$v.tgz" && tar -tzf "$F-$v.tgz" > /dev/null && echo "$v ok"; }; done
-docker exec "$DB" createdb -U postgres securo_restore
-docker exec -i "$DB" pg_restore -U postgres -d securo_restore --exit-on-error < "$F.dump" && echo "restore ok"
-# 2. Stop the app; the list must show only db and redis.
-for s in frontend mcp-server celery-beat celery-worker backend; do id=$(c $s); [ -z "$id" ] || docker stop "$id"; done
-docker ps --filter "label=com.docker.compose.project=$U" --format '{{.Label "com.docker.compose.service"}}'
-# 3. Swap: the live database becomes securo_before_rollback, the restored one securo.
-docker exec "$DB" psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
-  -c "select pg_terminate_backend(pid) from pg_stat_activity where datname = 'securo' and pid <> pg_backend_pid()" \
-  -c 'alter database securo rename to securo_before_rollback' -c 'alter database securo_restore rename to securo'
-docker exec "$DB" psql -U postgres -d securo -Atc 'select version_num from alembic_version'   # the backup's revision
-# 4. Volumes, from the archives checked in step 1.
-for v in attachments agent_knowledge; do
-  [ -e "$F-$v.tgz" ] || continue
-  vol=$(docker volume ls -q --filter "label=com.docker.compose.project=$U" | grep "_$v\$")
-  docker run --rm -i -v "$vol:/dst" --entrypoint sh pgvector/pgvector:pg16 -c 'find /dst -mindepth 1 -delete && tar -C /dst -xzf -' < "$F-$v.tgz" && echo "$v restored"
-done
+vol() { docker volume ls -q --filter "label=com.docker.compose.project=$U" | grep "_$1\$"; }
+(
+  DB=$(c db); [ -n "$DB" ] || { echo "STOP: no running db container"; exit 1; }
+  [ -s "$F.dump" ] || { echo "STOP: no $F.dump in $(pwd)"; exit 1; }
+  left=$(docker exec "$DB" psql -U postgres -Atc "select string_agg(datname, ' ') from pg_database where datname in ('securo_restore', 'securo_before_rollback')")
+  [ -z "$left" ] || { echo "STOP: leftover database: $left (see below); nothing changed"; exit 1; }
+  docker exec -i "$DB" pg_restore -f /dev/null < "$F.dump" || { echo "STOP: dump unreadable; nothing changed"; exit 1; }
+  for v in attachments agent_knowledge; do
+    [ -e "$F-$v.tgz" ] || continue
+    { gzip -t "$F-$v.tgz" && tar -tzf "$F-$v.tgz" > /dev/null; } || { echo "STOP: $v archive unreadable; nothing changed"; exit 1; }
+    [ -n "$(vol $v)" ] || { echo "STOP: no $v volume; nothing changed"; exit 1; }
+  done
+  docker exec "$DB" createdb -U postgres securo_restore || { echo "STOP: createdb failed; nothing changed"; exit 1; }
+  docker exec -i "$DB" pg_restore -U postgres -d securo_restore --exit-on-error < "$F.dump" ||
+    { docker exec "$DB" dropdb -U postgres securo_restore; echo "STOP: restore failed, side copy dropped; nothing changed"; exit 1; }
+  echo "PART 1 OK: side copy at $(docker exec "$DB" psql -U postgres -d securo_restore -Atc 'select string_agg(version_num, $$,$$) from alembic_version') with $(docker exec "$DB" psql -U postgres -d securo_restore -Atc 'select count(*) from users') users; production untouched"
+)
 ```
 
-If `restore ok` does not appear: `docker exec "$DB" dropdb -U postgres securo_restore`, do not Redeploy anything,
-and production is unchanged. After step 4, in Coolify, put back the previous images (previous tag, or the pinned
-stock compose) and Redeploy. Verify against the numbers noted before the deploy. Keep `securo_before_rollback`
-until you are sure, then `docker exec "$DB" dropdb -U postgres securo_before_rollback`. Step 0 matters: with an
-older `securo_before_rollback` still there, step 3's rename fails after step 2 has already stopped the app
-(rehearsed); the live database is untouched, then: drop the leftover `securo_restore`, Redeploy, and start again
-after step 0 passes.
+Only after `PART 1 OK`, part 2, swap (the app goes down):
+
+```bash
+(
+  DB=$(c db); [ -n "$DB" ] || { echo "STOP: no running db container"; exit 1; }
+  n=$(docker exec "$DB" psql -U postgres -Atc "select count(*) filter (where datname = 'securo_restore') || ' ' || count(*) filter (where datname = 'securo_before_rollback') from pg_database")
+  [ "$n" = "1 0" ] || { echo "STOP: run part 1 first (side copy, leftover: $n); nothing changed"; exit 1; }
+  for s in frontend mcp-server celery-beat celery-worker backend; do
+    id=$(c $s); [ -z "$id" ] || docker stop "$id" > /dev/null || { echo "STOP: could not stop $s; database unchanged; Redeploy"; exit 1; }
+  done
+  up=$(docker ps --filter "label=com.docker.compose.project=$U" --format '{{.Label "com.docker.compose.service"}}' | sort | tr '\n' ' ')
+  [ "$up" = "db redis " ] || { echo "STOP: still running: $up; database unchanged; Redeploy"; exit 1; }
+  docker exec "$DB" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -q \
+    -c "select pg_terminate_backend(pid) from pg_stat_activity where datname = 'securo' and pid <> pg_backend_pid()" \
+    -c 'alter database securo rename to securo_before_rollback; alter database securo_restore rename to securo' > /dev/null ||
+    { echo "STOP: swap failed; database unchanged; Redeploy"; exit 1; }
+  echo "swap ok: live database now at $(docker exec "$DB" psql -U postgres -d securo -Atc 'select string_agg(version_num, $$,$$) from alembic_version')"
+  for v in attachments agent_knowledge; do
+    [ -e "$F-$v.tgz" ] || continue
+    docker run --rm -i -v "$(vol $v):/dst" --entrypoint sh pgvector/pgvector:pg16 -c 'find /dst -mindepth 1 -delete && tar -C /dst -xzf -' < "$F-$v.tgz" ||
+      { echo "STOP: $v not restored; the database is already the backup's: run this part's volume loop again, or undo below"; exit 1; }
+    echo "$v restored"
+  done
+  echo "PART 2 OK"
+)
+```
+
+After `PART 2 OK`: in Coolify, put back the previous images (previous tag, or the pinned stock compose) and
+Redeploy. Verify against the numbers noted before the deploy. Keep `securo_before_rollback` until you are sure,
+then `docker exec "$(c db)" dropdb -U postgres securo_before_rollback`.
+
+A leftover from an earlier rollback stops part 1. Look at it before removing it: `securo_restore` is a side copy
+from an unfinished part 1 (`dropdb` it); `securo_before_rollback` is the live database from before an earlier
+rollback (drop it only once that rollback is settled).
+
+Undo after the swap (back to the database from before the rollback; the volumes stay as restored): stop the app
+as in part 2, then
+
+```bash
+docker exec "$(c db)" psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
+  -c "select pg_terminate_backend(pid) from pg_stat_activity where datname = 'securo' and pid <> pg_backend_pid()" \
+  -c 'alter database securo rename to securo_from_backup; alter database securo_before_rollback rename to securo'
+```
+
+and Redeploy the images that ran before the rollback.
 
 ## Upgrade checklist (every release)
 
