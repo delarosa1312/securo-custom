@@ -317,6 +317,7 @@ purchase lands on its bill's due date like the rows. Cash mode, the default, is 
 the chart on cash dates, would undo an upstream fix and grow the patch; it stays one revert plus that hook away.
 
 Redundant since this sync: F-004's transfer amount check, now refused first by upstream's schema (retired). A
-consequence for later syncs: the fork's copies of upstream checks (F-005's successor validation repeats
-`create_recurring_transaction`'s) must be compared with upstream's at every sync; this one lacked the new
-workspace-category check (#1890), added here.
+consequence for later syncs: the fork's copies of upstream code (F-005's successor validation repeats
+`create_recurring_transaction`'s checks, its recorded row repeats `generate_pending`'s, F-003's history repeats the
+estimate's read) must be compared with upstream's at every sync; this one lacked the workspace-category rule (#1890),
+the viewer's currency (#1849) and the amount bound (#1873), added here.

@@ -69,7 +69,8 @@ async def scheduled_balance_moves(
     ``rates`` is the caller's `RateBook`, so the chart resolves each currency pair once (upstream #1894).
 
     In accrual mode the chart dates card spending on its bill's due date (upstream #1930); transfer-like
-    rules and transfer legs stay on their own date, as the chart's rows do.
+    rules and transfer legs stay on their own date. Upstream moves a transfer-like card debit's row to the
+    due date; its scheduled occurrence stays here (a known limit, PROJECTIONS.md).
     """
     from decimal import Decimal
 
