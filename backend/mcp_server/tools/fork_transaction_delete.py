@@ -1,24 +1,23 @@
-"""Fork #33 MCP tools: delete one transaction, cancel the pending parcels of an installment purchase.
+"""Fork #33 MCP tools: delete one transaction, cancel the parcels still to come of an installment purchase.
 
 Proposals as everywhere else: the first call previews and writes nothing, ``apply=true`` from an external client
-after the user confirms runs upstream's delete service (``app/fork/transaction_delete.py`` picks the rows).
+after the user confirms runs upstream's delete service. Preview and apply are the REST routes' own
+(``app/fork/transaction_delete_actions.py``).
 """
 
 from __future__ import annotations
 
 import uuid
+from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.fork import transaction_delete as deletion
-from app.models.account import Account
-from app.models.transaction import Transaction
-from app.services import transaction_service
+from app.fork import transaction_delete_actions as actions
 from mcp_server.auth import CallContext
 from mcp_server.registry import tool
-from mcp_server.tools._helpers import num, parse_uuid, resolve_workspace_id
+from mcp_server.tools._helpers import parse_uuid, resolve_workspace_id
 from mcp_server.tools.proposals import _APPLY_FIELD, _PROPOSAL_PREFACE, _can_apply
 
 _ID = {"type": "string", "format": "uuid"}
@@ -31,48 +30,15 @@ def _uuid(value: Any) -> uuid.UUID | None:
         return None
 
 
-async def _account_names(session: AsyncSession, rows: list[Transaction]) -> dict[uuid.UUID, str]:
-    ids = {row.account_id for row in rows}
-    found = await session.execute(select(Account.id, Account.name).where(Account.id.in_(ids)))
-    return {account_id: name for account_id, name in found.all()}
-
-
-def _row(row: Transaction, accounts: dict[uuid.UUID, str], warnings: dict[uuid.UUID, list[str]]) -> dict[str, Any]:
-    out: dict[str, Any] = {
-        "id": str(row.id),
-        "date": row.date.isoformat(),
-        "description": row.description,
-        "amount": num(row.amount),
-        "currency": row.currency,
-        "type": row.type,
-        "status": row.status,
-        "account": accounts.get(row.account_id),
-    }
-    if row.installment_number is not None:
-        out["parcel"] = f"{row.installment_number}/{row.total_installments}"
-    codes = warnings.get(row.id)
-    if codes:
-        out["warnings"] = [deletion.WARNINGS[code] for code in codes]
-    return out
-
-
-async def _preview(session: AsyncSession, plan: deletion.DeletePlan, kind: str) -> dict[str, Any]:
-    accounts = await _account_names(session, [*plan.deleted, *plan.kept])
-    out: dict[str, Any] = {
-        "kind": kind,
-        "deleted": [_row(row, accounts, plan.warnings) for row in plan.deleted],
-    }
-    if plan.kept:
-        out["kept"] = [_row(row, accounts, {}) for row in plan.kept]
-        for item, row in zip(out["kept"], plan.kept):
-            if row.id in plan.held:
-                item["note"] = plan.held[row.id]
-    if plan.after:
-        out["series_after"] = [
-            {"parcels": item.count, "total": num(item.total), "reads": f"{item.count} charges totaling {item.total}"}
-            for item in plan.after
-        ]
-    return out
+def _plain(value: Any) -> Any:
+    """Amounts as numbers, as the other proposal tools return them."""
+    if isinstance(value, Decimal):
+        return float(value)
+    if isinstance(value, dict):
+        return {key: _plain(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_plain(item) for item in value]
+    return value
 
 
 @tool(
@@ -103,24 +69,15 @@ async def propose_delete_transaction(
     if tx_id is None:
         return {"error": deletion.NOT_FOUND}
     try:
-        plan = await deletion.plan_delete(session, ws_id, tx_id)
+        preview = _plain(await actions.preview_delete(session, ws_id, tx_id))
     except deletion.DeleteRefused as exc:
         return {"error": str(exc)}
-    preview = {
-        **await _preview(session, plan, "delete_transaction"),
-        "apply_endpoint": f"DELETE /api/transactions/{tx_id}",
-    }
     if not _can_apply(ctx, apply is True):
         return preview
-    # Upstream's service reads the row under its lock; emptying the identity map makes that read return what is
-    # stored now, not the preview's objects as loaded (the session does not expire them on commit).
-    session.expunge_all()
     try:
-        deleted = await transaction_service.delete_transaction(session, tx_id, ws_id, "this")
+        await actions.apply_delete(session, ws_id, tx_id)
     except ValueError as exc:
         return {**preview, "error": str(exc)}
-    if not deleted:
-        return {**preview, "error": deletion.NOT_FOUND}
     return {**preview, "applied": True}
 
 
@@ -166,32 +123,13 @@ async def propose_cancel_installments(
         return {"error": deletion.NOT_FOUND}
     picked = None if chosen is None else [value for value in chosen if value is not None]
     try:
-        plan = await deletion.plan_cancel(session, ws_id, anchor, picked)
+        preview = _plain(await actions.preview_cancel(session, ws_id, anchor, picked))
     except deletion.DeleteRefused as exc:
         return {"error": str(exc)}
-    ids = [str(row.id) for row in plan.deleted]
-    preview = {
-        **await _preview(session, plan, "cancel_installments"),
-        "amount_cancelled": num(sum(row.amount for row in plan.deleted)),
-        "apply_endpoint": "POST /api/transactions/bulk-delete",
-        "apply_body": {"transaction_ids": ids},
-    }
     if not _can_apply(ctx, apply is True):
         return preview
-    # Picked again under the series lock, and the response describes that pick: a parcel posted since is kept.
     try:
-        locked = await deletion.plan_cancel(session, ws_id, anchor, picked, lock=True)
-        targets = [row.id for row in locked.deleted]
-        result = {
-            **await _preview(session, locked, "cancel_installments"),
-            "amount_cancelled": num(sum(row.amount for row in locked.deleted)),
-            "applied": True,
-            "deleted_ids": sorted(str(value) for value in targets),
-        }
-        # Upstream's service and the recompute read whole rows; they must not get the objects loaded above.
-        session.expunge_all()
-        await transaction_service.bulk_delete_transactions(session, ws_id, targets)
-    except (deletion.DeleteRefused, ValueError) as exc:
-        await session.rollback()
+        done = await actions.apply_cancel(session, ws_id, anchor, picked)
+    except ValueError as exc:  # DeleteRefused included
         return {**preview, "error": str(exc)}
-    return result
+    return {**_plain(done), "apply_endpoint": preview["apply_endpoint"], "apply_body": preview["apply_body"]}

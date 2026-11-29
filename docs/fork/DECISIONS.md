@@ -327,5 +327,8 @@ only for MCP:
   the service's locked read would otherwise get the preview's copy (a transfer linked meanwhile would lose only one
   leg). A transfer whose other leg is in another workspace is refused: upstream finds the leg by pair id alone.
   PostgreSQL tests hold these races.
+- Over REST the same code answers `GET /api/transactions/{id}/delete-impact` (the preview of upstream's delete) and
+  `POST /api/transactions/{id}/cancel-installments` (with `preview`), so the cancellation's rules are not MCP's
+  alone; plain `bulk-delete` stays upstream's "Delete selected".
 - No refund action and no new model: a credit in the purchase's category plus the cancellation nets the purchase
   to 0.00 in every view. A refund-to-purchase link would need a table of its own (findings on #33).
