@@ -432,3 +432,26 @@ Decision:
 
 Consequence: a release whose migrations commit on their own must say so in its record, and its rollback is
 Rollback B. The custom path on v0.23.0 was tested with #25's migration files before that sync was merged.
+
+## D-025 Paying off an installment purchase: one parcel carries the payment, the parcels still to come go (2026-11-30, #27)
+
+Paying off early took two steps by hand (delete the later parcels, then edit the one that carries the payment). One
+action now does both in one database transaction, with a preview first:
+
+- From a pending parcel's edit dialog, "Pay off remaining" (Q43, Q44; MCP `propose_pay_off_installments`, REST
+  `POST /api/transactions/{id}/pay-off`). The parcel becomes posted on the payment date (today by default, never
+  after today or before the purchase) with the amount paid (by default itself plus the parcels removed; less for a
+  discount, more for fees). The parcels after it that are still to come (pending, dated after today, not marked
+  paid, as in D-020 and #44) are deleted through upstream's bulk delete; the others are listed under "Stays" with
+  the reason. The purchase then reads true (Q26).
+- Only from a parcel still to come (Q46): one dated today or earlier may already be on a bill, so the refusal names
+  the next parcel to pay off from. Only a purchase made in Securo: a bank reports its own payoff.
+- The apply re-picks the parcels with the series locked and must match the preview's `transaction_ids`; any change
+  meanwhile refuses with nothing written. A group split or a split across categories on the paying parcel is
+  rescaled to the amount paid, the cents left over on the largest part.
+- Q45, upstream's scoped edit: an amount sent back unchanged (the form's echo) is no longer copied to the other
+  parcels with "All installments"; a typed new amount still is. Upstream's own test now expects that.
+
+Consequence: no posted parcel and no parcel on a bill already is removed by a payoff, and history is never
+rewritten. Known limit: attachment files of the removed parcels are deleted from storage by upstream's delete
+before the database commit, so an abort after that point cannot bring them back.
