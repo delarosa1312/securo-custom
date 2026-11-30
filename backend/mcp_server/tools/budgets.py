@@ -15,7 +15,7 @@ from mcp_server.tools._helpers import num, parse_date, resolve_workspace_id
     name="get_budget_vs_actual",
     description=(
         "For each budgeted category in the given month, return budget amount, "
-        "actual spending, and the variance. Defaults to the current month. "
+        "actual spending, and what remains. Defaults to the current month. "
         "actual_amount is posted spending net of refunds; projected_amount adds what is still scheduled; "
         "remaining is the budget less projected_amount, never below zero."
     ),
@@ -50,7 +50,8 @@ async def get_budget_vs_actual(
             "actual_amount": num(d.get("actual_amount")),
             "projected_amount": num(projected),
             "percentage_used": d.get("percentage_used"),
-            "remaining": num(max(budget - projected, 0)) if budget is not None and projected is not None else None,
+            # A budget saved as 0 is no budget (the Budgets page shows none), so nothing "remains" of it.
+            "remaining": num(max(budget - projected, 0)) if budget and projected is not None else None,
             "currency": d.get("currency"),
         })
     return {"month": target.isoformat(), "items": items, "total": len(items)}

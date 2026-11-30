@@ -90,6 +90,15 @@ class CashFlowEstimate:
         async def convert_latest(amount: Decimal, currency: str):
             return Decimal(str(await to_primary(amount, currency)))
 
+        from app.fork.fx_projection_hooks import TodayRates, _at_today
+
+        today_rates = TodayRates(session)
+
+        async def convert_today(amount: Decimal, currency: str):
+            if currency == primary_currency:
+                return amount
+            return await _at_today(session, today_rates, amount, currency, primary_currency)
+
         result = await service.build_plan(
             session, workspace_id, self.settings, today, end, primary_currency,
             service.HistoryScope(
@@ -100,6 +109,7 @@ class CashFlowEstimate:
             budget_plan=budget_plan,
             skip_row=await service.manual_payment_matcher(session, workspace_id, convert_latest, account_ids),
             user_id=self.user_id,
+            convert_today=convert_today,
         )
         self.explanation = result.explanation
         if account_ids is not None and self.settings.method == "fixed":
@@ -203,6 +213,10 @@ class PredictiveEstimate:
             converted, _ = await convert_or_none(session, amount, currency, base_currency, today)
             return converted
 
+        async def convert_today(amount: Decimal, currency: str):
+            converted, _ = await convert_or_none(session, amount, currency, base_currency, today, allow_fetch=False)
+            return converted
+
         detected_keys = {
             item.normalized_key.lower() for item in detected_items if item.direction == outflow_direction
         }
@@ -221,6 +235,7 @@ class PredictiveEstimate:
             convert, convert_latest, await service.active_rule_ids(session, workspace_id, manual_recurring_ids),
             skip_row=skip_row,
             user_id=user_id,
+            convert_today=convert_today,
         )
         self.daily = dict(result.daily)
         if budget_plan is not None:

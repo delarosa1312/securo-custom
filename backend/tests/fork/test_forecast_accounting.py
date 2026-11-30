@@ -201,7 +201,7 @@ async def test_mcp_budget_comparison_matches_rest(client, auth_headers, session,
             assert (item["actual_amount"], item["projected_amount"], item["percentage_used"]) == (
                 float(row["actual_amount"]), float(row["projected_amount"]), row["percentage_used"]), (month, name)
             assert item["budget_amount"] == (None if budget is None else float(budget))
-            expected = None if budget is None else float(max(budget - D(row["projected_amount"]), 0))
+            expected = None if not budget else float(max(budget - D(row["projected_amount"]), 0))
             assert item["remaining"] == expected, (month, name)
 
 
