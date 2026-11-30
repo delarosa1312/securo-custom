@@ -25,7 +25,7 @@ describe('clearing a recurring end date from a proposal', () => {
   it.each([
     ['update_recurring_transaction', 'Synthetic Gym'],
     ['update_recurring_transfer', 'Savings plan'],
-  ])('%s shows the end date it removes and sends end_date null', async (kind, description) => {
+  ] as const)('%s shows the end date it removes and sends end_date null', async (kind, description) => {
     updateRecurring.mockReset()
     updateRecurring.mockResolvedValue({ id: 'rec-1' })
     const { user } = renderWithProviders(
