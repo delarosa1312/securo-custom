@@ -31,11 +31,16 @@ _FREQUENCIES = ("monthly", "weekly", "biweekly", "quarterly", "semiannual", "yea
 _WEEKEND = ("none", "previous_friday", "next_monday")
 _SERIES_NAMESPACE = uuid.UUID("6f0c5a52-3c55-4a4f-9a54-1f6e0b7f2a04")
 
-STALE_SERIES = "This series changed since it was previewed (or does not exist): preview again"
+STALE_SERIES = "This series changed since it was previewed: preview again"
+SERIES_NOT_FOUND = "Transfer series not found"
 
 
 class ConversionConflict(Exception):
-    """The series is gone or changed, or the schedule would duplicate an existing one."""
+    """The series changed since its preview, or the schedule would duplicate an existing one."""
+
+
+class SeriesNotFound(LookupError):
+    """No transfers of this workspace ever made this series (unknown id, or another workspace's)."""
 
 
 @dataclass
@@ -74,6 +79,23 @@ class Preview:
 
 def _normalized(description: str) -> str:
     return " ".join((description or "").lower().split())
+
+
+def _anchor(source_id: uuid.UUID, destination_id: uuid.UUID, description: str) -> bytes:
+    """First half of a series id: what the series is (its accounts and description), not which transfers.
+
+    It survives a change to the members, so an id whose members changed is told apart from one that never
+    belonged to this workspace. The variant and version bits of a UUIDv8 are set here and in ``_series_id``.
+    """
+    head = bytearray(uuid.uuid5(_SERIES_NAMESPACE, f"{source_id}|{destination_id}|{_normalized(description)}").bytes[:8])
+    head[6] = (head[6] & 0x0F) | 0x80
+    return bytes(head)
+
+
+def _series_id(source_id: uuid.UUID, destination_id: uuid.UUID, description: str, pair_ids) -> uuid.UUID:
+    tail = bytearray(uuid.uuid5(_SERIES_NAMESPACE, ",".join(sorted(str(p) for p in pair_ids))).bytes[8:])
+    tail[0] = (tail[0] & 0x3F) | 0x80
+    return uuid.UUID(bytes=_anchor(source_id, destination_id, description) + bytes(tail))
 
 
 def _fit(dates: list[date]) -> Optional[tuple[str, str, date, list[date]]]:
@@ -168,10 +190,9 @@ async def preview(session: AsyncSession, workspace_id: uuid.UUID) -> Preview:
             continue
         frequency, weekend, nominal_start, nominal = fitted
         cross = source.currency != destination.currency
-        ids = sorted(str(p.pair_id) for p in members)
         series.append(
             Series(
-                series_id=uuid.uuid5(_SERIES_NAMESPACE, ",".join(ids)),
+                series_id=_series_id(source_id, destination_id, members[0].debit.description, [p.pair_id for p in members]),
                 description=members[0].debit.description,
                 source=source,
                 destination=destination,
@@ -187,6 +208,42 @@ async def preview(session: AsyncSession, workspace_id: uuid.UUID) -> Preview:
         )
     series.sort(key=lambda s: (s.start_date, s.description))
     return Preview(series=series, left_alone=left_alone)
+
+
+async def _anchored_here(session: AsyncSession, workspace_id: uuid.UUID, series_id: uuid.UUID) -> bool:
+    """Whether any transfer pair of this workspace, in any state, has the accounts and description of the id."""
+    credit = aliased(Transaction)
+    keys = (
+        await session.execute(
+            select(Transaction.account_id, credit.account_id, Transaction.description)
+            .join(credit, credit.transfer_pair_id == Transaction.transfer_pair_id)
+            .where(
+                Transaction.workspace_id == workspace_id,
+                credit.workspace_id == workspace_id,
+                Transaction.transfer_pair_id.is_not(None),
+                Transaction.type == "debit",
+                credit.type == "credit",
+            )
+            .distinct()
+        )
+    ).all()
+    wanted = series_id.bytes[:8]
+    return any(_anchor(source, destination, description) == wanted for source, destination, description in keys)
+
+
+async def locate(session: AsyncSession, workspace_id: uuid.UUID, series_id: Optional[uuid.UUID]) -> Series:
+    """The previewed series with this id, as it is now.
+
+    Raises ``SeriesNotFound`` when no transfer of this workspace has its accounts and description (a made-up id
+    or another workspace's), and ``ConversionConflict`` when they exist but no longer form this series.
+    """
+    if series_id is not None:
+        found = next((s for s in (await preview(session, workspace_id)).series if s.series_id == series_id), None)
+        if found is not None:
+            return found
+        if await _anchored_here(session, workspace_id, series_id):
+            raise ConversionConflict(STALE_SERIES)
+    raise SeriesNotFound(SERIES_NOT_FOUND)
 
 
 async def apply(
@@ -212,9 +269,7 @@ async def apply(
         _find_duplicate_recurring,
     )
 
-    found = next((s for s in (await preview(session, workspace_id)).series if s.series_id == series_id), None)
-    if found is None:
-        raise ConversionConflict(STALE_SERIES)
+    found = await locate(session, workspace_id, series_id)
     if open_ended and end_date is not None:
         raise ValueError("Give an end date or open_ended, not both")
     if end_date is not None and end_date < found.last_nominal:
