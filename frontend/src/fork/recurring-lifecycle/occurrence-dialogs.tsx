@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
@@ -119,8 +119,20 @@ export function OccurrencesDialog({
                 </tr>
               </thead>
               <tbody>
-                {data.map((occurrence) => (
-                  <tr key={`${occurrence.recurring_id}-${occurrence.nominal_date}`} className="border-b border-border last:border-0" data-testid="occurrence-row">
+                {data.map((occurrence, index) => (
+                  <Fragment key={`${occurrence.recurring_id}-${occurrence.nominal_date}`}>
+                  {index > 0 && data[index - 1].recurring_id !== occurrence.recurring_id && (
+                    <tr className="border-b border-border" data-testid="occurrence-part-change">
+                      <td colSpan={4} className="py-1.5 text-xs text-muted-foreground">
+                        {t('fork.recurringLifecycle.occurrences.changedFrom', {
+                          date: showDate(partOf(occurrence).start_date, dateLocale, true),
+                          amount: mask(signedAmount(partOf(occurrence).amount, partOf(occurrence).currency, partOf(occurrence).type, locale, transfer(occurrence))),
+                          frequency: t(`fork.recurringLifecycle.occurrences.every.${partOf(occurrence).frequency}`),
+                        })}
+                      </td>
+                    </tr>
+                  )}
+                  <tr className="border-b border-border last:border-0" data-testid="occurrence-row">
                     <td className="py-2 tabular-nums">
                       {showDate(occurrence.date, dateLocale, true)}
                       {occurrence.date !== occurrence.nominal_date && (
@@ -173,6 +185,7 @@ export function OccurrencesDialog({
                       </div>
                     </td>
                   </tr>
+                  </Fragment>
                 ))}
               </tbody>
             </table>

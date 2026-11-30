@@ -1,5 +1,6 @@
-// Fork #23: the Occurrences dialog of a split series lists every part's occurrences, each with its own amount, and
-// Skip, Undo skip and Edit act on the part the occurrence belongs to. Synthetic data.
+// Fork #23: the Occurrences dialog of a split series lists every part's occurrences in date order, each with its own
+// amount, a line where the values change, and Skip, Undo skip and Edit acting on the part the occurrence belongs to.
+// The row menu no longer repeats upstream's History button. Synthetic data.
 import { screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '@/test/utils'
@@ -12,6 +13,7 @@ vi.mock('@/hooks/use-display-locale', () => ({ useDisplayLocale: () => 'en-US', 
 vi.mock('@/hooks/use-privacy-mode', () => ({ usePrivacyMode: () => ({ mask: (value: string) => value }) }))
 
 import type { LifecycleRecurring } from './edit-scope'
+import { RowMenu } from './list-parts'
 import { OccurrencesDialog } from './occurrence-dialogs'
 
 const part = (id: string, amount: number, start: string, extra: Record<string, unknown> = {}) => ({
@@ -61,5 +63,40 @@ describe('Occurrences of a split series', () => {
     )
     const rows = await screen.findAllByTestId('occurrence-row')
     expect(within(rows[0]).queryByRole('button', { name: 'Undo skip' })).not.toBeInTheDocument()
+  })
+
+  it('marks where the values change, once, with the new part values', async () => {
+    renderWithProviders(
+      <OccurrencesDialog schedule={current} parts={[earlier, current]} canWrite onClose={() => {}} onRecord={() => {}} onLink={() => {}} />,
+    )
+    await screen.findAllByTestId('occurrence-row')
+    const lines = screen.getAllByTestId('occurrence-part-change')
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toHaveTextContent(/^Changed from Mar 10, 2027: .*\$1,600\.00 monthly$/)
+    const order = [...document.querySelectorAll('[data-testid="occurrence-row"], [data-testid="occurrence-part-change"]')]
+    expect(order.map((el) => el.getAttribute('data-testid'))).toEqual(['occurrence-row', 'occurrence-part-change', 'occurrence-row'])
+  })
+
+  it('shows no line for a series never split', async () => {
+    const alone = part('rec-c', 30, '2027-01-05', { description: 'Synthetic Gym' })
+    lifecycle.occurrences.mockResolvedValue([
+      occurrence('rec-c', '2027-01-05', '30.00', 'scheduled'),
+      occurrence('rec-c', '2027-02-05', '30.00', 'scheduled'),
+    ])
+    renderWithProviders(
+      <OccurrencesDialog schedule={alone} canWrite onClose={() => {}} onRecord={() => {}} onLink={() => {}} />,
+    )
+    expect(await screen.findAllByTestId('occurrence-row')).toHaveLength(2)
+    expect(screen.queryByTestId('occurrence-part-change')).not.toBeInTheDocument()
+  })
+})
+
+describe('Row menu', () => {
+  it('has no Price history item: upstream History button opens it', async () => {
+    const { user } = renderWithProviders(<RowMenu rt={current} canWrite onAction={() => {}} />)
+    await user.click(screen.getByTestId('recurring-row-menu'))
+    const items = await screen.findAllByRole('menuitem')
+    expect(items.map((item) => item.textContent)).toEqual(['Edit', 'Occurrences', 'Pause', 'End series...', 'Delete'])
+    expect(screen.queryByTestId('recurring-menu-priceHistory')).not.toBeInTheDocument()
   })
 })

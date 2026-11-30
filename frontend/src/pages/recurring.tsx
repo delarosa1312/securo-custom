@@ -179,7 +179,6 @@ function RecurringTab() {
     canWrite,
     schedules: allRecurring,
     onEdit: (rt) => { setEditing(rt); setDialogOpen(true) },
-    onPriceHistory: setHistorySeries,
     onEditDone: () => { setDialogOpen(false); setEditing(null) },
   })
 

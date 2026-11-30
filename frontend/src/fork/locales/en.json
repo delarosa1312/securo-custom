@@ -79,7 +79,6 @@
       "open": "Actions for {{description}}",
       "edit": "Edit",
       "occurrences": "Occurrences",
-      "priceHistory": "Price history",
       "pause": "Pause",
       "resume": "Resume",
       "end": "End series...",
@@ -124,7 +123,16 @@
       "record": "Record",
       "link": "Link a transaction",
       "skipped": "Occurrence skipped",
-      "unskipped": "Skip undone"
+      "unskipped": "Skip undone",
+      "changedFrom": "Changed from {{date}}: {{amount}} {{frequency}}",
+      "every": {
+        "weekly": "weekly",
+        "biweekly": "every 2 weeks",
+        "monthly": "monthly",
+        "quarterly": "quarterly",
+        "semiannual": "every 6 months",
+        "yearly": "yearly"
+      }
     },
     "record": {
       "titleEdit": "Edit the {{date}} occurrence",
