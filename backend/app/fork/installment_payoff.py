@@ -1,7 +1,7 @@
 """#27: pay off the rest of an installment purchase in one action, for the REST route
 (``app/fork/api/installment_payoff.py``) and the MCP tool (``mcp_server/tools/fork_installment_payoff.py``).
 
-The parcel chosen (pending) carries the payment: it is posted with the amount paid and the date paid. The parcels
+The parcel chosen (one still to come, Q46) carries the payment: it is posted with the amount paid and the date paid. The parcels
 after it that are still to come (pending, dated after today, not marked paid: the #33/#44 rule, Q34) are removed.
 A later parcel posted, marked paid or dated today or earlier stays, listed with the reason. Earlier parcels are not
 touched. The count and total follow the parcels left (Q26): "Synthetic Desk" 5 x 100.00 paid off at 2/5 for 400.00
@@ -64,6 +64,13 @@ _STAYS = {
 }
 
 
+# Why the chosen parcel cannot carry the payoff (Q46), by installment_lifecycle.why_kept code.
+_NOT_FROM_HERE = {
+    installments.PAST_DATED: "Dated today or earlier, so it may already be on a bill",
+    installments.PAID: "Marked paid",
+}
+
+
 class PayoffRefused(ValueError):
     """A payoff this module will not write; the message says why."""
 
@@ -113,15 +120,24 @@ async def plan_payoff(
         raise PayoffRefused(NOT_A_SECURO_SERIES)
     if anchor.status != "pending":
         raise PayoffRefused(NOT_PENDING)
-
     today = app_today()
+    later = [row for row in series if (row.installment_number or 0) > anchor.installment_number]
+    # Q46: only from a parcel still to come; one dated today or earlier may already be on a bill.
+    why = installments.why_kept(anchor, today)
+    if why is not None:
+        following = installments.still_to_come(later, today)
+        where = (
+            f"pay off from {following[0].installment_number}/{following[0].total_installments}" if following
+            else "no installment after it is still to come"
+        )
+        raise PayoffRefused(f"{_NOT_FROM_HERE[why]}; {where}")
+
     paid_on = paid_on or today
     if paid_on > today:
         raise PayoffRefused(FUTURE_DATE)
     if anchor.installment_purchase_date is not None and paid_on < anchor.installment_purchase_date:
         raise PayoffRefused(BEFORE_PURCHASE)
 
-    later = [row for row in series if (row.installment_number or 0) > anchor.installment_number]
     removed = installments.still_to_come(later, today)
     warnings = await deletion.warnings_for(session, [anchor, *removed])
     for row in [anchor, *removed]:

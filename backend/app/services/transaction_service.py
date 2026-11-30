@@ -2588,9 +2588,9 @@ async def update_transaction(
         rows = await _get_series_transactions(
             session, workspace_id, transaction, apply_to, for_update=True
         )
-        scoped_update = {
-            k: v for k, v in update_data.items() if k in installment_scoped_fields
-        }
+        scoped_update = fork_installments.scoped_fields(  # fork #27 (Q45)
+            transaction, {k: v for k, v in update_data.items() if k in installment_scoped_fields}
+        )
 
     # Validate every scoped row before any mutation, including unsplitting.
     # Mortgage principal entries remain owned by their payment breakdown.

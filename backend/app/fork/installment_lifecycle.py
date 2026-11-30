@@ -5,6 +5,7 @@
   cancelled from parcel 8 reads 1/7 to 7/7, 7 charges totaling 1050. Parcels are never renumbered.
 - A "This and future" edit leaves a later parcel already posted (paid ahead) at its amount and its split across
   categories (Q25); its other fields still follow. "All installments" still reaches every parcel because it says so.
+  An amount the user did not change is not sent to the other parcels at all (Q45, #27).
   A synchronized parcel is not skipped: upstream refuses an edit that would change its amount, before anything is
   written.
 
@@ -33,6 +34,8 @@ logger = logging.getLogger(__name__)
 
 # The fields that make up a parcel's amount; a posted parcel keeps all of them together.
 _AMOUNT_FIELDS = frozenset({"amount", "currency", "amount_primary", "fx_rate_used"})
+# The ones an unchanged echo drops (Q45); the currency still travels, as upstream checks it on every parcel.
+_ECHOED_AMOUNTS = frozenset({"amount", "amount_primary", "fx_rate_used"})
 
 
 def _paid_ahead(row: Transaction, apply_to: str) -> bool:
@@ -45,6 +48,17 @@ def sibling_update(row: Transaction, scoped_update: dict[str, Any] | None, apply
     if _paid_ahead(row, apply_to):
         return {key: value for key, value in update.items() if key not in _AMOUNT_FIELDS}
     return update
+
+
+def scoped_fields(anchor: Transaction, scoped_update: dict[str, Any]) -> dict[str, Any]:
+    """What a scoped edit sends to the other parcels (Q45, #27): the edit dialog sends the opened row back whole, so
+    an amount field equal to the opened parcel's own is an echo, not an edit, and is not sent. A purchase whose
+    parcels differ (one paid off, one edited alone) keeps them on a rename with "All installments"; a typed new
+    amount still reaches every parcel in the scope (Q25)."""
+    return {
+        key: value for key, value in scoped_update.items()
+        if not (key in _ECHOED_AMOUNTS and value == getattr(anchor, key))
+    }
 
 
 def takes_new_split(row: Transaction, anchor_id: uuid.UUID, apply_to: str) -> bool:

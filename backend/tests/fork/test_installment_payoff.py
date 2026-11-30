@@ -238,3 +238,49 @@ async def test_mcp_previews_then_applies(session, test_user, test_workspace, ext
     assert {(r.total_installments, r.installment_total_amount) for r in left} == {(2, Decimal("480.00"))}
     again = await REGISTRY[TOOL].handler(session=session, ctx=ext, transaction_id=str(rows[1].id))
     assert again == {"error": "Only a pending installment can carry the payoff"}
+
+
+async def test_only_from_a_parcel_still_to_come(client, auth_headers, session, test_user, test_workspace):
+    """Q46: a pending parcel dated today or earlier may already be on a bill; one marked paid is paid."""
+    rows = await _desk(session, test_user, test_workspace)
+    rows[1].date = app_today() - timedelta(days=1)
+    rows[2].is_paid = True
+    await session.commit()
+    for row, detail in (
+        (rows[1], "Dated today or earlier, so it may already be on a bill; pay off from 4/5"),
+        (rows[2], "Marked paid; pay off from 4/5"),
+    ):
+        response = await client.post(_url(row), headers=auth_headers, json={"preview": True})
+        assert (response.status_code, response.json()["detail"]) == (400, detail)
+    rows[3].status = rows[4].status = "posted"
+    await session.commit()
+    response = await client.post(_url(rows[1]), headers=auth_headers, json={"preview": True})
+    assert response.json()["detail"] == (
+        "Dated today or earlier, so it may already be on a bill; no installment after it is still to come"
+    )
+
+
+async def test_an_all_installments_rename_keeps_the_payment(client, auth_headers, session, test_user, test_workspace):
+    """Q45: the dialog sends the opened row's amount back; an unchanged amount is not sent to the other parcels."""
+    rows = await _desk(session, test_user, test_workspace)
+    body = (await client.post(_url(rows[1]), headers=auth_headers, json={"preview": True})).json()
+    assert (await client.post(_url(rows[1]), headers=auth_headers, json=body["apply_body"])).status_code == 200
+
+    renamed = await client.patch(
+        f"/api/transactions/{rows[0].id}", headers=auth_headers,
+        json={"description": "Synthetic Standing Desk", "amount": "100.00", "apply_to": "all"},
+    )
+    assert renamed.status_code == 200, renamed.text
+    left = await series_rows(session, test_workspace, rows[0].installment_series_id)
+    assert [(r.description, r.amount) for r in left] == [
+        ("Synthetic Standing Desk", Decimal("100.00")), ("Synthetic Standing Desk", Decimal("400.00")),
+    ]
+    assert {r.installment_total_amount for r in left} == {Decimal("500.00")}
+
+    # A typed new amount with "All installments" still reaches every parcel (Q25).
+    typed = await client.patch(
+        f"/api/transactions/{rows[0].id}", headers=auth_headers, json={"amount": "120.00", "apply_to": "all"}
+    )
+    assert typed.status_code == 200, typed.text
+    left = await series_rows(session, test_workspace, rows[0].installment_series_id)
+    assert [r.amount for r in left] == [Decimal("120.00"), Decimal("120.00")]

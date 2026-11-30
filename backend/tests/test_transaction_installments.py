@@ -572,10 +572,13 @@ async def test_unchanged_anchor_amount_resyncs_when_sibling_changes(
         TransactionUpdate(amount=Decimal("100.00"), apply_to=scope),
     )
 
+    # fork #27 (Q45): the anchor's own amount sent back unchanged is not an edit, so the other parcel keeps 175.00.
+    amounts = []
     for row in series:
         await session.refresh(row)
-        assert row.amount == Decimal("100.00")
-        assert row.installment_total_amount == Decimal("200.00")
+        amounts.append(row.amount)
+        assert row.installment_total_amount == Decimal("275.00")
+    assert amounts == [Decimal("100.00"), Decimal("175.00")]
 
 
 @pytest.mark.asyncio
