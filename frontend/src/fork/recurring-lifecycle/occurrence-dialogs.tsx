@@ -1,5 +1,5 @@
-import { Fragment, useState } from 'react'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { Fragment, useEffect, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -68,6 +68,7 @@ export function OccurrencesDialog({
   const dateLocale = useDateLocale()
   const { mask } = usePrivacyMode()
   const refresh = useRefreshAfterLifecycle()
+  const queryClient = useQueryClient()
   const { data, isPending, isError } = useQuery({
     queryKey: ['recurring', 'lifecycle', 'occurrences', schedule?.id],
     queryFn: () => recurringLifecycle.occurrences(schedule!.id),
@@ -82,17 +83,27 @@ export function OccurrencesDialog({
     },
     onError: (err) => toast.error(extractApiError(err, t('common.error'))),
   })
-  const partOf = (occurrence: Occurrence): LifecycleRecurring =>
-    parts.find((part) => part.id === occurrence.recurring_id) ?? schedule!
-  const editable = (occurrence: Occurrence) => canWrite && schedule != null && !partOf(occurrence).deleted_at
+  const partOf = (occurrence: Occurrence): LifecycleRecurring | undefined =>
+    occurrence.recurring_id === schedule?.id ? schedule : parts.find((part) => part.id === occurrence.recurring_id)
+  // A part the page's list does not have yet (split from the chat or by another member): refresh the list, and
+  // offer nothing on its rows until it arrives, rather than act on the wrong part.
+  const missingPart = Boolean(data?.some((occurrence) => !partOf(occurrence)))
+  useEffect(() => {
+    if (missingPart) queryClient.invalidateQueries({ queryKey: ['recurring'] })
+  }, [missingPart, queryClient])
+  const editable = (occurrence: Occurrence) => {
+    const part = partOf(occurrence)
+    return canWrite && part != null && !part.deleted_at
+  }
   const target = (occurrence: Occurrence): OccurrenceTarget => ({
-    schedule: partOf(occurrence),
+    schedule: partOf(occurrence)!,
     nominalDate: occurrence.nominal_date,
     date: occurrence.date,
     amount: occurrence.amount,
     destinationAmount: occurrence.destination_amount,
   })
-  const transfer = (occurrence: Occurrence) => isTransferSchedule(partOf(occurrence))
+  const shownPart = (occurrence: Occurrence): LifecycleRecurring => partOf(occurrence) ?? schedule!
+  const transfer = (occurrence: Occurrence) => isTransferSchedule(shownPart(occurrence))
 
   return (
     <Dialog open={Boolean(schedule)} onOpenChange={(open) => { if (!open) onClose() }}>
@@ -121,13 +132,13 @@ export function OccurrencesDialog({
               <tbody>
                 {data.map((occurrence, index) => (
                   <Fragment key={`${occurrence.recurring_id}-${occurrence.nominal_date}`}>
-                  {index > 0 && data[index - 1].recurring_id !== occurrence.recurring_id && (
+                  {index > 0 && data[index - 1].recurring_id !== occurrence.recurring_id && partOf(occurrence) && (
                     <tr className="border-b border-border" data-testid="occurrence-part-change">
                       <td colSpan={4} className="py-1.5 text-xs text-muted-foreground">
                         {t('fork.recurringLifecycle.occurrences.changedFrom', {
-                          date: showDate(partOf(occurrence).start_date, dateLocale, true),
-                          amount: mask(signedAmount(partOf(occurrence).amount, partOf(occurrence).currency, partOf(occurrence).type, locale, transfer(occurrence))),
-                          frequency: t(`fork.recurringLifecycle.occurrences.every.${partOf(occurrence).frequency}`),
+                          date: showDate(shownPart(occurrence).start_date, dateLocale, true),
+                          amount: mask(signedAmount(shownPart(occurrence).amount, shownPart(occurrence).currency, shownPart(occurrence).type, locale, transfer(occurrence))),
+                          frequency: t(`fork.recurringLifecycle.occurrences.every.${shownPart(occurrence).frequency}`),
                         })}
                       </td>
                     </tr>
@@ -140,7 +151,7 @@ export function OccurrencesDialog({
                       )}
                     </td>
                     <td className="py-2 tabular-nums">
-                      {mask(signedAmount(occurrence.amount, partOf(occurrence).currency, partOf(occurrence).type, locale, transfer(occurrence)))}
+                      {mask(signedAmount(occurrence.amount, shownPart(occurrence).currency, shownPart(occurrence).type, locale, transfer(occurrence)))}
                     </td>
                     <td className="py-2">
                       <span className={cn('text-[11px] font-semibold px-2 py-0.5 rounded-full border', STATE_STYLE[occurrence.state])}>

@@ -125,3 +125,78 @@ async def test_other_workspace_series_is_not_found(client, auth_headers, session
     assert rest.status_code == 404
     mcp = await REGISTRY["list_recurring_occurrences"].handler(session=session, ctx=ext_ctx, recurring_id=str(current))
     assert mcp == {"error": lifecycle.NOT_FOUND}
+
+
+# --- edges (review) -------------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_three_parts_list_in_date_order_from_any_part(client, auth_headers, session, test_user, test_workspace):
+    first, second, _ = await _split_rent(session, test_user, test_workspace)
+    third = await series.change_from(
+        session, test_workspace.id, second, month_day(4, 10),
+        RecurringTransactionUpdate.model_validate({"amount": "1700.00"}), preview=False,
+    )
+    assert third.schedule is not None
+    third_id = third.schedule.id
+    await session.commit()
+    listings = [
+        (await client.get(f"/api/recurring-transactions/{rec_id}/occurrences", headers=auth_headers)).json()
+        for rec_id in (first, second, third_id)
+    ]
+    assert listings[0] == listings[1] == listings[2]
+    by_date = _by_date(listings[0])
+    assert by_date[month_day(3, 10).isoformat()]["recurring_id"] == str(second)
+    assert (by_date[month_day(4, 10).isoformat()]["recurring_id"], Decimal(by_date[month_day(4, 10).isoformat()]["amount"])) == (
+        str(third_id), Decimal("1700.00")
+    )
+    dates = [item["nominal_date"] for item in listings[0]]
+    assert dates == sorted(dates) and len(dates) == len(set(dates))
+
+
+@pytest.mark.asyncio
+async def test_the_cap_keeps_the_earliest_across_parts(client, auth_headers, session, test_user, test_workspace):
+    checking = await account(session, test_user, test_workspace, "Checking")
+    start = month_day(1, 1)
+    gym = await schedule(
+        session, test_user, test_workspace, checking, start=start, frequency="weekly", amount="30.00",
+        description="Synthetic Gym",
+    )
+    gym_id, ws_id = gym.id, test_workspace.id
+    await session.commit()
+    result = await series.change_from(
+        session, ws_id, gym_id, start + timedelta(weeks=8),
+        RecurringTransactionUpdate.model_validate({"amount": "35.00"}), preview=False,
+    )
+    assert result.schedule is not None
+    await session.commit()
+    listed = (await client.get(
+        f"/api/recurring-transactions/{gym_id}/occurrences",
+        params={"from": start.isoformat(), "to": (start + timedelta(weeks=100)).isoformat()}, headers=auth_headers,
+    )).json()
+    assert len(listed) == lifecycle.MAX_LISTED
+    assert [item["nominal_date"] for item in listed] == [
+        (start + timedelta(weeks=week)).isoformat() for week in range(lifecycle.MAX_LISTED)
+    ]
+    assert {item["recurring_id"] for item in listed[:8]} == {str(gym_id)}
+    assert {item["recurring_id"] for item in listed[8:]} == {str(result.schedule.id)}
+
+
+@pytest.mark.asyncio
+async def test_a_window_after_the_split_lists_only_the_later_part(client, auth_headers, session, test_user, test_workspace):
+    earlier, current, _ = await _split_rent(session, test_user, test_workspace)
+    listed = (await client.get(
+        f"/api/recurring-transactions/{earlier}/occurrences",
+        params={"from": month_day(2, 10).isoformat(), "to": month_day(5, 1).isoformat()}, headers=auth_headers,
+    )).json()
+    assert {item["recurring_id"] for item in listed} == {str(current)}
+
+
+@pytest.mark.asyncio
+async def test_a_deleted_series_still_lists_every_part(client, auth_headers, session, test_user, test_workspace):
+    earlier, current, first = await _split_rent(session, test_user, test_workspace)
+    trashed = await client.post(f"/api/recurring-transactions/{current}/trash", json={}, headers=auth_headers)
+    assert trashed.status_code == 200, trashed.text
+    listed = (await client.get(f"/api/recurring-transactions/{current}/occurrences", headers=auth_headers)).json()
+    assert {item["recurring_id"] for item in listed} == {str(earlier), str(current)}
+    assert _by_date(listed)[first.isoformat()]["state"] == "skipped"
