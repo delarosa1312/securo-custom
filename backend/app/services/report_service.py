@@ -1837,7 +1837,7 @@ async def get_cash_flow_report(
     baseline_lookback_days = 0
     # Fork F-003: a chosen estimate method keeps the rules and adds spending (app/fork).
     from app.fork.discretionary_estimate_hooks import CashFlowEstimate
-    fork_estimate = await CashFlowEstimate.start(session, workspace_id, baseline)
+    fork_estimate = await CashFlowEstimate.start(session, workspace_id, baseline, user_id)
 
     if baseline and not fork_estimate.layered:
         projections, baseline_lookback_days = await _get_baseline_projection(

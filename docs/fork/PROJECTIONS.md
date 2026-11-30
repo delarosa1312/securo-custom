@@ -13,7 +13,7 @@ comparison: what every view counts, the differences kept on purpose and why, and
 | Cash Flow report | Reports; `GET /api/reports/cash-flow`; MCP `get_cash_flow` | every open account, or the filter's | user's primary | past months walked back from today, future months walked forward |
 | Calendar | Transactions calendar; `GET /api/transactions/calendar` | every open account, or the filter's | user's primary | the month's grid |
 | Predictive forecast | MCP `get_cashflow_forecast` only (no screen) | included checking, savings and wallet accounts, plus open cards | workspace currency | today plus the horizon |
-| Budgets | Budgets page; `GET /api/budgets/comparison`, `/forecast` | every account | user's primary | per month |
+| Budgets | Budgets page (with an account collection its spending is the dashboard's spending by category); `GET /api/budgets/comparison`, `/forecast`; MCP `get_budget_vs_actual` | every account | user's primary | per month |
 | Upcoming | Dashboard widget; `GET /api/dashboard/projected-transactions` | every open account | item's own, plus primary | from the workspace's today for 30 days, `to` inclusive |
 
 ## What every balance view counts the same way

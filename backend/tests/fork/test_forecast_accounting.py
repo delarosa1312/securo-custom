@@ -170,16 +170,19 @@ async def test_estimate_with_budgets_matches_the_hand_figures(client, auth_heade
 
 
 @pytest.mark.asyncio
-@pytest.mark.xfail(strict=True, reason="#38 F1: the Budgets page reads spending-by-category, which ignores refunds")
 async def test_budgets_page_spending_nets_refunds(client, auth_headers, ws):
-    for month, expected in (("2026-11", {"Cleaning": 40, "Restaurants": 65, "Clothing": 200}),
-                            ("2026-12", {"Cleaning": 55})):
-        rows = _by_name(await _get(client, auth_headers, f"/api/dashboard/spending-by-category?month={month}-01"))
-        assert {name: rows[name]["projected_total"] for name in expected} == expected, month
+    # F1 (Q9): with every account the Budgets page shows the comparison's projected amount, net of refunds and
+    # reimbursements. The dashboard's spending by category (its donut) stays upstream's debits only.
+    for month, expected, debits in (("2026-11", {"Cleaning": 40, "Restaurants": 65, "Clothing": 200},
+                                     {"Cleaning": 70, "Restaurants": 105, "Clothing": 250}),
+                                    ("2026-12", {"Cleaning": 55}, {"Cleaning": 80})):
+        page = _by_name(await _get(client, auth_headers, f"/api/budgets/comparison?month={month}-01"))
+        assert {name: D(page[name]["projected_amount"]) for name in expected} == expected, month
+        donut = _by_name(await _get(client, auth_headers, f"/api/dashboard/spending-by-category?month={month}-01"))
+        assert {name: donut[name]["projected_total"] for name in debits} == debits, month
 
 
 @pytest.mark.asyncio
-@pytest.mark.xfail(strict=True, reason="#38 F2: MCP get_budget_vs_actual drops zero, scheduled and remaining")
 async def test_mcp_budget_comparison_matches_rest(client, auth_headers, session, test_user, ws):
     rest = _by_name(await _get(client, auth_headers, "/api/budgets/comparison?month=2026-12-01"))
     mcp = await REGISTRY["get_budget_vs_actual"].handler(session=session, ctx=_ctx(test_user), month="2026-12-01")
@@ -187,11 +190,22 @@ async def test_mcp_budget_comparison_matches_rest(client, auth_headers, session,
     assert restaurants["actual_amount"] == float(rest["Restaurants"]["actual_amount"]) == 0.0
     assert restaurants.get("projected_amount") == 205.0
     assert restaurants["remaining"] == 95.0
+    # Q47: every category carries the REST figures; remaining is the budget less the projection, floored at zero.
+    for month in ("2026-11-01", "2026-12-01"):
+        rest = _by_name(await _get(client, auth_headers, f"/api/budgets/comparison?month={month}"))
+        mcp = await REGISTRY["get_budget_vs_actual"].handler(session=session, ctx=_ctx(test_user), month=month)
+        assert set(_by_name(mcp["items"])) == set(rest)
+        for name, item in _by_name(mcp["items"]).items():
+            row = rest[name]
+            budget = None if row["budget_amount"] is None else D(row["budget_amount"])
+            assert (item["actual_amount"], item["projected_amount"], item["percentage_used"]) == (
+                float(row["actual_amount"]), float(row["projected_amount"]), row["percentage_used"]), (month, name)
+            assert item["budget_amount"] == (None if budget is None else float(budget))
+            expected = None if budget is None else float(max(budget - D(row["projected_amount"]), 0))
+            assert item["remaining"] == expected, (month, name)
 
 
 @pytest.mark.asyncio
-@pytest.mark.xfail(strict=True, reason="#38 F3: the estimate reads a later foreign row at its saved conversion "
-                                       "and a shared row at its full amount")
 async def test_estimate_alone_counts_december_as_the_cash_flow(client, auth_headers, ws):
     saved = await client.put("/api/forecast/settings", json={"method": "mean", "lookback_months": 2}, headers=auth_headers)
     assert saved.status_code == 200, saved.text
@@ -203,3 +217,6 @@ async def test_estimate_alone_counts_december_as_the_cash_flow(client, auth_head
     assert D(months["2026-12"]["scheduled"]) == D("215")
     assert D(months["2026-12"]["forecast"]) == D("40")
     assert _point(report, "2026-12-31")["value"] == 8235.0
+    # The predictive forecast reads the same rows the same way.
+    predictive = await _get(client, auth_headers, "/api/forecast/discretionary-estimate?view=predictive")
+    assert D({m["month"]: m for m in predictive["months"]}["2026-12"]["scheduled"]) == D("215")
