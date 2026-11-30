@@ -119,14 +119,14 @@ async def list_occurrences(
     ctx: WorkspaceContext = Depends(current_workspace),
     session: AsyncSession = Depends(get_async_session),
 ):
-    """The schedule's occurrences with their state (at most 60)."""
+    """The occurrences of the schedule's whole series with their state, each with its part's id (at most 60)."""
     today = app_today()
     start = from_date or today - timedelta(days=92)
     end = (to_date or today + timedelta(days=366)) + timedelta(days=1)
     if start >= end:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="from must not be after to")
     rec = await _schedule(session, ctx.workspace.id, recurring_id)
-    listed = await lifecycle.list_occurrences(session, rec, start, end, today)
+    _, listed = await series.series_occurrences(session, rec, start, end, today)
     return [OccurrenceRead(**vars(item)) for item in listed]
 
 
