@@ -335,5 +335,28 @@
     "similar": "Parecidas em até 3 dias",
     "addAnyway": "Adicionar mesmo assim",
     "addAnywayNote": "Uma transação idêntica já está registrada. \"Adicionar mesmo assim\" registra uma segunda."
+  },
+  "installmentPayoff": {
+    "action": "Quitar parcelas restantes",
+    "title": "Quitar parcelas restantes",
+    "description": "{{description}} em {{account}}. A parcela {{parcel}} é lançada com o valor pago; as parcelas depois dela são removidas.",
+    "descriptionNoAccount": "{{description}}. A parcela {{parcel}} é lançada com o valor pago; as parcelas depois dela são removidas.",
+    "nothingRemoved": "Nenhuma parcela depois dela ainda está por vir.",
+    "paidOn": "Pago em",
+    "amount": "Valor pago",
+    "invalidAmount": "Informe um valor maior que zero.",
+    "hint_one": "A parcela {{parcels}} é de {{total}}. Informe menos se teve desconto.",
+    "hint_other": "As parcelas {{parcels}} somam {{total}}. Informe menos se teve desconto.",
+    "range": "{{from}} a {{to}}",
+    "removed": "Removidas",
+    "after_one": "Depois: {{description}} {{parcel}}, {{count}} cobrança totalizando {{total}}.",
+    "after_other": "Depois: {{description}} {{parcel}}, {{count}} cobranças totalizando {{total}}.",
+    "before_one": "A parcela {{parcels}} não muda.",
+    "before_other": "As parcelas {{parcels}} não mudam.",
+    "confirm": "Quitar",
+    "done": "Parcelas quitadas",
+    "paymentWarning": {
+      "group_split": "Dividida com um grupo: as partes acompanham o valor pago."
+    }
   }
 }
