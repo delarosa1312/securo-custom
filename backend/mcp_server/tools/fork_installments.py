@@ -39,6 +39,10 @@ _SCOPES = {"this": "this", "future": "future", "this_and_future": "future", "all
 NOT_FOUND = "transaction not found"
 NOT_A_PARCEL = "this transaction is not part of an installment purchase; use propose_update_transaction"
 _SYNCED = "Cannot change amount or date on a synchronized transaction"
+# Upstream finds a bank purchase's other parcels by account, purchase date and count only, so a scoped edit could
+# reach another purchase made the same day; the screen edits these one at a time too.
+BANK_ONE_AT_A_TIME = "A parcel from a bank is edited on its own; use apply_to='this'"
+SPLIT_SIBLING = "An installment in this series is split across categories; edit it on its own"
 
 
 def _uuid(value: Any) -> uuid.UUID | None:
@@ -130,6 +134,10 @@ async def propose_create_installments(
     apply: bool = False,
 ) -> dict[str, Any]:
     ws_id = await resolve_workspace_id(session, ctx)
+    if type not in ("debit", "credit"):
+        return {"error": "type must be 'debit' or 'credit'"}
+    if not description.strip():
+        return {"error": "description cannot be empty"}
     acc_id, cat_id, payee = _uuid(account_id), _uuid(category_id), _uuid(payee_id)
     if acc_id is None or (category_id and cat_id is None) or (payee_id and payee is None):
         return {"error": "invalid id"}
@@ -205,8 +213,8 @@ async def propose_create_installments(
         "parcel only), 'future' (this one and the later ones) or 'all' (every parcel). transaction_id is a "
         "parcel. Description, amount (each parcel's), category, payee and notes can change; dates and status "
         "stay per parcel (propose_update_transaction or propose_post_installment). With 'future' a later "
-        "parcel already posted keeps its amount; its other fields follow. A bank-synchronized parcel's amount "
-        "cannot change. The preview lists each parcel that changes and the purchase's total after."
+        "parcel already posted keeps its amount; its other fields follow. A parcel from a bank is edited on its "
+        "own (apply_to='this') and its amount cannot change. The preview lists each parcel that changes and the purchase's total after."
     ),
     parameters={
         "type": "object",
@@ -249,6 +257,8 @@ async def propose_update_installments(
         return {"error": NOT_FOUND}
     if not transaction_service._is_installment(tx):
         return {"error": NOT_A_PARCEL}
+    if scope != "this" and tx.installment_series_id is None:
+        return {"error": BANK_ONE_AT_A_TIME}
 
     changes: dict[str, Any] = {}
     if description is not None:
@@ -288,6 +298,12 @@ async def propose_update_installments(
             kept_amount.append({**_parcel(row), "reason": "posted"})
         if row.source == "sync" and "amount" in row_changes and row_changes["amount"] != row.amount:
             return {"error": _SYNCED}
+        # Upstream refuses this on apply; say it before the user confirms.
+        if row.id != tx.id and row.has_category_lines and (
+            row_changes.get("category_id") is not None
+            or ("amount" in row_changes and row_changes["amount"] != row.amount)
+        ):
+            return {"error": SPLIT_SIBLING}
         if "amount" in row_changes:
             new_amount[row.id] = row_changes["amount"]
         changed.append({**_parcel(row), "changes": {

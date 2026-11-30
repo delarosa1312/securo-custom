@@ -88,6 +88,12 @@ async def test_create_refusals(session, test_user, test_workspace, ext):
     }
     assert "error" in await _call(CREATE)(session=session, ctx=ext, **{**ask, "installments": 1})
     assert (await _call(CREATE)(session=session, ctx=ext, **{**ask, "date": "12/12"})) == {"error": "invalid date"}
+    assert (await _call(CREATE)(session=session, ctx=ext, **{**ask, "type": "expense"})) == {
+        "error": "type must be 'debit' or 'credit'"
+    }
+    assert (await _call(CREATE)(session=session, ctx=ext, **{**ask, "description": "   "})) == {
+        "error": "description cannot be empty"
+    }
 
 
 async def test_this_and_future_leaves_a_paid_ahead_parcel_at_its_amount(session, test_user, test_workspace, ext):
@@ -172,13 +178,18 @@ async def test_a_synced_parcels_amount_is_refused_before_anything_is_written(ses
     ]
     session.add_all(phone)
     await session.commit()
-    refused = await _call(UPDATE)(session=session, ctx=ext, transaction_id=str(phone[1].id), apply_to="all", amount=70)
+    refused = await _call(UPDATE)(session=session, ctx=ext, transaction_id=str(phone[1].id), apply_to="this", amount=70)
     assert refused == {"error": "Cannot change amount or date on a synchronized transaction"}
+    # A bank parcel is edited on its own, as on screen: upstream would also reach a purchase made the same day.
+    for scope in ("all", "future"):
+        assert (await _call(UPDATE)(
+            session=session, ctx=ext, transaction_id=str(phone[1].id), apply_to=scope, description="Synthetic Mobile",
+        )) == {"error": "A parcel from a bank is edited on its own; use apply_to='this'"}
     renamed = await _call(UPDATE)(
-        session=session, ctx=ext, transaction_id=str(phone[1].id), apply_to="all", description="Synthetic Mobile",
+        session=session, ctx=ext, transaction_id=str(phone[1].id), apply_to="this", description="Synthetic Mobile",
         apply=True,
     )
-    assert renamed["applied"] is True and len(renamed["changed"]) == 3
+    assert renamed["applied"] is True and len(renamed["changed"]) == 1
     assert (await _call(POST)(session=session, ctx=ext, transaction_id=str(phone[2].id)))["error"] == refused["error"]
 
 
@@ -200,3 +211,47 @@ async def test_post_a_pending_parcel_today(session, test_user, test_workspace, e
     assert (await _call(POST)(session=session, ctx=ext, transaction_id=str(rows[4].id)))["error"] == (
         "this parcel is already posted"
     )
+
+
+async def test_a_split_sibling_is_refused_in_the_preview(session, test_user, test_workspace, ext):
+    from app.schemas.transaction_category_line import TransactionCategoryLineInput, TransactionCategoryLinesInput
+    from app.services import category_line_service
+    from tests.fork import _budget_data as data
+
+    acc = await card(session, test_user, test_workspace)
+    rows = await _laptop(session, test_user, test_workspace, acc)
+    office = await data.category(session, test_user, test_workspace, "Synthetic Office")
+    home = await data.category(session, test_user, test_workspace, "Synthetic Home")
+    rows[6].category_id = None
+    await category_line_service.replace_lines(session, rows[6], TransactionCategoryLinesInput(share_type="percent", lines=[
+        TransactionCategoryLineInput(category_id=office.id, share_pct=Decimal("60")),
+        TransactionCategoryLineInput(category_id=home.id, share_pct=Decimal("40")),
+    ]))
+    await session.commit()
+    before = await snapshot(session, test_workspace)
+    for ask in ({"category_id": str(office.id)}, {"amount": 140}):
+        assert (await _call(UPDATE)(session=session, ctx=ext, transaction_id=str(rows[3].id), apply_to="future", **ask)) == {
+            "error": "An installment in this series is split across categories; edit it on its own"
+        }
+    assert await snapshot(session, test_workspace) == before
+    renamed = await _call(UPDATE)(
+        session=session, ctx=ext, transaction_id=str(rows[3].id), apply_to="future", description="Synthetic Notebook",
+    )
+    assert len(renamed["changed"]) == 7
+
+
+async def test_update_and_post_do_not_reach_another_workspace(session, test_user, test_workspace, ext):
+    from app.models.workspace import Workspace
+
+    other = Workspace(id=uuid.uuid4(), name="Other synthetic workspace", created_by_user_id=test_user.id)
+    session.add(other)
+    await session.commit()
+    acc = await card(session, test_user, other)
+    rows = await _laptop(session, test_user, other, acc)
+    before = await snapshot(session, other)
+    for name, ask in ((UPDATE, {"apply_to": "all", "description": "Synthetic Notebook", "apply": True}),
+                      (POST, {"apply": True})):
+        assert (await _call(name)(session=session, ctx=ext, transaction_id=str(rows[5].id), **ask)) == {
+            "error": "transaction not found"
+        }
+    assert await snapshot(session, other) == before

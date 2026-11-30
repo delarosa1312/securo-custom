@@ -76,6 +76,22 @@ async def test_synced_parcels_are_found_by_the_banks_fingerprint(client, auth_he
     assert {item["id"] for item in items} == {str(row.id) for row in phone}
 
 
+async def test_two_bank_purchases_the_same_day_are_told_apart(client, auth_headers, session, test_user, test_workspace):
+    acc = await card(session, test_user, test_workspace)
+    purchased = app_today() - timedelta(days=40)
+    phone = [_synced(test_user, test_workspace, acc, n, purchased) for n in (1, 2, 3)]
+    headset = [_synced(test_user, test_workspace, acc, n, purchased) for n in (1, 2, 3)]
+    for row in headset:
+        row.description, row.amount, row.installment_total_amount = "Synthetic Headset", Decimal("50.00"), Decimal("150.00")
+    refund = _synced(test_user, test_workspace, acc, 1, purchased)
+    refund.type = "credit"
+    session.add_all([*phone, *headset, refund])
+    await session.commit()
+
+    assert {item["id"] for item in await _listed(client, auth_headers, phone[1].id)} == {str(r.id) for r in phone}
+    assert {item["id"] for item in await _listed(client, auth_headers, headset[0].id)} == {str(r.id) for r in headset}
+
+
 async def test_a_plain_row_is_its_own_only_parcel_and_an_unknown_id_lists_nothing(
     client, auth_headers, session, test_user, test_workspace
 ):

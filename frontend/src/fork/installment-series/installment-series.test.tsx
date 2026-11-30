@@ -43,7 +43,7 @@ describe('the n/N badge', () => {
         <InstallmentBadge tx={parcel(2)} onOpenParcel={onOpenParcel} />
       </div>,
     )
-    await user.click(screen.getByRole('button', { name: 'See all 5 installments of this purchase' }))
+    await user.click(screen.getByRole('button', { name: '2/5, see all 5 installments of this purchase' }))
     expect(onRow).not.toHaveBeenCalled()
 
     const dialog = await screen.findByRole('dialog', { name: 'Synthetic Desk: 5 installments' })
@@ -67,10 +67,44 @@ describe('the n/N badge', () => {
 
   it('lists the parcels without opening them where the page cannot open one', async () => {
     const { user } = renderWithProviders(<InstallmentBadge tx={parcel(1)} />)
-    await user.click(screen.getByRole('button', { name: 'See all 5 installments of this purchase' }))
+    await user.click(screen.getByRole('button', { name: '1/5, see all 5 installments of this purchase' }))
     const list = await screen.findByRole('list', { name: 'Installments' })
     await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(5))
     expect(within(list).queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('keeps a right-click or a press in the list away from the row behind it', async () => {
+    const onRow = vi.fn()
+    const { user } = renderWithProviders(
+      <div role="row" onClick={onRow} onContextMenu={onRow} onPointerDown={onRow}>
+        <InstallmentBadge tx={parcel(2)} onOpenParcel={vi.fn()} />
+      </div>,
+    )
+    await user.click(screen.getByRole('button', { name: '2/5, see all 5 installments of this purchase' }))
+    onRow.mockClear()
+    const list = await screen.findByRole('list', { name: 'Installments' })
+    await waitFor(() => expect(within(list).getAllByRole('button')).toHaveLength(5))
+    await user.pointer({ keys: '[MouseRight]', target: within(list).getAllByRole('button')[4] })
+    expect(onRow).not.toHaveBeenCalled()
+  })
+
+  it('shows the purchase as the bank reports it when Securo holds only some parcels', async () => {
+    const bank = (n: number) => ({ ...parcel(n), id: `bank-${n}`, total_installments: 10, installment_total_amount: 1000, status: 'posted' }) as Transaction
+    get.mockResolvedValue({ data: { items: [bank(5), bank(4), bank(6)], total: 3 } })
+    const { user } = renderWithProviders(<InstallmentBadge tx={bank(5)} />)
+    await user.click(screen.getByRole('button', { name: '5/10, see all 10 installments of this purchase' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Synthetic Desk: 10 installments' })
+    expect(within(dialog).getByText(/\$1,000\.00 in total/)).toBeInTheDocument()
+    expect(within(dialog).getByText('3 of 10 installments recorded in Securo.')).toBeInTheDocument()
+  })
+
+  it('does not open a parcel shared from another workspace', async () => {
+    get.mockResolvedValue({ data: { items: [{ ...parcel(1), is_shared: true }, parcel(2)], total: 2 } })
+    const { user } = renderWithProviders(<InstallmentBadge tx={parcel(2)} onOpenParcel={vi.fn()} />)
+    await user.click(screen.getByRole('button', { name: '2/5, see all 5 installments of this purchase' }))
+    const list = await screen.findByRole('list', { name: 'Installments' })
+    await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(2))
+    expect(within(list).getAllByRole('button')).toHaveLength(1)
   })
 
   it('shows nothing on a row that is not a parcel', () => {
@@ -117,7 +151,7 @@ describe('in Brazilian Portuguese', () => {
       expect(within(dialog).getByRole('button', { name: 'Fechar' })).toBeInTheDocument()
 
       renderWithProviders(<InstallmentBadge tx={parcel(1)} />)
-      expect(screen.getByRole('button', { name: 'Ver as 5 parcelas desta compra' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: '1/5, ver as 5 parcelas desta compra' })).toBeInTheDocument()
     } finally {
       await i18n.changeLanguage('en')
     }

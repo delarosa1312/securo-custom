@@ -39,8 +39,3 @@ export function summarize(rows: Transaction[]): SeriesSummary {
   }
   return out
 }
-
-/** Whether a row is a parcel the list can open from (number and count known). */
-export function isParcel(tx: Pick<Transaction, 'installment_number' | 'total_installments'>): boolean {
-  return tx.installment_number != null && tx.total_installments != null
-}

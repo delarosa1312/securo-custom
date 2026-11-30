@@ -1511,7 +1511,7 @@ export default function TransactionsPage() {
             {tx.installment_number != null && tx.total_installments != null && (
               <InstallmentBadge /* fork #26 */
                 tx={tx}
-                onOpenParcel={openTransaction}
+                onOpenParcel={canWrite ? openTransaction : undefined}
                 className="inline-flex shrink-0 items-center text-[10px] font-bold tabular-nums text-amber-700 dark:text-amber-400 bg-amber-100 dark:bg-amber-500/20 border border-amber-200 dark:border-amber-500/30 px-1.5 py-0.5 rounded-full"
                 title={tx.installment_total_amount != null
                   ? t('transactions.installmentTooltip', { count: tx.total_installments, total: tx.installment_total_amount })

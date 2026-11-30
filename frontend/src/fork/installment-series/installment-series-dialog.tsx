@@ -18,7 +18,10 @@ const KEY = 'fork.installmentSeries'
 
 export type InstallmentSeriesDialogProps = {
   /** The parcel the list was opened from; null keeps the dialog closed. */
-  from: Pick<Transaction, 'id' | 'description' | 'currency'> | null
+  from: Pick<
+    Transaction,
+    'id' | 'description' | 'currency' | 'total_installments' | 'installment_total_amount'
+  > | null
   onClose: () => void
   onOpenParcel?: (tx: Transaction) => void
 }
@@ -33,19 +36,28 @@ export function InstallmentSeriesDialog({ from, onClose, onOpenParcel }: Install
   const currency = rows?.[0]?.currency ?? from?.currency ?? 'BRL'
   const summary = rows ? summarize(rows) : null
   const purchased = rows?.find((row) => row.installment_purchase_date)?.installment_purchase_date
+  // The purchase's own figures: a bank purchase keeps the bank's count and total while Securo may hold only some of
+  // its parcels, so the rows found are not the purchase.
+  const stored = from?.installment_total_amount ?? rows?.find((row) => row.installment_total_amount != null)?.installment_total_amount
+  const total = stored != null ? Number(stored) : summary?.total ?? 0
+  const count = from?.total_installments ?? rows?.length ?? 0
+  const missing = rows && rows.length < count
 
   return (
     <Dialog open={!!from} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-lg max-h-[calc(100dvh-2rem)] flex flex-col">
         <DialogHeader>
           <DialogTitle>
-            {t(`${KEY}.title`, { description: from?.description ?? '', count: rows?.length ?? 0 })}
+            {rows
+              ? t(`${KEY}.title`, { description: from?.description ?? '', count })
+              : from?.description}
           </DialogTitle>
           {summary && (
             <DialogDescription>
               {purchased
-                ? t(`${KEY}.bought`, { date: showDate(purchased, dateLocale, true), total: money(summary.total, currency) })
-                : t(`${KEY}.totalOnly`, { total: money(summary.total, currency) })}
+                ? t(`${KEY}.bought`, { date: showDate(purchased, dateLocale, true), total: money(total, currency) })
+                : t(`${KEY}.totalOnly`, { total: money(total, currency) })}
+              {missing && <span className="block">{t(`${KEY}.recorded`, { count: rows.length, total: count })}</span>}
             </DialogDescription>
           )}
         </DialogHeader>
@@ -92,7 +104,7 @@ export function InstallmentSeriesDialog({ from, onClose, onOpenParcel }: Install
                 const current = row.id === from?.id
                 return (
                   <li key={row.id} className={cn('border-t first:border-t-0', current && 'bg-muted/60')}>
-                    {onOpenParcel ? (
+                    {onOpenParcel && !row.is_shared ? (
                       <button
                         type="button"
                         className="flex w-full items-center gap-3 px-3 py-2 text-start hover:bg-muted"

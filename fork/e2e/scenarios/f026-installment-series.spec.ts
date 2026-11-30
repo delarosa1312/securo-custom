@@ -78,7 +78,7 @@ test('Installment series: MCP writes, REST and MCP list every parcel, the badge 
   await page.goto(WIDE)
   await page.getByPlaceholder('Search transactions...').fill(LAMP)
   await expect(page.getByText(LAMP)).toHaveCount(5)
-  await page.getByRole('button', { name: 'See all 5 installments of this purchase' }).first().click()
+  await page.getByRole('button', { name: /, see all 5 installments of this purchase$/ }).first().click()
   const list = page.getByRole('dialog', { name: `${LAMP}: 5 installments` })
   await expect(list).toBeVisible()
   await expect(list.getByRole('list', { name: 'Installments' }).getByRole('button')).toHaveCount(5)
@@ -99,7 +99,7 @@ test('Installment series: MCP writes, REST and MCP list every parcel, the badge 
 
   // 6. The account page's badge opens the same list.
   await page.goto(`/accounts/${card.id}`)
-  await page.getByRole('button', { name: 'See all 5 installments of this purchase' }).first().click()
+  await page.getByRole('button', { name: /, see all 5 installments of this purchase$/ }).first().click()
   await expect(page.getByRole('dialog', { name: `${LAMP}: 5 installments` })).toBeVisible()
   await screenshot(page, '04-account-page-list')
 })

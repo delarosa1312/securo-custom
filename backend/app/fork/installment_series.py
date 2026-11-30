@@ -2,7 +2,7 @@
 
 ``installments_of`` names any parcel; the series is found as upstream's scoped edits and deletes find it (the
 series id, or the bank's fingerprint for synchronized parcels, which carry no series id). A row that is not an
-installment is its own only parcel.
+installment is its own only parcel. A bank purchase is also told apart by its total and type, as the sync does.
 """
 
 import uuid
@@ -28,6 +28,14 @@ async def parcel_ids(
         # Upstream lists every row for an empty list, so an id that is never listed stands in for "nothing".
         return [installments_of]
     rows = await transaction_service._get_series_transactions(session, workspace_id, row, "all")
+    if row.installment_series_id is None:
+        # Upstream's fallback matches a bank parcel on account, purchase date and count only; two purchases on one
+        # card the same day with the same count would list together. The sync's own fingerprint also has the total
+        # and the type.
+        rows = [
+            parcel for parcel in rows
+            if parcel.installment_total_amount == row.installment_total_amount and parcel.type == row.type
+        ]
     return [parcel.id for parcel in rows]
 
 

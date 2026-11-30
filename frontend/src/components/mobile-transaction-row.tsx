@@ -215,7 +215,7 @@ export function MobileTransactionRow({
             {showInstallmentBadge && (
               <InstallmentBadge /* fork #26 */
                 tx={tx}
-                onOpenParcel={onClick}
+                onOpenParcel={canWrite && !virtual ? onClick : undefined}
                 className="text-[9px] font-bold tabular-nums text-amber-700 dark:text-amber-400 bg-amber-100 dark:bg-amber-500/20 border border-amber-200 dark:border-amber-500/30 px-1 py-0.5 rounded-full shrink-0"
               />
             )}

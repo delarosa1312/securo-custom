@@ -337,16 +337,19 @@
     "addAnywayNote": "An identical transaction is already recorded. \"Add anyway\" records a second one."
   },
   "installmentSeries": {
-    "title": "{{description}}: {{count}} installments",
     "bought": "Bought {{date}} · {{total}} in total",
     "totalOnly": "{{total}} in total",
     "countAmount": "{{count}} · {{amount}}",
     "listLabel": "Installments",
-    "open_one": "See the {{count}} installment of this purchase",
-    "open_other": "See all {{count}} installments of this purchase",
+    "open_one": "{{position}}, see the {{count}} installment of this purchase",
+    "open_other": "{{position}}, see all {{count}} installments of this purchase",
     "position": "Installment {{number}} of {{count}}",
     "positionTotal": "{{total}} total",
     "seeAll_one": "See the installment",
-    "seeAll_other": "See all {{count}} installments"
+    "seeAll_other": "See all {{count}} installments",
+    "title_one": "{{description}}: {{count}} installment",
+    "title_other": "{{description}}: {{count}} installments",
+    "recorded_one": "{{count}} of {{total}} installments recorded in Securo.",
+    "recorded_other": "{{count}} of {{total}} installments recorded in Securo."
   }
 }
