@@ -44,15 +44,20 @@ function transactionLink(occurrence: Occurrence): string {
   return `/transactions?from=${occurrence.date}&to=${occurrence.date}&highlight=${occurrence.transaction_id}`
 }
 
-/** Fork F-005 (Q14): a schedule's occurrences, recent and to come, with what can be done to each. */
+/**
+ * Fork F-005 (Q14): a schedule's occurrences, recent and to come, with what can be done to each. A series changed
+ * from a date on lists every part's occurrences (#23); each acts on its own part, found in `parts`.
+ */
 export function OccurrencesDialog({
   schedule,
+  parts = [],
   canWrite,
   onClose,
   onRecord,
   onLink,
 }: {
   schedule: LifecycleRecurring | null
+  parts?: LifecycleRecurring[]
   canWrite: boolean
   onClose: () => void
   onRecord: (target: OccurrenceTarget, edit: boolean) => void
@@ -69,30 +74,32 @@ export function OccurrencesDialog({
     enabled: Boolean(schedule),
   })
   const skip = useMutation({
-    mutationFn: ({ nominal, undo }: { nominal: string; undo: boolean }) =>
-      undo ? recurringLifecycle.unskip(schedule!.id, nominal) : recurringLifecycle.skip(schedule!.id, nominal),
+    mutationFn: ({ part, nominal, undo }: { part: string; nominal: string; undo: boolean }) =>
+      undo ? recurringLifecycle.unskip(part, nominal) : recurringLifecycle.skip(part, nominal),
     onSuccess: (_, { undo }) => {
       refresh()
       toast.success(t(`fork.recurringLifecycle.occurrences.${undo ? 'unskipped' : 'skipped'}`))
     },
     onError: (err) => toast.error(extractApiError(err, t('common.error'))),
   })
-  const editable = canWrite && schedule != null && !schedule.deleted_at
+  const partOf = (occurrence: Occurrence): LifecycleRecurring =>
+    parts.find((part) => part.id === occurrence.recurring_id) ?? schedule!
+  const editable = (occurrence: Occurrence) => canWrite && schedule != null && !partOf(occurrence).deleted_at
   const target = (occurrence: Occurrence): OccurrenceTarget => ({
-    schedule: schedule!,
+    schedule: partOf(occurrence),
     nominalDate: occurrence.nominal_date,
     date: occurrence.date,
     amount: occurrence.amount,
     destinationAmount: occurrence.destination_amount,
   })
-  const transfer = isTransferSchedule(schedule)
+  const transfer = (occurrence: Occurrence) => isTransferSchedule(partOf(occurrence))
 
   return (
     <Dialog open={Boolean(schedule)} onOpenChange={(open) => { if (!open) onClose() }}>
       <DialogContent className="max-h-[90vh] flex flex-col overflow-hidden sm:max-w-2xl" data-testid="occurrences-dialog">
         <DialogHeader className="shrink-0">
           <DialogTitle>{t('fork.recurringLifecycle.occurrences.title', { description: schedule?.description ?? '' })}</DialogTitle>
-          {editable && <DialogDescription>{t('fork.recurringLifecycle.occurrences.help')}</DialogDescription>}
+          {canWrite && schedule != null && !schedule.deleted_at && <DialogDescription>{t('fork.recurringLifecycle.occurrences.help')}</DialogDescription>}
         </DialogHeader>
         <div className="min-h-0 overflow-y-auto">
           {isError ? (
@@ -113,7 +120,7 @@ export function OccurrencesDialog({
               </thead>
               <tbody>
                 {data.map((occurrence) => (
-                  <tr key={occurrence.nominal_date} className="border-b border-border last:border-0" data-testid="occurrence-row">
+                  <tr key={`${occurrence.recurring_id}-${occurrence.nominal_date}`} className="border-b border-border last:border-0" data-testid="occurrence-row">
                     <td className="py-2 tabular-nums">
                       {showDate(occurrence.date, dateLocale, true)}
                       {occurrence.date !== occurrence.nominal_date && (
@@ -121,7 +128,7 @@ export function OccurrencesDialog({
                       )}
                     </td>
                     <td className="py-2 tabular-nums">
-                      {mask(signedAmount(occurrence.amount, schedule!.currency, schedule!.type, locale, transfer))}
+                      {mask(signedAmount(occurrence.amount, partOf(occurrence).currency, partOf(occurrence).type, locale, transfer(occurrence)))}
                     </td>
                     <td className="py-2">
                       <span className={cn('text-[11px] font-semibold px-2 py-0.5 rounded-full border', STATE_STYLE[occurrence.state])}>
@@ -130,12 +137,12 @@ export function OccurrencesDialog({
                     </td>
                     <td className="py-2 text-end">
                       <div className="flex flex-wrap justify-end gap-1">
-                        {editable && (occurrence.state === 'scheduled' || occurrence.state === 'overdue') && (
+                        {editable(occurrence) && (occurrence.state === 'scheduled' || occurrence.state === 'overdue') && (
                           <>
                             <Button size="sm" variant="outline" className="h-7" onClick={() => onRecord(target(occurrence), occurrence.state === 'scheduled')}>
                               {t(`fork.recurringLifecycle.occurrences.${occurrence.state === 'scheduled' ? 'edit' : 'record'}`)}
                             </Button>
-                            {occurrence.state === 'overdue' && !transfer && (
+                            {occurrence.state === 'overdue' && !transfer(occurrence) && (
                               <Button size="sm" variant="outline" className="h-7" onClick={() => onLink(target(occurrence))}>
                                 {t('fork.recurringLifecycle.occurrences.link')}
                               </Button>
@@ -143,17 +150,17 @@ export function OccurrencesDialog({
                             <Button
                               size="sm" variant="ghost" className="h-7"
                               disabled={skip.isPending}
-                              onClick={() => skip.mutate({ nominal: occurrence.nominal_date, undo: false })}
+                              onClick={() => skip.mutate({ part: occurrence.recurring_id, nominal: occurrence.nominal_date, undo: false })}
                             >
                               {t('fork.recurringLifecycle.occurrences.skip')}
                             </Button>
                           </>
                         )}
-                        {editable && occurrence.state === 'skipped' && (
+                        {editable(occurrence) && occurrence.state === 'skipped' && (
                           <Button
                             size="sm" variant="ghost" className="h-7"
                             disabled={skip.isPending}
-                            onClick={() => skip.mutate({ nominal: occurrence.nominal_date, undo: true })}
+                            onClick={() => skip.mutate({ part: occurrence.recurring_id, nominal: occurrence.nominal_date, undo: true })}
                           >
                             {t('fork.recurringLifecycle.occurrences.undoSkip')}
                           </Button>

@@ -20,11 +20,14 @@ import { SeriesActionDialog, type SeriesAction } from './series-dialogs'
  */
 export function useLifecycleActions({
   canWrite,
+  schedules = [],
   onEdit,
   onPriceHistory,
   onEditDone,
 }: {
   canWrite: boolean
+  /** Every schedule the page knows, earlier parts of a split series included (#23). */
+  schedules?: LifecycleRecurring[]
   onEdit: (rt: LifecycleRecurring) => void
   onPriceHistory: (rt: LifecycleRecurring) => void
   onEditDone: () => void
@@ -66,6 +69,7 @@ export function useLifecycleActions({
     <>
       <OccurrencesDialog
         schedule={occurrencesOf}
+        parts={schedules}
         canWrite={canWrite}
         onClose={() => setOccurrencesOf(null)}
         onRecord={(target, edit) => setRecording({ target, edit })}
