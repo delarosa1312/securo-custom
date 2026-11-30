@@ -10,6 +10,7 @@ from typing import Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.core.money import bounded_money
+from app.fork.recurring_amounts import DestinationAmount
 from app.schemas.recurring_transaction import RecurringTransactionRead, RecurringTransactionUpdate
 
 
@@ -44,7 +45,7 @@ class RecordOccurrence(BaseModel):
 
     amount: Optional[Decimal] = Field(default=None, gt=0)
     date: Optional[dt.date] = None
-    destination_amount: Optional[Decimal] = Field(default=None, gt=0)
+    destination_amount: DestinationAmount = None
 
     @field_validator("amount")
     @classmethod
