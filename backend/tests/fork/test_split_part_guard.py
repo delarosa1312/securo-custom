@@ -274,3 +274,148 @@ async def test_service_refuses_under_the_lock(session, test_user, test_workspace
         )
     await session.rollback()
     assert await _stored(session, earlier, later) == before
+
+
+# --- edges (review) -------------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_a_deleted_series_answers_deleted_in_preview_and_apply(client, auth_headers, session, test_user, test_workspace):
+    earlier, _, _, _ = await _split(session, test_user, test_workspace)
+    trashed = await client.post(f"/api/recurring-transactions/{earlier}/trash", json={}, headers=auth_headers)
+    assert trashed.status_code == 200, trashed.text
+    for preview in (True, False):
+        response = await client.post(
+            f"/api/recurring-transactions/{earlier}/change-from",
+            json={"from_date": None, "changes": {"end_date": None}, "preview": preview},
+            headers=auth_headers,
+        )
+        assert response.status_code == 409, (preview, response.text)
+        assert "restore it first" in response.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_an_earlier_part_whose_successor_was_deleted_permanently_is_editable(
+    client, auth_headers, session, test_user, test_workspace
+):
+    earlier, later, _, _ = await _split(session, test_user, test_workspace)
+    purged = await client.delete(f"/api/recurring-transactions/{later}", headers=auth_headers)
+    assert purged.status_code == 204, purged.text
+    response = await client.patch(f"/api/recurring-transactions/{earlier}", json={"end_date": None}, headers=auth_headers)
+    assert response.status_code == 200, response.text
+
+
+@pytest.mark.asyncio
+async def test_the_middle_of_three_parts_is_guarded_both_ways(client, auth_headers, session, test_user, test_workspace):
+    first, middle, _, _ = await _split(session, test_user, test_workspace)
+    ws_id = test_workspace.id
+    third = await series.change_from(
+        session, ws_id, middle, month_day(5, 10),
+        RecurringTransactionUpdate.model_validate({"amount": "1700.00"}), preview=False,
+    )
+    assert third.schedule is not None
+    third_id = third.schedule.id
+    await session.commit()
+    before = await _stored(session, first, middle, third_id)
+    ends = await client.patch(f"/api/recurring-transactions/{middle}", json={"end_date": None}, headers=auth_headers)
+    assert ends.status_code == 422, ends.text
+    assert ends.json()["detail"] == CONTINUED.format(
+        name="Synthetic Rent", end=_day(month_day(5, 9)), start=_day(month_day(5, 10))
+    )
+    starts = await client.patch(
+        f"/api/recurring-transactions/{middle}", json={"start_date": month_day(2, 10).isoformat()}, headers=auth_headers
+    )
+    assert starts.status_code == 422, starts.text
+    assert "cannot start before" in starts.json()["detail"]
+    assert await _stored(session, first, middle, third_id) == before
+
+
+@pytest.mark.asyncio
+async def test_correct_whole_series_refuses_an_early_start(client, auth_headers, session, test_user, test_workspace):
+    earlier, later, _, too_early = await _split(session, test_user, test_workspace)
+    before = await _stored(session, earlier, later)
+    for preview in (True, False):
+        response = await client.post(
+            f"/api/recurring-transactions/{later}/change-from",
+            json={"from_date": None, "changes": {"start_date": month_day(3, 9).isoformat()}, "preview": preview},
+            headers=auth_headers,
+        )
+        assert response.status_code == 422, (preview, response.text)
+        assert response.json()["detail"] == too_early
+    assert await _stored(session, earlier, later) == before
+
+
+@pytest.mark.asyncio
+async def test_the_day_after_the_earlier_end_is_allowed(client, auth_headers, session, test_user, test_workspace):
+    """Split from the 5th: the earlier part ends on the 4th, the later one starts on its first 10th."""
+    checking = await account(session, test_user, test_workspace, "Checking")
+    rec = await schedule(session, test_user, test_workspace, checking, start=month_day(1, 10), description="Synthetic Rent")
+    rec_id, ws_id = rec.id, test_workspace.id
+    await session.commit()
+    result = await series.change_from(
+        session, ws_id, rec_id, month_day(3, 5),
+        RecurringTransactionUpdate.model_validate({"amount": "1600.00"}), preview=False,
+    )
+    assert result.schedule is not None
+    later = result.schedule.id
+    await session.commit()
+    on_end = await client.patch(
+        f"/api/recurring-transactions/{later}", json={"start_date": month_day(3, 4).isoformat()}, headers=auth_headers
+    )
+    assert on_end.status_code == 422, on_end.text
+    day_after = await client.patch(
+        f"/api/recurring-transactions/{later}", json={"start_date": month_day(3, 5).isoformat()}, headers=auth_headers
+    )
+    assert day_after.status_code == 200, day_after.text
+
+
+@pytest.mark.asyncio
+async def test_a_finished_earlier_part_keeps_other_edits(client, auth_headers, session, test_user, test_workspace):
+    earlier, _, _, _ = await _split(session, test_user, test_workspace)
+    row = await session.get(RecurringTransaction, earlier)
+    row.is_active = False
+    await session.commit()
+    response = await client.patch(
+        f"/api/recurring-transactions/{earlier}",
+        json={"amount": "1510.00", "is_active": False, "end_date": month_day(3, 9).isoformat()},
+        headers=auth_headers,
+    )
+    assert response.status_code == 200, response.text
+
+
+@pytest.mark.asyncio
+async def test_rest_refuses_on_a_split_transfer(client, auth_headers, session, test_user, test_workspace):
+    earlier, later, continued, _ = await _split(session, test_user, test_workspace, transfer=True)
+    before = await _stored(session, earlier, later)
+    response = await client.patch(f"/api/recurring-transactions/{earlier}", json={"end_date": None}, headers=auth_headers)
+    assert response.status_code == 422, response.text
+    assert response.json()["detail"] == continued
+    assert await _stored(session, earlier, later) == before
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("tool", "args"),
+    [
+        ("propose_update_recurring_transaction", {"end_date": "later"}),
+        ("propose_cancel_recurring_transaction", {"mode": "deactivate"}),
+    ],
+)
+async def test_mcp_apply_returns_a_refusal_raised_under_the_lock(
+    monkeypatch, session, ext_ctx, test_user, test_workspace, tool, args
+):
+    """A split landing between the preview's read and the lock: the apply answers with the refusal."""
+    from app.fork import recurring_part_guard
+
+    earlier, later, continued, _ = await _split(session, test_user, test_workspace)
+    if args.get("end_date") == "later":
+        args = {"end_date": month_day(6, 9).isoformat()}
+
+    async def allowed(*_args, **_kwargs):
+        return None
+
+    monkeypatch.setattr(recurring_part_guard, "refusal", allowed)
+    before = await _stored(session, earlier, later)
+    result = await REGISTRY[tool].handler(session=session, ctx=ext_ctx, recurring_id=str(earlier), apply=True, **args)
+    assert result.get("error") == continued and "applied" not in result, result
+    assert await _stored(session, earlier, later) == before

@@ -395,6 +395,8 @@ async def whole_series_impact(
 ) -> Impact:
     """What "correct the whole series" does to rows still to come (they follow the new values)."""
     rec = await lock(session, workspace_id, recurring_id)
+    if rec.deleted_at is not None:
+        raise LifecycleConflict(DELETED)
     changes = update.model_dump(exclude_unset=True)
     await refuse_overlap(session, rec, changes)
     dates_change = any(key in changes and changes[key] != getattr(rec, key) for key in DATE_FIELDS)

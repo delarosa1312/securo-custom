@@ -1391,9 +1391,12 @@ async def propose_update_recurring_transaction(
             update_data["category_id"] = parse_uuid(changes["category_id"])
         if "is_active" in changes:
             update_data["is_active"] = changes["is_active"]
-        updated = await recurring_transaction_service.update_recurring_transaction(
-            session, rt.id, ws_id, RecurringTransactionUpdate(**update_data)
-        )
+        try:
+            updated = await recurring_transaction_service.update_recurring_transaction(
+                session, rt.id, ws_id, RecurringTransactionUpdate(**update_data)
+            )
+        except recurring_part_guard.PartOverlap as exc:  # fork #58: split after the preview
+            return {**preview, "error": str(exc)}
         if updated is None:
             return {**preview, "error": "recurring transaction not found"}
         return {**preview, "applied": True, "id": str(updated.id)}
@@ -1473,9 +1476,12 @@ async def propose_cancel_recurring_transaction(
                 return {**preview, "error": "recurring transaction not found"}
             return {**preview, "applied": True, "deleted": True}
         # deactivate path
-        updated = await recurring_transaction_service.update_recurring_transaction(
-            session, rt.id, ws_id, RecurringTransactionUpdate(is_active=False)
-        )
+        try:
+            updated = await recurring_transaction_service.update_recurring_transaction(
+                session, rt.id, ws_id, RecurringTransactionUpdate(is_active=False)
+            )
+        except recurring_part_guard.PartOverlap as exc:  # fork #58: split after the preview
+            return {**preview, "error": str(exc)}
         if updated is None:
             return {**preview, "error": "recurring transaction not found"}
         return {**preview, "applied": True, "id": str(updated.id), "is_active": False}

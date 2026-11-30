@@ -50,8 +50,11 @@ async def _successor(session: AsyncSession, rec: RecurringTransaction) -> Option
 async def refuse_overlap(session: AsyncSession, rec: RecurringTransaction, changes: Mapping[str, Any]) -> None:
     """Raise PartOverlap when ``changes`` (the fields an update sets) would run two parts at once.
 
-    Values equal to the stored ones are not changes: the edit form sends every field back.
+    Values equal to the stored ones are not changes: the edit form sends every field back. A deleted
+    series is left to F-005's own refusal, so preview and apply answer alike.
     """
+    if rec.deleted_at is not None:
+        return
     ends = "end_date" in changes and changes["end_date"] != rec.end_date
     pauses = (
         "is_active" in changes and changes["is_active"] is not None
