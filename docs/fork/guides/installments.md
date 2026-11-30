@@ -66,7 +66,7 @@ issue #10, F-007). Example throughout: "Synthetic Laptop", 10 monthly parcels of
   one series at a time.
 - Parcels from a bank connection (Pluggy) carry the bank's number, count, total and purchase date but no series
   id, so the screens edit and delete them one at a time (over REST `apply_to` still finds the siblings by account,
-  purchase date and count; a delete with a scope keeps them, since a synchronized row arrives marked paid). Their amount and date belong to the bank. Upstream issue #633 tracks the screen side.
+  purchase date and count; a delete with a scope finds nothing still to come, since a synchronized row arrives marked paid, so it is refused and removes nothing). Their amount and date belong to the bank. Upstream issue #633 tracks the screen side.
 
 ## Projections and the assistant
 
