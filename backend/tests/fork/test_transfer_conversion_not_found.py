@@ -106,7 +106,7 @@ async def test_rest_other_workspace_series_is_404(client, auth_headers, session,
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("change", ["amount", "deleted-first", "linked-elsewhere", "closed-account", "applied"])
+@pytest.mark.parametrize("change", ["amount", "deleted-first", "linked-elsewhere", "closed-account", "renamed", "applied"])
 async def test_rest_changed_series_is_409(client, auth_headers, session, test_user, test_workspace, change):
     checking, _, dates = await _series(session, test_user, test_workspace)
     [series] = (await client.get(PREVIEW, headers=auth_headers)).json()["series"]
@@ -132,6 +132,10 @@ async def test_rest_changed_series_is_409(client, auth_headers, session, test_us
         by_date[dates[2]][0].recurring_transaction_id = other.id
     elif change == "closed-account":
         checking.is_closed = True
+    elif change == "renamed":
+        for day_rows in by_date.values():
+            for row in day_rows:
+                row.description = "Renamed reserve"
     else:
         assert (await client.post(url, headers=auth_headers)).status_code == 201
     await session.commit()
@@ -167,3 +171,25 @@ async def test_mcp_unknown_other_workspace_and_stale(session, ext_ctx, test_user
     result = await convert(session=session, ctx=ext_ctx, series_id=stale_id, apply=True)
     assert result == {"error": transfer_conversion.STALE_SERIES}
     assert await _written(session) == before
+
+
+@pytest.mark.asyncio
+async def test_a_change_between_the_read_and_the_lock_is_409(monkeypatch, session, test_user, test_workspace):
+    """Another request edits a transfer after apply read the series but before it locked the rows."""
+    from sqlalchemy import update
+
+    _, _, dates = await _series(session, test_user, test_workspace)
+    [series] = (await transfer_conversion.preview(session, test_workspace.id)).series
+    real_locate = transfer_conversion.locate
+
+    async def locate_then_edit(*args, **kwargs):
+        found = await real_locate(*args, **kwargs)
+        await session.execute(
+            update(Transaction).where(Transaction.date == dates[1]).values(amount=Decimal("310"))
+            .execution_options(synchronize_session=False)
+        )
+        return found
+
+    monkeypatch.setattr(transfer_conversion, "locate", locate_then_edit)
+    with pytest.raises(transfer_conversion.ConversionConflict, match="preview again"):
+        await transfer_conversion.apply(session, test_workspace.id, test_user.id, series.series_id)
