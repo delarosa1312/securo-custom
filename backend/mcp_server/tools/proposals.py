@@ -46,6 +46,7 @@ from app.models.recurring_transaction import RecurringTransaction
 from app.models.transaction import Transaction
 from app.models.user import User
 from app.fiscal.registry import TaxIdKind, normalise_and_validate
+from app.fork import recurring_part_guard  # fork #58
 from app.fork import repeat_guard  # fork #33
 from app.schemas.budget import (
     BudgetCreate,
@@ -1351,6 +1352,8 @@ async def propose_update_recurring_transaction(
 
     if not changes:
         return {"error": "no changes provided"}
+    if refused := await recurring_part_guard.refusal(session, rt, changes):  # fork #58
+        return {"error": refused}
 
     preview = {
         "kind": "update_recurring_transaction",
@@ -1440,6 +1443,8 @@ async def propose_cancel_recurring_transaction(
     if rt is None:
         return {"error": "recurring transaction not found"}
 
+    if mode != "delete" and (refused := await recurring_part_guard.refusal(session, rt, {"is_active": False})):  # fork #58
+        return {"error": refused}
     if mode == "delete":
         endpoint = f"DELETE /api/recurring-transactions/{rt.id}"
     else:
