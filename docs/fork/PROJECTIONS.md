@@ -13,7 +13,7 @@ comparison: what every view counts, the differences kept on purpose and why, and
 | Cash Flow report | Reports; `GET /api/reports/cash-flow`; MCP `get_cash_flow` | every open account, or the filter's | user's primary | past months walked back from today, future months walked forward |
 | Calendar | Transactions calendar; `GET /api/transactions/calendar` | every open account, or the filter's | user's primary | the month's grid |
 | Predictive forecast | MCP `get_cashflow_forecast` only (no screen) | included checking, savings and wallet accounts, plus open cards | workspace currency | today plus the horizon |
-| Budgets | Budgets page; `GET /api/budgets/vs-actual`, `/forecast` | every account | user's primary | per month |
+| Budgets | Budgets page; `GET /api/budgets/comparison`, `/forecast` | every account | user's primary | per month |
 | Upcoming | Dashboard widget; `GET /api/dashboard/projected-transactions` | every open account | item's own, plus primary | from the workspace's today for 30 days, `to` inclusive |
 
 ## What every balance view counts the same way
@@ -213,4 +213,9 @@ recurring 100, remaining 460.
   `test_calendar_invoice_items.py` (invoice rows), `test_net_worth_order.py`,
   `frontend/src/fork/projection-consistency/upcoming-widget.test.tsx` (workspace date),
   `calendar-item-description.test.ts` (invoice row in English and pt-BR).
+- `test_forecast_accounting.py` (#38): one workspace with a split purchase, a shared expense, reimbursements into the
+  same and another category, refunds in the same and a later month, an over-budget category, a card purchase billed
+  next month, a transfer, a category group, a recurring payment and one USD row, checked in cash and accrual mode
+  against figures worked out by hand (the budget explanation, balances, the comparison API, the dashboard, MCP and
+  the estimate with budgets). Built through the REST API (`_accounting_data.py`).
 - `test_projection_table.py` prints the full view-by-date table when `FORK_F006_TABLE` is set (diagnostic only).
