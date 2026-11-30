@@ -166,3 +166,59 @@ async def test_mcp_refuses_everywhere(session, ext_ctx, test_user, test_workspac
         assert await _counts(session) == before, name
     session.expire_all()
     assert (await session.get(RecurringTransaction, uuid.UUID(rec_id))).destination_amount == Decimal("40.00")
+
+
+# --- the service itself (MCP reaches it without the route schema) ------------------------------
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("amount", "received", "message"),
+    [
+        pytest.param(None, "0.001", "destination_amount must be at least 0.01", id="received-rounds-to-zero"),
+        pytest.param(None, "10000000000000", "destination_amount must be at most 9999999999999.99", id="received-too-large"),
+        pytest.param("0.001", "40.00", "amount must be at least 0.01", id="amount-rounds-to-zero"),
+        pytest.param("10000000000000", "40.00", "amount must be at most 9999999999999.99", id="amount-too-large"),
+    ],
+)
+async def test_record_bounds_its_values(session, test_user, test_workspace, amount, received, message):
+    from app.fork import recurring_lifecycle as lifecycle
+
+    checking, broker = await _accounts(session, test_user, test_workspace)
+    rec = await transfer_schedule(
+        session, test_user, test_workspace, checking, broker, start=month_day(1, 10), destination_amount="40.00"
+    )
+    rec_id, ws_id = rec.id, test_workspace.id
+    await session.commit()
+    before = await _counts(session)
+    with pytest.raises(ValueError, match=message):
+        await lifecycle.record(
+            session, ws_id, rec_id, month_day(1, 10),
+            amount=Decimal(amount) if amount else None, received=Decimal(received),
+        )
+    await session.rollback()
+    assert await _counts(session) == before
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [
+        pytest.param(0.001, "amount must be at least 0.01", id="rounds-to-zero"),
+        pytest.param(1e13, "amount must be at most 9999999999999.99", id="too-large"),
+    ],
+)
+async def test_mcp_record_bounds_the_amount(session, ext_ctx, test_user, test_workspace, value, message):
+    checking, broker = await _accounts(session, test_user, test_workspace)
+    rec = await transfer_schedule(
+        session, test_user, test_workspace, checking, broker, start=month_day(1, 10), destination_amount="40.00"
+    )
+    rec_id = str(rec.id)
+    await session.commit()
+    before = await _counts(session)
+    result = await REGISTRY["propose_record_occurrence"].handler(
+        session=session, ctx=ext_ctx, recurring_id=rec_id, nominal_date=month_day(1, 10).isoformat(),
+        amount=value, destination_amount=45, apply=True,
+    )
+    assert message in result.get("error", ""), result
+    assert await _counts(session) == before
