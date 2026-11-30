@@ -92,6 +92,7 @@ import { isTransferTransaction } from '@/lib/transaction-transfer'
 import { readCalendarDateBasis } from '@/lib/transaction-calendar'
 import { ReportingDateBadge } from '@/components/reporting-date-badge'
 import { listDate } from '@/lib/list-date'
+import { InstallmentBadge } from '@/fork/installment-series/installment-badge' // fork #26
 
 type TransactionUpdatePayload = TransactionEditPayload & {
   apply_to_transfer_pair?: boolean
@@ -1508,14 +1509,14 @@ export default function TransactionsPage() {
               </span>
             )}
             {tx.installment_number != null && tx.total_installments != null && (
-              <span
+              <InstallmentBadge /* fork #26 */
+                tx={tx}
+                onOpenParcel={openTransaction}
                 className="inline-flex shrink-0 items-center text-[10px] font-bold tabular-nums text-amber-700 dark:text-amber-400 bg-amber-100 dark:bg-amber-500/20 border border-amber-200 dark:border-amber-500/30 px-1.5 py-0.5 rounded-full"
                 title={tx.installment_total_amount != null
                   ? t('transactions.installmentTooltip', { count: tx.total_installments, total: tx.installment_total_amount })
                   : undefined}
-              >
-                {tx.installment_number}/{tx.total_installments}
-              </span>
+              />
             )}
             {shouldShowPendingBadge(tx) && (
               <span
@@ -2568,6 +2569,7 @@ export default function TransactionsPage() {
           updateMutation.reset()
         }}
         transaction={editingTx}
+        onOpenParcel={openTransaction} // fork #26
         duplicateDraft={duplicateDraft}
         formResetKey={formResetKey}
         categories={categoriesList ?? []}
