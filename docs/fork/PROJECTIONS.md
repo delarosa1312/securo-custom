@@ -205,6 +205,9 @@ recurring 100, remaining 460.
 - `test_discretionary_estimate_reconciliation.py`: the same harness with an F-003 method chosen (fixed, median):
   views without the estimate unchanged; with it, the Cash Flow and predictive move by exactly the estimate their
   explanation reports.
+- `test_bank_synced.py` (#39): a synthetic Pluggy bank through the real provider parser and sync (no live
+  provider): connected balances, pending rows, a schedule and a recurring transfer beside the bank's rows, synced
+  parcels, a later sync and an idempotent one, a switched-off account; the gaps found are strict xfails.
 - `test_predictive_scheduled.py` (detected pattern against a pending row, switched-off account, overdue rows, card
   spending, refunds and bill payments, detector scope), `test_projection_rate_lookups.py`,
   `test_projection_reconciliation_postgres.py` (the harness on PostgreSQL),
