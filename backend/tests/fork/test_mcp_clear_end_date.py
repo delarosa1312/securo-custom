@@ -123,6 +123,14 @@ async def test_clear_alone_is_a_change(session, ctx, test_user, test_workspace, 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("tool", [PLAIN, TRANSFER])
+async def test_clear_without_an_end_date_is_no_change(session, ctx, test_user, test_workspace, tool):
+    rec = await SCHEDULES[tool](session, test_user, test_workspace, end=None)
+    result = await REGISTRY[tool].handler(session=session, ctx=ctx, recurring_id=str(rec.id), clear_end_date=True)
+    assert result == {"error": "no changes provided"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("tool", [PLAIN, TRANSFER])
 async def test_applied_clear_matches_the_screen(
     client, auth_headers, session, ext_ctx, test_user, test_workspace, tool
 ):

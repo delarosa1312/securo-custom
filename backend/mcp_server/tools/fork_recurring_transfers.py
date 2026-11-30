@@ -265,7 +265,7 @@ async def propose_update_recurring_transfer(
         parsed = parse_date(end_date)
         changes["end_date"] = parsed.isoformat() if parsed else None
         update["end_date"] = parsed
-    if clear_end_date:
+    if clear_end_date and rec.end_date is not None:
         changes["end_date"] = update["end_date"] = None
     if not changes:
         return {"error": "no changes provided"}

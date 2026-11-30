@@ -1349,7 +1349,7 @@ async def propose_update_recurring_transaction(
     if end_date is not None:
         parsed_end = parse_date(end_date)
         changes["end_date"] = parsed_end.isoformat() if parsed_end else None
-    if clear_end_date:  # fork #36
+    if clear_end_date and rt.end_date is not None:  # fork #36: no end date, nothing to remove
         changes["end_date"] = None
     if cat is not None:
         changes["category_id"] = str(cat.id)
