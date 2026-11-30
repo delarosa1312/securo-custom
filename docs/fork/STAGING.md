@@ -280,7 +280,18 @@ On the staging server, the `DEPLOY.md` Backups block with `U=<staging service uu
    the same tag (Rollback B's "previous images" are the same images here).
 3. Expected: the marker is gone; every figure of checks 4 to 14 reads as it did at the backup; the receipt's
    SHA-256 unchanged; the alembic rows `135` and `f004`.
-4. Drop the side database afterwards: `docker exec "$(c db)" dropdb -U postgres securo_before_rollback`.
+4. Drop the side database afterwards. A wrong `U` here could reach production's `securo_before_rollback` (it
+   exists there after a production Rollback B, kept until that rollback is settled), so the block first checks
+   that the live database is staging's, the one holding the `Synthetic Staging` workspace:
+
+   ```bash
+   (
+     DB=$(c db); [ -n "$DB" ] || { echo "STOP: no running db container for this U; nothing dropped"; exit 1; }
+     n=$(docker exec "$DB" psql -U postgres -d securo -Atc "select count(*) from workspaces where name = 'Synthetic Staging'")
+     [ "${n:-0}" -gt 0 ] 2> /dev/null || { echo "STOP: not the staging database (no Synthetic Staging workspace); nothing dropped"; exit 1; }
+     docker exec "$DB" dropdb -U postgres securo_before_rollback && echo "side database dropped"
+   )
+   ```
 
 ## 16. Upgrade from the stock version production runs
 
@@ -314,16 +325,32 @@ This runs the real upgrade on a copy of production's database, on staging. The c
 stays on his server, the staging Service gets no public domain while it holds it, and it is deleted the same day.
 
 1. The production backup (`DEPLOY.md` > Backups, read-only for production) gives `$F.dump`.
-2. A staging Service with the pinned stock compose as in check 16 step 1, no domain. Deploy, then stop everything
-   but `db` and `redis` (as in Rollback B part 2), and restore the dump into it:
+2. A staging Service with the pinned stock compose as in check 16 step 1, no domain. Deploy, and do not open its
+   setup screen: its database must stay without users until the copy replaces it. Then, in `~/securo-backups`
+   on the server, this block stops everything but `db` and `redis` and restores the dump into it. It first
+   refuses any database that has users, so a production UUID pasted by mistake drops nothing:
 
    ```bash
-   U=<copy service uuid>; cd ~/securo-backups; F=<the backup name>
+   U=<copy service uuid>; cd ~/securo-backups; F=<the backup name, without .dump>
    c() { docker ps -q --filter "label=com.docker.compose.project=$U" --filter "label=com.docker.compose.service=$1"; }
-   DB=$(c db)
-   docker exec "$DB" dropdb -U postgres securo && docker exec "$DB" createdb -U postgres securo &&
-     docker exec -i "$DB" pg_restore -U postgres -d securo --exit-on-error < "$F.dump" && echo "copy ok"
+   (
+     [ -s "$F.dump" ] || { echo "STOP: F not set or $F.dump not in $(pwd); nothing changed"; exit 1; }
+     DB=$(c db); [ -n "$DB" ] || { echo "STOP: no running db container for this U; nothing changed"; exit 1; }
+     users=$(docker exec "$DB" psql -U postgres -d securo -Atc 'select count(*) from users')
+     [ "$users" = "0" ] || { echo "STOP: this database has users, not the empty copy Service; nothing changed"; exit 1; }
+     for s in frontend mcp-server celery-beat celery-worker backend; do
+       id=$(c $s); [ -z "$id" ] || docker stop "$id" > /dev/null || { echo "STOP: could not stop $s; nothing restored"; exit 1; }
+     done
+     up=$(docker ps --filter "label=com.docker.compose.project=$U" --format '{{.Label "com.docker.compose.service"}}' | sort | tr '\n' ' ')
+     [ "$up" = "db redis " ] || { echo "STOP: still running: $up; nothing restored"; exit 1; }
+     docker exec "$DB" dropdb -U postgres securo && docker exec "$DB" createdb -U postgres securo &&
+       docker exec -i "$DB" pg_restore -U postgres -d securo --exit-on-error < "$F.dump" || { echo "STOP: restore failed"; exit 1; }
+     echo "COPY OK"
+   )
    ```
+
+   A `STOP: this database has users` means `U` is not the new copy Service (or its setup screen was used):
+   check `U`, and for the second case delete the copy Service and make a new one.
 
 3. Counts and fingerprints, before the upgrade (they print counts and hashes only, no names or amounts):
 
