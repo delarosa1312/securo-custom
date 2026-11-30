@@ -29,7 +29,7 @@ where "Kept differences" below says otherwise.
 | Rules treated as transfers ("Investments", one account only) | move the balance on their date; never in income and expense bars |
 | Rules on a closed account, rules in an ignored category, ignored rows | never |
 | Open invoices (claims) | on the due date, all accounts only (a claim has no account until it is paid); the calendar lists each one as "Invoice <number> (expected)" (Q13; "Invoice (expected)" for an agreement period not invoiced yet) |
-| Connected accounts | the provider's balance is taken as it is; our own recurring placeholder rows always count; the provider's own pending rows dated today or earlier never count (the provider figure may already hold them), later ones count on their date |
+| Connected accounts | the provider's balance is taken as it is; a pending row dated today or earlier never counts, whether the provider's own (its figure may already hold it) or a placeholder or transfer leg generated from a schedule (#39: by then the bank's own row for it is usually in the figure, often beside it, since a bank row with another amount or wording is not matched to it); later pending rows count on their date. Trade-off: a charge the bank has not made yet by its date is not projected; the placeholder stays a pending row in Transactions for the user to delete. Budgets still count the placeholder as the month's scheduled spending, so the bank's row is not counted twice there either |
 | Foreign currency | into the viewer's currency by one rule (#20, D-019, "Exchange rates" below): a day before today at that day's rate, today and every later day at today's rate |
 
 Shared code: `dashboard_service._get_recurring_projections` (with `on_open_account`),

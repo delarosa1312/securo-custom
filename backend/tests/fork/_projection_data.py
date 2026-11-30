@@ -171,7 +171,8 @@ async def _connected_pending(b: Base):
         created_at=datetime.now(timezone.utc),
     ))
     bank = await data.account(b.session, b.user, b.ws, "Bank", connection_id=conn.id)
-    bank.balance = Decimal("300")  # the provider's figure, which holds its own pending row below
+    bank.balance = Decimal("300")  # the provider's figure, which holds its own pending row below (and, #39, the
+    # bank's row for the placeholder)
     await b.session.commit()
     await b.txn(bank, "15", date(2026, 11, 18), status="pending")
     await b.txn(bank, "25", date(2026, 11, 18), status="pending", source="recurring")

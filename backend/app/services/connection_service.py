@@ -74,6 +74,7 @@ from app.services.asset_group_service import (
     ensure_group_for_connection,
 )
 from app.services.credit_card_service import apply_effective_date
+from app.fork.bank_settle import take_settled_date  # fork #39 (B3)
 from app.services.rule_engine import merge_notes
 from app.services.rule_service import (
     apply_rules_to_settled_transaction,
@@ -5267,6 +5268,7 @@ async def sync_connection(
                         account_currency=acc_data.currency or user_currency,
                         user_currency=user_currency,
                     )
+                    take_settled_date(provider, existing_tx, txn_data, account, payee_source)  # fork #39 (B3)
                     _merge_sync_metadata(existing_tx, txn_data)
                     if existing_tx.status == "pending" and txn_data.status == "posted":
                         existing_tx.status = "posted"

@@ -147,8 +147,8 @@ async def scheduled_rows(
         if _on_card(tx) and (tx.type == "credit" or tx.date <= today):
             continue
         connected = tx.account is not None and tx.account.connection_id is not None
-        # A provider balance may already hold its own pending rows; never a placeholder of ours.
-        if connected and tx.status == "pending" and tx.date <= today and tx.source != "recurring":
+        # A provider balance may already hold its pending rows, and the bank's row for a placeholder of ours (#39).
+        if connected and tx.status == "pending" and tx.date <= today:
             continue
         account_currency = tx.account.currency if tx.account else tx.currency
         signed = Decimal(str(_signed_transaction_amount(tx)))

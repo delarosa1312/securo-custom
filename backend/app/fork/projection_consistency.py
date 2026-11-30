@@ -127,9 +127,11 @@ async def overdue_pending(session, workspace_id, today, account_ids) -> list:
     """Pending rows dated today or earlier that the current balance does not hold yet.
 
     The views count them from tomorrow, the first projected day. A connected
-    account's own pending rows are left out: its provider balance may already
-    hold them (the dashboard card's rule); a placeholder generated from a
-    schedule is not in it and counts.
+    account's pending rows are left out: its provider balance may already
+    hold them (the dashboard card's rule). Since #39 (B1, B2) that includes a
+    placeholder or transfer leg generated from a schedule: by then the bank's
+    own row for the charge is usually in its balance beside it; it stays in
+    Overdue for the user to match or skip.
     """
     from datetime import date, timedelta
 
@@ -139,7 +141,7 @@ async def overdue_pending(session, workspace_id, today, account_ids) -> list:
     for tx in await _get_forecast_transactions(session, workspace_id, date.min, today + timedelta(days=1), account_ids):
         if tx.status != "pending" or tx.is_ignored or (tx.category and tx.category.is_ignored):
             continue
-        if tx.account is not None and tx.account.connection_id is not None and tx.source != "recurring":
+        if tx.account is not None and tx.account.connection_id is not None:
             continue
         rows.append(tx)
     return rows

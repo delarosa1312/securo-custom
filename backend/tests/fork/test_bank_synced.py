@@ -138,8 +138,9 @@ async def test_first_sync_matches_the_hand_figures(scenario):
     assert money((await s.get("/api/dashboard/summary"))["total_balance_primary"]) == money(3900)
     assert await s.day("2026-11-20") == money(3900)
 
-    # 3. Documented F-004 limit: the bank's move shows beside the generated legs, which still count from tomorrow.
-    assert await s.day("2026-11-21", f"&account_ids={s.ids['sav']}") == money(2000)
+    # 3. The bank's move shows beside the generated legs (F-004 known limit); the legs, pending on connected accounts
+    # and dated before today, no longer move either account (B2): the bank's figures already hold the move.
+    assert await s.day("2026-11-21", f"&account_ids={s.ids['sav']}") == money(1500)
 
     # 4. Groceries: posted a 150.00; b and c (pending) are its scheduled payments.
     groceries = await s.budget("Groceries")
@@ -208,34 +209,46 @@ async def test_later_syncs_and_savings_switched_off(scenario):
     assert mcp["summary"] == rest["summary"]
 
 
-@pytest.mark.xfail(strict=True, reason="#39 B1: a bank row with the bank's wording and amount is not matched to the "
-                   "schedule's placeholder, which then counts again from tomorrow")
 @pytest.mark.asyncio
-async def test_bank_row_takes_over_the_scheduled_payment(scenario):
+async def test_past_placeholders_on_connected_accounts_stay_out_of_projections(scenario):
+    # B1, B2 (decision A): the bank's Internet row is not matched to the 15 Nov placeholder (amount and wording differ),
+    # and its transfer rows sit beside the generated legs. Those rows are pending, on connected accounts, dated
+    # before today: like the bank's own pending rows they move no projection. Nothing changes them: they stay pending
+    # rows in Transactions for the user to delete (the Overdue list holds occurrences that are not rows yet).
     s = scenario
-    internet = [t for t in await s.rows() if t.date.isoformat() == "2026-11-15" and t.account_id is not None
-                and str(t.account_id) == s.ids["chk"]]
-    assert [(money(t.amount), t.status, str(t.recurring_transaction_id)) for t in internet] == [
-        (money("101.20"), "posted", s.internet["id"])]
-    # Today 3,900.00 less 358.80 still to spend (Groceries 340.00, Internet 18.80); found: 3,440.00.
-    assert await s.day("2026-11-30", "&budget_forecast=true") == money("3541.20")
+    internet = [t for t in await s.rows() if str(t.recurring_transaction_id) == s.internet["id"]]
+    assert [(money(t.amount), t.status, t.date.isoformat()) for t in internet] == [(money("99.90"), "pending", "2026-11-15")]
 
-
-@pytest.mark.xfail(strict=True, reason="#39 B2: documented F-004 limit, the bank's transfer rows are not matched "
-                   "to the generated legs, which still move Checking and Savings from tomorrow")
-@pytest.mark.asyncio
-async def test_bank_transfer_takes_over_the_generated_legs(scenario):
-    s = scenario
-    # The bank's 1,500.00 already holds the move; found: 2,000.00.
+    # Checking and Savings keep the bank's figures from tomorrow.
+    assert await s.day("2026-11-21", f"&account_ids={s.ids['chk']}") == money(3000)
     assert await s.day("2026-11-21", f"&account_ids={s.ids['sav']}") == money(1500)
+    # All accounts: today 3,900.00 less 360.10 still to spend (Groceries 340.00; Internet 120.00 less the 99.90
+    # placeholder it still schedules, 20.10). The plan's 3,541.20 assumed the bank row matched (101.20 posted).
+    assert await s.day("2026-11-30", "&budget_forecast=true") == money("3539.90")
+    summary = await s.get("/api/dashboard/summary")
+    assert money(summary["projected_balance_primary"]) == money(3900)
+
+    # The predictive forecast, Savings switched off: only December's Internet and move leave available money.
+    r = await s.client.patch(f"/api/accounts/{s.ids['sav']}", json={"include_in_available": False}, headers=s.h)
+    assert r.status_code == 200, r.text
+    forecast = await s.get("/api/forecast/cashflow?horizon_days=45")
+    assert money(forecast["summary"]["total_projected_outflow"]) == money("599.90")
 
 
-@pytest.mark.xfail(strict=True, reason="#39 B3: a pending row the bank posts with another amount and date keeps "
-                   "the pending amount and date (PluggyProvider has no parse_raw_transaction)")
 @pytest.mark.asyncio
 async def test_posted_row_takes_the_bank_amount_and_date(scenario):
+    # B3: the bank posts b under the same id at 82.50 on 20 Nov; the row takes both, so the ledger meets the bank's
+    # 2,997.50 without the sync touching the opening balance row.
     s = scenario
+
+    async def opening():
+        rows = [t for t in await s.rows() if t.source == "opening_balance" and str(t.account_id) == s.ids["chk"]]
+        return [(t.date, money(t.amount), t.type) for t in rows]
+
+    before = await opening()
     await s.second_sync()
     b = await s.row("t-b")
-    assert (money(b.amount), b.date.isoformat()) == (money("82.50"), "2026-11-20")
+    assert (money(b.amount), b.date.isoformat(), b.status) == (money("82.50"), "2026-11-20", "posted")
+    assert b.effective_date.isoformat() == "2026-11-20"
     assert money((await s.budget("Groceries"))["posted"]) == money("232.50")
+    assert await opening() == before

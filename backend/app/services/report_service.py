@@ -1794,9 +1794,9 @@ async def get_cash_flow_report(
         if amount_primary and today < report_date <= end:
             _add_flow(report_date, amount_primary, tx.type == "credit")
         if balance_date <= today:
-            # Connected providers may already include pending rows, except a
-            # placeholder generated from a schedule (as the dashboard card).
-            if not (tx.account and tx.account.connection_id) or tx.source == "recurring":
+            # Connected providers may already include pending rows, and since
+            # fork #39 the bank's row for a placeholder generated from a schedule.
+            if not (tx.account and tx.account.connection_id):
                 pending_current_delta += (
                     full_amount_primary if tx.type == "credit" else -full_amount_primary
                 )

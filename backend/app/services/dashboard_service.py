@@ -433,15 +433,13 @@ async def get_summary(
                 continue
             # A connected provider is authoritative for today's current
             # number. If it exposes a pending row dated today or earlier, do
-            # not add that same row again to the projected walk. A recurring
-            # placeholder is the exception: we generated it from a schedule, so
-            # it is missing from that number and still has to be applied.
+            # not add that same row again to the projected walk. Fork #39: a
+            # recurring placeholder too, as the bank's row for it is in that number.
             if (
                 tx.account
                 and tx.account.connection_id
                 and tx.status == "pending"
                 and tx.date <= today
-                and tx.source != "recurring"
             ):
                 continue
             account_currency = tx.account.currency if tx.account else tx.currency
@@ -2447,7 +2445,6 @@ async def get_balance_history(
                     and tx.status == "pending"
                     and tx.date <= today
                     and _balance_history_tx_date(tx, accounting_mode) <= today
-                    and tx.source != "recurring"  # fork F-006: our placeholder is not in the provider's figure
                 ):
                     continue
                 current_start += await _signed_forecast_amount_primary(
