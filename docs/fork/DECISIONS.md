@@ -432,3 +432,24 @@ Decision:
 
 Consequence: a release whose migrations commit on their own must say so in its record, and its rollback is
 Rollback B. The custom path on v0.23.0 was tested with #25's migration files before that sync was merged.
+
+## D-024 One installment purchase is listed and written as a series, on screen and over MCP (2026-11-30, #26)
+
+A parcel showed only its `n/N` badge: the other parcels of its purchase could be found only by searching and widening
+the dates, and an assistant saw each parcel as a plain transaction. Nothing new is stored; the series is the one
+upstream already finds:
+
+- `installments_of=<any parcel id>` on `GET /api/transactions` and MCP `list_transactions` lists every parcel of
+  that purchase, posted and pending, whatever the date range, through upstream's `_get_series_transactions` (the
+  series id, or the bank's fingerprint for synchronized parcels that have none). A row that is not a parcel lists
+  itself; an id from another workspace lists nothing.
+- On screen (Q42) the `n/N` badge and a "See all N installments" link under the edit dialog's title open one dialog
+  with every parcel, its date, status and amount, and the posted and pending totals; a row opens that parcel's edit
+  dialog where the page can open one. The badge stops the click, so the row under it does not open.
+- MCP writes go through the screen's services with the usual preview then apply: `propose_create_installments`
+  (upstream's "Repeat as installments", with #33's repeat guard on the first parcel), `propose_update_installments`
+  (the screen's This / This and future / All scopes and F-007's rule that a posted later parcel keeps its amount,
+  Q25), `propose_post_installment` (upstream's "post today"; refused for a posted or bank-synchronized parcel).
+
+Consequence: the list and the tools read the series exactly as the edit and delete scopes find it, so what the
+dialog shows is what a scoped edit or delete reaches.
