@@ -339,12 +339,9 @@
   "installmentPayoff": {
     "action": "Pay off remaining",
     "title": "Pay off remaining installments",
-    "description": "{{description}} on {{account}}. Installment {{parcel}} is posted with the amount paid; the installments after it are removed.",
-    "descriptionNoAccount": "{{description}}. Installment {{parcel}} is posted with the amount paid; the installments after it are removed.",
-    "nothingRemoved": "No installment after it is still to come.",
     "paidOn": "Paid on",
     "amount": "Amount paid",
-    "invalidAmount": "Enter an amount greater than zero.",
+    "invalidAmount": "Enter an amount greater than zero, with at most two decimals.",
     "hint_one": "Installment {{parcels}} is {{total}}. Enter less if you got a discount.",
     "hint_other": "Installments {{parcels}} add up to {{total}}. Enter less if you got a discount.",
     "range": "{{from}} to {{to}}",
@@ -357,6 +354,17 @@
     "done": "Installments paid off",
     "paymentWarning": {
       "group_split": "Split with a group: the shares follow the amount paid."
+    },
+    "lead": "{{description}} on {{account}}.",
+    "leadNoAccount": "{{description}}.",
+    "body": "Installment {{parcel}} is posted with the amount paid; the installments after it that are still to come are removed.",
+    "bodyNothingRemoved": "Installment {{parcel}} is posted with the amount paid. No installment after it is still to come.",
+    "futureDate": "The payment date cannot be after today.",
+    "beforePurchase": "The payment date cannot be before the purchase date.",
+    "held": {
+      "posted": "Posted, so it stays.",
+      "paid": "Marked paid, so it stays. Delete it on its own if the payoff covers it too.",
+      "past_dated": "Dated {{date}}, today or earlier: it may already be on a bill, so it stays. Delete it on its own if the payoff covers it too."
     }
   }
 }

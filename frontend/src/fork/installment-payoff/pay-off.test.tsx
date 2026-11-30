@@ -2,7 +2,7 @@
 // "Synthetic Card", paid off from 2/5. Synthetic data.
 import { screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { i18n, renderWithProviders } from '@/test/utils'
+import { i18n, renderWithProviders, t } from '@/test/utils'
 import type { Transaction } from '@/types'
 
 const { post } = vi.hoisted(() => ({ post: vi.fn() }))
@@ -10,10 +10,16 @@ const { toast } = vi.hoisted(() => ({ toast: { success: vi.fn(), error: vi.fn() 
 vi.mock('@/lib/api', () => ({ default: { post }, api: { post } }))
 vi.mock('sonner', () => ({ toast }))
 vi.mock('@/hooks/use-display-locale', () => ({ useDisplayLocale: () => 'en-US', useDateLocale: () => 'en-US' }))
-vi.mock('@/hooks/use-privacy-mode', () => ({ usePrivacyMode: () => ({ mask: (value: string) => value }) }))
+const privacy = vi.hoisted(() => ({ on: false }))
+vi.mock('@/hooks/use-privacy-mode', () => ({
+  usePrivacyMode: () => ({
+    privacyMode: privacy.on, MASK: '•••••', mask: (value: string) => (privacy.on ? '•••••' : value),
+  }),
+}))
 vi.mock('@/hooks/use-timezone', () => ({ useEffectiveTimezone: () => 'UTC' }))
 
 import { PayOffInstallmentsAction } from './pay-off-action'
+import { amountOrNull } from './amount'
 import type { PayOffPreview } from './types'
 
 const parcel = (over: Partial<Transaction> = {}): Transaction =>
@@ -60,7 +66,10 @@ function renderAction(tx: Transaction, onDone = vi.fn(), isPaid = false) {
   )
 }
 
-beforeEach(() => vi.clearAllMocks())
+beforeEach(() => {
+  vi.clearAllMocks()
+  privacy.on = false
+})
 
 describe('where the action shows', () => {
   it('on a pending parcel still to come of a purchase made in Securo', () => {
@@ -90,7 +99,7 @@ describe('the pay-off dialog', () => {
 
     const dialog = await screen.findByRole('dialog', { name: 'Pay off remaining installments' })
     expect(post).toHaveBeenCalledWith('/transactions/tx-2/pay-off', { preview: true })
-    expect(within(dialog).getByText(/Synthetic Desk on Synthetic Card\. Installment 2\/5 is posted/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/Synthetic Desk on Synthetic Card\. Installment 2\/5 is posted with the amount paid; the installments after it that are still to come are removed\./)).toBeInTheDocument()
     expect(await within(dialog).findByLabelText('Amount paid')).toHaveValue('400.00')
     expect(within(dialog).getByTestId('payoff-hint')).toHaveTextContent(
       'Installments 2 to 5 add up to $400.00. Enter less if you got a discount.',
@@ -121,7 +130,7 @@ describe('the pay-off dialog', () => {
     await waitFor(() => expect(amount).toHaveValue('400.00'))
 
     await user.clear(amount)
-    expect(screen.getByText('Enter an amount greater than zero.')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter an amount greater than zero, with at most two decimals.')
     expect(screen.getByRole('button', { name: 'Pay off' })).toBeDisabled()
     await user.type(amount, '350')
     await waitFor(() =>
@@ -145,7 +154,7 @@ describe('the pay-off dialog', () => {
   })
 
   it('lists a parcel that stays and says when nothing after it is removed', async () => {
-    const stays = { ...row(4, '2026-11-20'), note: 'Dated today or earlier', note_code: 'past_dated' as const }
+    const stays = { ...row(4, '2026-11-20', 'posted'), note: 'Posted, so it stays.', note_code: 'posted' as const }
     post.mockResolvedValueOnce({
       data: preview(100, {
         default_amount: 100,
@@ -159,8 +168,67 @@ describe('the pay-off dialog', () => {
     const dialog = await screen.findByRole('dialog')
     expect(await within(dialog).findByText(/No installment after it is still to come\./)).toBeInTheDocument()
     expect(within(dialog).getByText('Stays')).toBeInTheDocument()
+    expect(within(dialog).getByText('Posted, so it stays.')).toBeInTheDocument()
     expect(within(dialog).getByTestId('payoff-hint')).toHaveTextContent('Installment 2 is $100.00.')
     expect(within(dialog).queryByText('Removed')).not.toBeInTheDocument()
+  })
+})
+
+describe('what Pay off sends', () => {
+  it('reads a thousands separator as the edit form does', async () => {
+    post.mockResolvedValue({ data: preview() })
+    const { user } = renderAction(parcel())
+    await user.click(screen.getByRole('button', { name: 'Pay off remaining' }))
+    const amount = await screen.findByLabelText('Amount paid')
+    await waitFor(() => expect(amount).toHaveValue('400.00'))
+    await user.clear(amount)
+    await user.type(amount, '1,500')
+    await waitFor(() =>
+      expect(post).toHaveBeenLastCalledWith('/transactions/tx-2/pay-off', { preview: true, amount: '1500.00' }),
+    )
+  })
+
+  it.each([
+    ['1.500', 'de-DE', '1500.00'],
+    ['1.234,56', 'pt-BR', '1234.56'],
+    ['1,234.56', 'en-US', '1234.56'],
+    ['0.001', 'en-US', null],
+    ['0', 'en-US', null],
+    ['abc', 'en-US', null],
+  ])('reads %s in %s as %s', (text, locale, expected) => {
+    expect(amountOrNull(text, locale)).toBe(expected)
+  })
+
+  it('stays off while the preview for the typed amount is on its way', async () => {
+    let answer: (value: unknown) => void = () => {}
+    post.mockResolvedValueOnce({ data: preview() })
+    post.mockReturnValueOnce(new Promise((resolve) => { answer = resolve }))
+    const { user } = renderAction(parcel())
+    await user.click(screen.getByRole('button', { name: 'Pay off remaining' }))
+    const amount = await screen.findByLabelText('Amount paid')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Pay off' })).toBeEnabled())
+    await user.clear(amount)
+    await user.type(amount, '350')
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(2))
+    // The old preview (400.00) is still on screen; Pay off must not send it.
+    expect(screen.getByTestId('payoff-after')).toHaveTextContent('totaling $500.00')
+    expect(screen.getByRole('button', { name: 'Pay off' })).toBeDisabled()
+    answer({ data: preview(350) })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Pay off' })).toBeEnabled())
+    expect(screen.getByTestId('payoff-after')).toHaveTextContent('totaling $450.00')
+  })
+
+  it('hides every amount in privacy mode until revealed', async () => {
+    privacy.on = true
+    post.mockResolvedValueOnce({ data: preview() })
+    const { user } = renderAction(parcel())
+    await user.click(screen.getByRole('button', { name: 'Pay off remaining' }))
+    const dialog = await screen.findByRole('dialog')
+    await waitFor(() => expect(within(dialog).getByTestId('payoff-after')).toBeInTheDocument())
+    expect(within(dialog).getByLabelText('Amount paid')).toHaveValue('•••••')
+    expect(dialog.textContent).not.toMatch(/\d{2,}\.\d{2}/)
+    await user.click(within(dialog).getByRole('button', { name: t('privacy.show') }))
+    expect(within(dialog).getByLabelText('Amount paid')).toHaveValue('400.00')
   })
 })
 
