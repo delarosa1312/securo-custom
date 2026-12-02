@@ -121,7 +121,8 @@ test('Installments: counts after deletes, scope prompt everywhere, paid parcels 
   await screenshot(page, '04-bike-list', true)
 
   // The tooltip and MCP read the stored figures.
-  const badge = page.locator('span', { hasText: /^2\/6$/ }).first()
+  // #26 made the badge a button that opens the purchase's list; it keeps the title.
+  const badge = page.locator('button', { hasText: /^2\/6$/ }).first()
   expect(await badge.getAttribute('title')).toContain('6 charges totaling 560')
   const mcp = await mcpClient(token)
   const listed = (await mcp.call('list_transactions', { search: BIKE })) as { items: { amount: number }[] }
