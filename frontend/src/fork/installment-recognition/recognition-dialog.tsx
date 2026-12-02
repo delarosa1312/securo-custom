@@ -28,6 +28,7 @@ export function RecognitionDialog({ open, onOpenChange }: { open: boolean; onOpe
     toast.error(t(
       code === 'duplicate' ? `${KEY}.duplicateRefused`
         : code === 'not_combinable' ? `${KEY}.notCombinable`
+          : code === 'not_undoable' ? `${KEY}.notUndoable`
           : code === 'changed' || code === 'not_recognized' ? `${KEY}.changed` : `${KEY}.failed`,
     ))
   }

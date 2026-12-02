@@ -183,7 +183,7 @@ test('Recognize installments: Combine two candidates of one purchase, on screen 
   await page.getByRole('button', { name: 'Recognize installments' }).click()
   const dialog = page.getByRole('dialog', { name: 'Recognize installments' })
   const first = dialog.getByTestId('recognition-candidate').filter({ hasText: `${BIKE} PARC 01/04` })
-  await expect(first.getByTestId('recognition-combine')).toContainText(/Parcels 2 to 4 \(.*100\.00 each\) may be the rest of this purchase/)
+  await expect(first.getByTestId('recognition-combine')).toContainText(/Parcels 2 to 4 \(.*300\.00 in all\) may belong to this purchase/)
   await screenshot(page, 'f086-01-combine-offer')
   await first.getByRole('button', { name: 'Combine' }).click()
   await expect(first.getByTestId('recognition-confirm-combine')).toContainText(/installments 1 to 4 of 4, total .*410\.00\?/)

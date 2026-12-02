@@ -28,7 +28,10 @@ export function CandidateCard({
   const { mask } = usePrivacyMode()
   const [open, setOpen] = useState(false)
   const [confirming, setConfirming] = useState(false)
-  const [combining, setCombining] = useState<CombineOffer | null>(null)
+  const [picked, setPicked] = useState<CombineOffer | null>(null)
+  // After a refusal the list reloads: an offer no longer in it closes its confirmation.
+  const offerKey = (offer: CombineOffer) => offer.apply_body.transaction_ids.join()
+  const combining = picked ? candidate.combine_with.find((offer) => offerKey(offer) === offerKey(picked)) ?? null : null
   const c = candidate
   const money = (value: string) => mask(formatCurrency(Number(value), c.currency, locale))
   const ids = c.apply_body?.transaction_ids ?? []
@@ -96,15 +99,15 @@ export function CandidateCard({
       {!c.refusal && c.combine_with.map((offer) => {
         const parcels = parcelRange(offer.numbers, t, i18n.language)
         return (
-          <div key={offer.apply_body.transaction_ids.join()} className="flex items-start justify-between gap-3" data-testid="recognition-combine">
+          <div key={offerKey(offer)} className="flex items-start justify-between gap-3" data-testid="recognition-combine">
             <p className="text-xs text-muted-foreground">
-              {t(`${KEY}.combineHint`, { parcels, amount: money(offer.parcel_amount) })}
+              {t(`${KEY}.combineHint`, { count: offer.numbers.length, parcels, amount: money(offer.others_amount) })}
             </p>
             {canWrite && !confirming && !combining && (
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() => setCombining(offer)}
+                onClick={() => setPicked(offer)}
                 disabled={busy}
                 aria-label={t(`${KEY}.combineLabel`, { description: c.description, parcels })}
               >
@@ -162,7 +165,7 @@ export function CandidateCard({
             })}
           </p>
           <div className="flex gap-2 justify-end">
-            <Button size="sm" variant="outline" onClick={() => setCombining(null)} disabled={busy}>{t(`${KEY}.cancel`)}</Button>
+            <Button size="sm" variant="outline" onClick={() => setPicked(null)} disabled={busy}>{t(`${KEY}.cancel`)}</Button>
             <Button
               size="sm"
               autoFocus

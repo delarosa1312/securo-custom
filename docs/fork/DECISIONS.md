@@ -534,29 +534,43 @@ recognized rows behind. Matheus's #28 rules stand (preview first, never duplicat
 confirmation per series); the coordinator decided to build Combine (wave 4).
 
 - **Same number, other dates, other purchase**: a parcel number a recognized series already holds counts as a repeat
-  only when the two rows are within 20 days (the duplicate rule's window); a month or more apart it is another
-  purchase of the same store, listed and applied on its own. A run joins a recognized series only when it holds none
+  only when the two rows are within 20 days (the duplicate rule's window); more than 20 days apart it is another
+  purchase of the same store, listed and applied on its own (a re-export shifted by 21 days or more is therefore not
+  caught: the cadence rule needs about a month per number, and the window had to fit inside it). A run joins a recognized series only when it holds none
   of its numbers and every parcel, in number order, stays 20 to 40 days per number after the one before. The twin
   flag (one file imported twice) needs the same number, amount and a date within 20 days. A = 1 to 4 of 6 at 45.00
   from March, B = 1 to 2 of 6 at 45.00 from May: two series of 6, 270.00 each, in either order; a true twin is still
   refused once its pair is applied.
-- **Debits only**: a credit that names a parcel is a refund, not a purchase, and is never proposed. A refund is a
-  plain credit (D-020).
+- **Debits only**: a credit that names a parcel is a refund, not a purchase, and is never proposed, and a credit that
+  carries parcel fields (a bank's refund) never refuses a debit parcel as its duplicate. A refund is a plain credit
+  (D-020).
 - **Combine**: two or more candidates of one purchase key (account, text, count, type, currency) with different
   parcel numbers, in cadence, none refused and none joining a recognized series, become one new series; the total is
-  measured from all their rows (missing parcels at the last parcel's amount, as in D-026). Overlapping numbers, another
+  measured from all their rows, and the parcels not recorded are estimated at the regular amount (the last amount of
+  the part with the most parcels), never at a fee or a payoff lump: 1 to 3 at 100.00 with 4/10 at 700.00 combine to
+  1,000.00 recorded plus 6 x 100.00 = 1,600.00 (at the lump it would be 5,200.00). Whether a lump settled the rest
+  is not in the export; the confirmation shows the total and the guide says to check it. Overlapping numbers, another
   key, a part out of cadence or a part of a candidate refuse with nothing written (409 `not_combinable`, or `changed`
   for a partial set). The preview lists each candidate's `combine_with` (the other part and the purchase as one
   series); the card offers "Combine" with a second confirmation; REST `combine: true` on apply; MCP
-  `propose_recognize_installments` with `combine`. The screen combines two parts; REST and MCP take more. Rejected:
+  `propose_recognize_installments` with `combine`; a combination is applied only with the total the user saw
+  (`estimated_total` required). When every candidate that pairs with one also fits together, the card offers them all
+  in one Combine, so no part is left to apply alone as a second purchase. Combine joins candidates only, never a
+  series already recognized: a purchase recognized one statement at a time whose next part differs in amount is
+  undone first, then combined (the guide says so). Rejected:
   widening the amount tolerance for a first or last parcel (a payoff lump still splits) and documenting overlapping
   totals (two series claiming one count).
 - **Undo keeps its trace**: Undo clears the four fields as before and sets `undone_at` on the record instead of
-  deleting it; only records without `undone_at` count as recognized. Re-applying makes a new record.
+  deleting it; only records without `undone_at` count as recognized. Re-applying makes a new record. Undo takes the
+  account lock as apply does, so it and a join of the next statement take turns. Undo is refused (409
+  `not_undoable`, no Undo on the screen) once a payoff ended the purchase early (a row's count no longer the
+  export's): the rows would come back without what the payoff settled, and the payoff could not be repeated.
 - **Rollback**: `f005`'s downgrade first clears the four fields on the rows of every series still recognized, then
   drops the table. Without it those rows would read as ordinary series after `alembic downgrade fork@f004` (upstream's
   resync would shrink their count and total) and after a later upgrade they could neither be undone nor proposed.
-  Cleared, they are candidates again; re-applying is one confirmation per purchase.
+  Cleared, they are candidates again; re-applying is one confirmation per purchase. A purchase paid off after
+  recognition comes back with the export's figures, not the payoff's: rollback is the emergency path, and the release
+  record says so.
 
 `f005` was never released, so it was edited in place (the `undone_at` column and the clearing downgrade); a database
 that ran the #28 version of f005 (a local or test stack only) needs `downgrade fork@f004` and `upgrade heads` once.

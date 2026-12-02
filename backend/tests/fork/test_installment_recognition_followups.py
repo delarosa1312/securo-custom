@@ -163,7 +163,8 @@ async def test_an_irregular_first_parcel_is_offered_and_combined_into_one_series
     first, rest = found[(str(rows[0].id),)], found[_key(rows[1:])]
     (offer,) = first["combine_with"]
     assert offer == rest["combine_with"][0] | {"description": offer["description"], "numbers": offer["numbers"],
-                                               "parcel_amount": offer["parcel_amount"]}
+                                               "others_amount": offer["others_amount"]}
+    assert offer["others_amount"] == Decimal("900.00")
     assert (offer["numbers"], offer["recorded_numbers"]) == (list(range(2, 11)), list(range(1, 11)))
     assert (offer["estimated_total"], offer["remaining_count"], offer["total_is_estimate"]) == (Decimal("1010.00"), 0, False)
     assert offer["apply_body"] == {"transaction_ids": all_ids, "combine": True}
@@ -188,18 +189,23 @@ async def test_an_irregular_first_parcel_is_offered_and_combined_into_one_series
 
 @pytest.mark.asyncio
 async def test_three_parts_combine_and_a_lump_is_measured_from_all_rows(session, test_user, test_workspace):
-    """1/6 at 60.00, 2..4 at 45.00, then 5/6 at 120.00 (more than one parcel in it): three candidates; combined they
-    are one series 1..5 of 6, 60 + 135 + 120 recorded, the sixth estimated at the last amount."""
+    """1/6 at 60.00, 2..4 at 45.00, then 5/6 at 120.00 (more than one parcel in it): three candidates, each offered
+    the other two in one offer (review R2: no part left to apply alone). Combined: one series 1..5 of 6, 60 + 135 +
+    120 recorded, the sixth estimated at the regular 45.00 (review R1), not at the lump."""
     acc = await card(session, test_user, test_workspace)
     rows = await _rows(session, test_user, test_workspace, acc,
                        [(1, "60.00", 0), (2, "45.00", 30), (3, "45.00", 61), (4, "45.00", 91), (5, "120.00", 122)], count=6)
-    ws_id = test_workspace.id
-    assert len((await recognition.preview(session, ws_id))["candidates"]) == 3
+    ws_id, all_ids = test_workspace.id, ids(rows)
+    found = (await recognition.preview(session, ws_id))["candidates"]
+    assert len(found) == 3
+    assert [[o["apply_body"]["transaction_ids"] for o in c["combine_with"]] for c in found] == [[all_ids]] * 3
     seen = await recognition.combination(session, ws_id, [r.id for r in rows])
-    assert (seen["recorded_amount"], seen["remaining_count"], seen["estimated_total"]) == (
-        Decimal("315.00"), 1, Decimal("435.00"))
-    done = await recognition.apply(session, ws_id, [r.id for r in rows], Decimal("435.00"), combine=True)
-    assert await _series_state(session, done["series_id"]) == [(n, 6, Decimal("435.00")) for n in range(1, 6)]
+    assert (seen["recorded_amount"], seen["remaining_count"], seen["remaining_amount"], seen["estimated_total"]) == (
+        Decimal("315.00"), 1, Decimal("45.00"), Decimal("360.00"))
+    with pytest.raises(recognition.RecognitionRefused, match="changed since the preview"):
+        await recognition.apply(session, ws_id, [r.id for r in rows], combine=True)  # no total: refused (review R7)
+    done = await recognition.apply(session, ws_id, [uuid.UUID(i) for i in all_ids], Decimal("360.00"), combine=True)
+    assert await _series_state(session, done["series_id"]) == [(n, 6, Decimal("360.00")) for n in range(1, 6)]
 
 
 @pytest.mark.asyncio
@@ -240,6 +246,8 @@ async def test_rest_and_mcp_combine_alike(client, auth_headers, viewer_auth_head
     store = next(c for c in body["candidates"] if c["description"].startswith(STORE) and c["combine_with"])
     offer = store["combine_with"][0]
     assert offer["estimated_total"] == "410.00" and offer["apply_body"]["combine"] is True
+    no_total = await client.post("/api/installments/recognition/apply", headers=auth_headers, json=offer["apply_body"])
+    assert no_total.status_code == 409 and no_total.json()["detail"]["code"] == "changed"
     request = {**offer["apply_body"], "estimated_total": offer["estimated_total"]}
     viewer = await client.post("/api/installments/recognition/apply", headers=viewer_auth_headers, json=request)
     assert viewer.status_code == 403
@@ -295,7 +303,10 @@ async def test_an_early_payoff_lump_in_the_export_is_offered_for_combining(sessi
     found = _by_ids(await recognition.preview(session, test_workspace.id))
     lump = found[(str(rows[3].id),)]
     assert (lump["estimated_total"], lump["remaining_count"]) == (Decimal("7000.00"), 6)
-    assert [o["apply_body"]["transaction_ids"] for o in lump["combine_with"]] == [ids(rows)]
+    (offer,) = lump["combine_with"]
+    assert offer["apply_body"]["transaction_ids"] == ids(rows)
+    # Review R1: the parcels after the lump are estimated at the regular 100.00, never at 700.00 (5,200.00).
+    assert (offer["estimated_total"], offer["remaining_amount"]) == (Decimal("1600.00"), Decimal("600.00"))
 
 
 @pytest.mark.asyncio
@@ -335,3 +346,15 @@ def test_marker_rules_for_the_migration_note():
     # The note line needs a colon; the description keyword does not.
     assert markers.find("Synthetic Gym Parcela 3/10", None) is not None
     assert markers.find("Synthetic Gym", "Parcela: 3/10") is not None
+
+
+@pytest.mark.asyncio
+async def test_a_synchronized_credit_with_parcel_fields_does_not_refuse_the_purchase(session, test_user, test_workspace):
+    """Review R6: a bank's refund row carrying number 3 of 10 is not the same charge as the debit parcel 3/10."""
+    acc = await card(session, test_user, test_workspace)
+    rows = await _rows(session, test_user, test_workspace, acc, [(n, "45.00", 30 * (n - 3)) for n in (3, 4, 5)])
+    await imported(session, test_user, test_workspace, acc, "Synthetic Store refund", "45.00", date(2025, 3, 10),
+                   source="sync", type_="credit", installment_number=3, total_installments=10)
+    await session.commit()
+    (one,) = (await recognition.preview(session, test_workspace.id))["candidates"]
+    assert one["apply_body"]["transaction_ids"] == ids(rows) and one["refusal"] is None

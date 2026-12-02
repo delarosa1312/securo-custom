@@ -47,7 +47,7 @@ const preview: Recognition = {
   candidates: [store, shop],
   recognized: [{
     series_id: 'ser1', account: 'Synthetic Card', description: 'Synthetic Gym', currency: 'USD', total_installments: 6,
-    installment_total_amount: '360.00', total_is_estimate: true, recorded_count: 2, numbers: [1, 3], last_number: 3,
+    installment_total_amount: '360.00', total_is_estimate: true, recorded_count: 2, numbers: [1, 3], can_undo: true, last_number: 3,
     remaining_count: 3, remaining_amount: '180.00', recognized_at: '2026-12-01T10:00:00Z',
   }],
   apply_endpoint: '/api/installments/recognition/apply',
@@ -135,6 +135,14 @@ describe('Recognize installments', () => {
     await waitFor(() => expect(http.post).toHaveBeenCalledWith('/installments/recognition/ser1/undo'))
   })
 
+  it('offers no Undo for a purchase paid off after it was recognized (#86)', async () => {
+    http.get.mockResolvedValue({ data: { ...preview, recognized: [{ ...preview.recognized[0], can_undo: false }] } })
+    await open()
+    const row = screen.getByTestId('recognized-series')
+    expect(within(row).getByTestId('recognized-not-undoable')).toHaveTextContent(t(`${KEY}.notUndoable`))
+    expect(within(row).queryByRole('button', { name: /^Undo / })).toBeNull()
+  })
+
   it('lets a viewer read the list but not apply or undo', async () => {
     workspace.canWrite = false
     await open()
@@ -167,7 +175,7 @@ describe('Recognize installments', () => {
       ...store, description: 'Synthetic Bike PARC 01/10', numbers: [1], recorded_numbers: [1], recorded_count: 1,
       first_number: 1, last_number: 1, apply_body: { transaction_ids: ['b1'] },
       combine_with: [{
-        description: 'Synthetic Bike PARC 02/10', numbers: [2, 3, 4, 5, 6, 7, 8, 9, 10], parcel_amount: '100.00',
+        description: 'Synthetic Bike PARC 02/10', numbers: [2, 3, 4, 5, 6, 7, 8, 9, 10], others_amount: '900.00',
         recorded_numbers: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], recorded_amount: '1010.00', missing_before_last: [],
         remaining_count: 0, remaining_amount: '0.00', estimated_total: '1010.00', total_is_estimate: false,
         apply_body: { transaction_ids: ['b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7', 'b8', 'b9', 'b10'], combine: true },
@@ -178,7 +186,7 @@ describe('Recognize installments', () => {
     const { user } = await open()
     const card = screen.getByTestId('recognition-candidate')
     expect(within(card).getByTestId('recognition-combine')).toHaveTextContent(
-      'Parcels 2 to 10 ($100.00 each) may be the rest of this purchase')
+      'Parcels 2 to 10 ($900.00 in all) may belong to this purchase')
     const combine = within(card).getByRole('button', { name: 'Combine Synthetic Bike PARC 01/10 with parcels 2 to 10' })
     await user.click(combine)
     expect(http.post).not.toHaveBeenCalled()

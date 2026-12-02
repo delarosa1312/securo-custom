@@ -43,7 +43,7 @@ class CombineRead(BaseModel):
 
     description: str
     numbers: list[int]
-    parcel_amount: Decimal
+    others_amount: Decimal
     recorded_numbers: list[int]
     recorded_amount: Decimal
     missing_before_last: list[int]
@@ -99,6 +99,7 @@ class RecognizedSeriesRead(BaseModel):
     total_is_estimate: bool
     recorded_count: int
     numbers: list[Optional[int]]
+    can_undo: bool = True
     last_number: int
     remaining_count: int
     remaining_amount: Decimal

@@ -48,8 +48,11 @@ export function RecognizedList({
                       amount: money(s, s.remaining_amount),
                     })}
                 </div>
+                {!s.can_undo && (
+                  <div className="text-xs text-muted-foreground" data-testid="recognized-not-undoable">{t(`${KEY}.notUndoable`)}</div>
+                )}
               </div>
-              {canWrite && confirming !== s.series_id && (
+              {canWrite && s.can_undo && confirming !== s.series_id && (
                 <Button
                   size="sm"
                   variant="outline"

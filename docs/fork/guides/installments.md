@@ -88,22 +88,24 @@ issue #10, F-007). Example throughout: "Synthetic Laptop", 10 monthly parcels of
   keeps posted parcels, issue #44). A recognized series keeps the count and total it was given, as a bank's does:
   deleting a parcel or editing an amount does not shrink them to the rows recorded. "Recognized here" lists each
   one with its total and what comes after its last parcel; **Undo** clears what Apply set, and the rows show in the
-  list again (the record of the series stays in the database, marked undone, as its trace).
+  list again (the record of the series stays in the database, marked undone, as its trace). A purchase paid off
+  after it was recognized can no longer be undone: the list says so.
 - **Combine** (issue #86): a parcel at another amount (a fee on the first parcel, a payoff lump in the export) is
-  more than 5% away from the others, so the purchase is listed as two. Each card then says the other's parcels may
-  be the rest of this purchase and offers **Combine**; it asks once more and makes the rows one series measured from
-  all of them. Example: 1/10 at 110.00 and 2 to 10 at 100.00 combine into one purchase of 10, 1,010.00, nothing
+  more than 5% away from the others, so the purchase is listed in parts. Each card then says the other parts'
+  parcels may belong to this purchase and offers **Combine** (all the parts that fit, in one); it asks once more and
+  makes the rows one series measured from all of them. Example: 1/10 at 110.00 and 2 to 10 at 100.00 combine into one purchase of 10, 1,010.00, nothing
   after the last. Only parts of the same account, purchase text, count, type and currency, with different parcel
   numbers about a month apart, are offered; two purchases with a parcel number in common are never combined. A
-  missing parcel is still estimated at the last parcel's amount, so a payoff lump as the last row raises the
-  estimate: check the total before you confirm.
+  parcel not in Securo is estimated at the regular amount (1 to 3 at 100.00 and a 700.00 lump at 4/10: 1,600.00);
+  if the lump settled the rest, the real total is lower, so check it before you confirm. Combine joins parts still in
+  the list: if you already applied one part, Undo it first, then Combine.
 - Paying off a recognized purchase ("Pay off remaining") ends it at the parcel paid; its total is the parcels before
   it, never-imported ones included at the amount recognition estimated, plus the amount paid (3 to 6 of 10 at 45.00,
   paid off at 5/10 for 80.00: 5/5, 260.00).
 - **The next statement**: importing "PARC 06/10" after 3 to 5 were recognized shows it as joining that purchase;
   Apply adds it to the same series (one purchase, 4 parcels recorded). A row repeating a parcel the series already
   has, within 20 days of it, is shown and cannot be applied. The same store, count and amount bought again later
-  (its 1/6 a month or more after the first purchase's 1/6) is another purchase: it is listed on its own and applied
+  (its 1/6 more than 20 days after the first purchase's 1/6) is another purchase: it is listed on its own and applied
   as a series of its own, in either order.
 - Never listed: rows already in a series or with a parcel number, rows from a bank connection, transfers, credits (a
   refund that names its parcel, "PARC 03/10" for 20.00, is a refund, not a purchase) and rows without a marker. A purchase that repeats a parcel already in Securo (same account, count, number and amount

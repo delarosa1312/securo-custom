@@ -71,7 +71,7 @@ async def propose_recognize_installments(
         series_id = _uuid(undo_series_id)
         target = next((s for s in found["recognized"] if s["series_id"] == str(series_id)), None)
         if series_id is None or target is None:
-            return {"error": recognition.NOT_RECOGNIZED}
+            return {"error": recognition.NOT_RECOGNIZED, "error_code": "not_recognized"}
         if not _can_apply(ctx, apply is True):
             return {"undo": target}
         try:
@@ -83,7 +83,7 @@ async def propose_recognize_installments(
     ids = [_uuid(value) for value in transaction_ids]
     wanted = {str(value) for value in ids if value is not None}
     if None in ids or len(wanted) != len(ids):
-        return {"error": recognition.CHANGED}
+        return {"error": recognition.CHANGED, "error_code": "changed"}
     if combine:
         try:
             candidate = _plain(await recognition.combination(session, ws_id, [value for value in ids if value is not None]))
@@ -93,7 +93,7 @@ async def propose_recognize_installments(
     else:
         candidate = next((c for c in found["candidates"] if set(c["apply_body"]["transaction_ids"]) == wanted), None)
         if candidate is None:
-            return {"error": recognition.CHANGED}
+            return {"error": recognition.CHANGED, "error_code": "changed"}
         key = "candidate"
     if not _can_apply(ctx, apply is True):
         return {key: candidate, "apply_endpoint": recognition.APPLY_ENDPOINT}

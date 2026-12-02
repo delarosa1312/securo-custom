@@ -22,7 +22,7 @@ export type Duplicate = {
 export type CombineOffer = {
   description: string
   numbers: number[]
-  parcel_amount: string
+  others_amount: string
   recorded_numbers: number[]
   recorded_amount: string
   missing_before_last: number[]
@@ -73,6 +73,7 @@ export type RecognizedSeries = {
   total_is_estimate: boolean
   recorded_count: number
   numbers: (number | null)[]
+  can_undo: boolean
   last_number: number
   remaining_count: number
   remaining_amount: string
