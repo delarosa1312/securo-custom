@@ -8,8 +8,10 @@ Candidate: `v0.23.0-custom.2` (record: `releases/v0.23.0-custom.2.md`; source `1
 `f004`). The figures below were checked on the build from `main` when this file landed (#42), on the local stack
 and on a rehearsal upgrade from stock `v0.22.0` (`fork/deploy/rehearse.sh`); custom.2 adds no migration.
 
-Marks: **needs the production check output** means the step waits for Matheus's run of the production check
-(`DEPLOY.md`, Coolify): the stock version, its migration revision and the database name decide that step.
+Production's start (coordinator, 2026-12-02, from Matheus's sidebar: "Version v0.22.0" with upstream's update
+banner): stock `v0.22.0`, database at `131`. Checks 16 and 17 are written for that start. The full read-only
+production check (`DEPLOY.md`, Coolify) must still confirm the row `131` and a user count above 0 before the
+production deploy; any other result there stops the deploy and comes back here.
 
 ## How the figures work
 
@@ -295,11 +297,10 @@ On the staging server, the `DEPLOY.md` Backups block with `U=<staging service uu
 
 ## 16. Upgrade from the stock version production runs
 
-**Needs the production check output**: the stock version production runs (`version=`) and its alembic row.
-Rehearsed locally from stock `v0.22.0`; the steps are the same from another stock version the check table allows.
+Start: stock `v0.22.0`, database `131`, as production (rehearsed locally with `fork/deploy/rehearse.sh`).
 
 1. A second staging Service (or the first after deleting its volumes): `DEPLOY.md` > Before the first change >
-   the pinned stock compose (`image:` lines at the `version=` production runs), new secrets, nothing copied from
+   the pinned stock compose (`image:` lines at `0.22.0`), new secrets, nothing copied from
    production. Deploy. Setup screen: `staging@example.com` as in check 0.
 2. Seed what stock has:
 
@@ -311,15 +312,18 @@ Rehearsed locally from stock `v0.22.0`; the steps are the same from another stoc
 3. Note on the dashboard of `Synthetic Staging`: Net worth $20,400.00; for `M+1` income 4,000.00, expenses
    1,690.00, projected balance 22,710.00.
 4. Switch the Service to the candidate exactly as `DEPLOY.md` > Production deploy, steps 3 to 5 (the same edits
-   production will get). `migrate` logs, from stock `v0.22.0`: nine `Running upgrade` lines, `131 -> f000` to
-   `f003 -> f004` and `131 -> 132` to `134 -> 135`; from stock `v0.23.0`: five, `131 -> f000` to `f003 -> f004`.
+   production will get). `migrate` logs nine `Running upgrade` lines: upstream's `131 -> 132` to `134 -> 135` and
+   the fork's `131 -> f000` to `f003 -> f004`, all in one transaction (the rehearsal printed the fork line first).
    Exit 0.
-5. Expected: the step 3 figures unchanged; alembic rows `135` and `f004`.
+5. Expected: the step 3 figures unchanged; alembic rows `135` and `f004`. From this start the only way back to
+   stock `v0.22.0` is `DEPLOY.md` > Rollback B (the dump and volumes): upstream's `132` to `135` cannot be
+   downgraded, and a `v0.22.0` image refuses a database at `135`.
 6. The fork part: `--phase fork` (expected `recurring schedules: 2`). Then checks 4 to 15 read as written.
 
 ## 17. An existing database copy
 
-**Needs the production check output**: the stock version, the database name and the alembic row.
+Start: stock `v0.22.0`, database `131`, database name `securo` (the production check confirms the row and the
+name before this runs; if `securo` does not exist there, use the `POSTGRES_DB` name it reports).
 
 This runs the real upgrade on a copy of production's database, on staging. The copy holds Matheus's real data: it
 stays on his server, the staging Service gets no public domain while it holds it, and it is deleted the same day.
@@ -364,8 +368,9 @@ stays on his server, the staging Service gets no public domain while it holds it
    ```
 
 4. Switch to the candidate as `DEPLOY.md` > Production deploy, steps 3 to 5. `migrate` exits 0 with the lines
-   check 16 step 4 lists for that stock version.
-5. Expected: step 3 again prints the same counts and the same two hashes; the alembic rows are `135` and `f004`.
+   check 16 step 4 lists (nine, `132` to `135` and `f000` to `f004`).
+5. Expected: before the upgrade the row is `131`; after it, step 3 prints the same counts and the same two hashes
+   and the rows `135` and `f004`. A failure here is what production's Rollback B would have to undo.
 6. Delete the copy Service with its volumes (Coolify > the Service > Delete, volumes ticked). Nothing else of it
    is kept.
 
