@@ -5,7 +5,7 @@ export function showMonth(iso: string, dateLocale: string): string {
   return new Date(`${iso}T00:00:00`).toLocaleDateString(dateLocale, { month: 'short', year: 'numeric' })
 }
 
-/** The server's refusal code: changed, duplicate or not_recognized; undefined for any other failure. */
+/** The server's refusal code: changed, duplicate, not_recognized or not_combinable; undefined for any other failure. */
 export function refusalCode(error: unknown): string | undefined {
   const detail = (error as AxiosError<{ detail?: { code?: string } }> | null)?.response?.data?.detail
   return typeof detail === 'object' && detail ? detail.code : undefined

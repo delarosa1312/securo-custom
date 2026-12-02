@@ -181,6 +181,7 @@
       "body": "Last occurrence on {{date}}. No occurrence after it is recorded or forecast. It moves to Inactive after its last occurrence.",
       "deleteScheduled_one": "Also delete the {{count}} scheduled transaction after that date ({{items}})",
       "deleteScheduled_other": "Also delete the {{count}} scheduled transactions after that date ({{items}})",
+      "laterValues": "The values from {{date}} on are cancelled with it.",
       "confirm": "End series",
       "done": "Series ended"
     },
@@ -360,7 +361,9 @@
     "title_one": "{{description}}: {{count}} installment",
     "title_other": "{{description}}: {{count}} installments",
     "recorded_one": "{{count}} of {{total}} installments recorded in Securo.",
-    "recorded_other": "{{count}} of {{total}} installments recorded in Securo."
+    "recorded_other": "{{count}} of {{total}} installments recorded in Securo.",
+    "pendingDue": "Due or overdue",
+    "pendingToCome": "Still to come"
   },
   "installmentPayoff": {
     "action": "Pay off remaining",
@@ -445,6 +448,16 @@
     "confirmJoin_other": "Add these {{count}} rows to the recognized purchase as installments {{range}} of {{total}}? Their descriptions, amounts and dates do not change.",
     "twin": "Another purchase in this list has the same parcels at the same amounts: the file may have been imported twice. Apply only one of them.",
     "duplicateRefused": "A parcel of this purchase is already in Securo, so it was not applied. The list is up to date now.",
-    "recognizedEstimate": "{{count}} of {{total}} parcels in Securo, {{amount}} total (estimated)"
+    "recognizedEstimate": "{{count}} of {{total}} parcels in Securo, {{amount}} total (estimated)",
+    "combineHint_one": "Parcel {{parcels}} ({{amount}}) may belong to this purchase: its amount differs, so it is listed apart.",
+    "combineHint_other": "Parcels {{parcels}} ({{amount}} in all) may belong to this purchase: their amount differs, so they are listed apart.",
+    "notUndoable": "Paid off after it was recognized: undoing it could not be redone, so it stays.",
+    "combine": "Combine",
+    "combineLabel": "Combine {{description}} with parcels {{parcels}}",
+    "confirmCombine": "Make these rows one purchase: installments {{range}} of {{total}}, total {{amount}}? Their descriptions, amounts and dates do not change. You can undo it.",
+    "estimatedSuffix": "{{amount}} (estimated)",
+    "confirmCombineButton": "Combine into one purchase",
+    "combined": "Installments combined into one purchase",
+    "notCombinable": "These rows can no longer be combined into one purchase. The list is up to date now."
   }
 }
