@@ -486,13 +486,8 @@ async def generate_cashflow_forecast(
         unconverted_currencies=sorted(unconverted_currencies),
     )
 
-    return await explanation.attach(  # fork #84
-        session, workspace_id, today, accounts,
-        lambda rule: fork_scheduled.rule_counts(rule, covered, ignored_categories, cards),
-        base_currency, convert_or_none,
-        fork_burn.attach(CashflowForecastResponse(
-            workspace_id=workspace_id,
-            summary=summary,
-            daily_trajectory=daily_points,
-        )),
-    )
+    return explanation.attach(fork_burn.attach(CashflowForecastResponse(  # fork #84
+        workspace_id=workspace_id,
+        summary=summary,
+        daily_trajectory=daily_points,
+    )))

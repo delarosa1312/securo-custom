@@ -1,7 +1,6 @@
 """Fields the predictive forecast adds with ``explain`` (#84, D-029). Upstream's body is unchanged without it."""
 from __future__ import annotations
 
-from datetime import date
 from decimal import Decimal
 from typing import Optional
 
@@ -24,8 +23,7 @@ INCLUDE_DETECTED_HELP = (
 MCP_FORECAST_NOTE = (
     "Horizon up to 730 days (365 = 12 months, 730 = 24 months). By default it also projects patterns detected "
     "from history: inferences, not commitments; include_detected=false leaves them out. explain=true labels each "
-    "event's source and reports overdue recurring occurrences not recorded yet (list_overdue_occurrences), which "
-    "count in no figure."
+    "event's source and totals per source."
 )
 
 
@@ -41,20 +39,9 @@ class SourceTotal(BaseModel):
     outflow: Decimal
 
 
-class OverdueOccurrences(BaseModel):
-    """Recurring occurrences dated today or earlier that are not rows yet. Not in any figure (Q12)."""
-
-    count: int
-    inflow: Decimal
-    outflow: Decimal
-    oldest_date: Optional[date] = None
-    unconverted_currencies: list[str] = Field(default_factory=list)
-
-
 class ForecastCommitments(BaseModel):
     include_detected: bool
     by_source: list[SourceTotal]
-    overdue: OverdueOccurrences
 
 
 class CashflowForecastExplainedResponse(CashflowForecastResponse):

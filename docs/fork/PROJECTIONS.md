@@ -94,10 +94,8 @@ Each one answers a different question than the other views, so making it equal w
   (upstream); `include_detected=false` (REST query, MCP property) leaves them out and keeps rules, recurring
   transfers, pending and future-dated rows and parcels; their history still stays out of the burn. `explain=true`
   adds `event_sources` beside each day's `events` (schedule, transfer_schedule, installment, pending_row,
-  overdue_row, future_row, detected, detected_late), `commitments.by_source` totals (the burn as `estimate`) and
-  `commitments.overdue`: recurring occurrences dated today or earlier that are not rows (count, inflow, outflow,
-  oldest date, on the accounts it follows), reported only, never counted (Q12). Horizon up to 730 days (24
-  months). Without the new parameters the response is upstream's, byte for byte.
+  overdue_row, future_row, detected, detected_late) and `commitments.by_source` totals (the burn as `estimate`).
+  Horizon up to 730 days (24 months). Without the new parameters the response is upstream's, byte for byte.
 - **Spending estimate history: closed accounts.** The predictive forecast's estimate reads history from every
   account not switched off, closed ones included; the Cash Flow's reads open accounts only. A closed account with
   spending in the lookback window gives the predictive estimate a higher figure than the Cash Flow's (example: 300

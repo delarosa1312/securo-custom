@@ -1,17 +1,14 @@
 """Predictive forecast: explicit commitments versus patterns inferred from history (#84, D-029).
 
 - An installment parcel is the payment of one purchase that ends: it never forms a detected pattern.
-- ``include_detected`` false leaves detected patterns out; ``explain`` returns each event's source, totals per
-  source and the overdue unrecorded occurrences (reported only: they count nowhere, Q12).
+- ``include_detected`` false leaves detected patterns out; ``explain`` returns each event's source and totals per
+  source. Neither changes a number the default response gives.
 """
 from __future__ import annotations
 
-import uuid
 from datetime import date
 from decimal import Decimal
-from typing import Any, Optional
-
-from sqlalchemy.ext.asyncio import AsyncSession
+from typing import Any
 
 SCHEDULE = "schedule"
 TRANSFER_SCHEDULE = "transfer_schedule"
@@ -58,17 +55,7 @@ class Explanation:
         if self.explain:
             self.days.append(items)
 
-    async def attach(
-        self,
-        session: AsyncSession,
-        workspace_id: uuid.UUID,
-        today: date,
-        accounts: list[dict],
-        counts,
-        base_currency: str,
-        convert_or_none,
-        response,
-    ):
+    def attach(self, response):
         if not self.explain:
             return response
         from app.fork.predictive_commitments_schemas import (
@@ -85,10 +72,8 @@ class Explanation:
         commitments = ForecastCommitments(
             include_detected=self.include_detected,
             by_source=self._totals(data["summary"]["total_projected_discretionary"]),
-            overdue=await _overdue(session, workspace_id, today, accounts, counts, base_currency, convert_or_none),
         )
         return CashflowForecastExplainedResponse(**data, daily_trajectory=points, commitments=commitments)
-
 
     def _totals(self, discretionary: Decimal) -> list:
         from app.fork.predictive_commitments_schemas import SourceTotal
@@ -107,36 +92,3 @@ class Explanation:
         if discretionary:
             found.append(SourceTotal(source=ESTIMATE, count=0, inflow=Decimal("0.00"), outflow=discretionary))
         return found
-
-
-async def _overdue(session, workspace_id, today, accounts, counts, base_currency, convert_or_none):
-    """What `list_overdue_occurrences` lists, as the forecast's own rules would count it: never added (Q12)."""
-    from app.fork.predictive_commitments_schemas import OverdueOccurrences
-    from app.fork.recurring_lifecycle import overdue
-    from app.fork.recurring_transfers import predictive_view
-
-    count = 0
-    inflow = outflow = Decimal("0.00")
-    oldest: Optional[date] = None
-    unconverted: set[str] = set()
-    for item in await overdue(session, workspace_id, today):
-        seen = predictive_view(item.schedule, accounts)
-        if seen is None or not counts(seen):
-            continue
-        amount, _ = await convert_or_none(session, Decimal(str(seen.amount)), seen.currency, base_currency, today)
-        if amount is None:
-            unconverted.add(seen.currency)
-            continue
-        count += 1
-        oldest = item.date if oldest is None else min(oldest, item.date)
-        if seen.type == "credit":
-            inflow += amount
-        else:
-            outflow += amount
-    return OverdueOccurrences(
-        count=count,
-        inflow=inflow.quantize(Decimal("0.01")),
-        outflow=outflow.quantize(Decimal("0.01")),
-        oldest_date=oldest,
-        unconverted_currencies=sorted(unconverted),
-    )

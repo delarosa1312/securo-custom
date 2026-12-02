@@ -1,5 +1,5 @@
 // #84 (D-029): the predictive forecast never projects a paid installment purchase as a bill; detected patterns are
-// optional and labelled; overdue occurrences are reported, not counted; 24 months. REST and MCP (no screen change).
+// optional and labelled; an overdue rule occurrence still counts nowhere (Q12); 24 months. REST and MCP (no screen change).
 // Synthetic data only, on its own account and names keyed by month, so it relies on no other spec and runs again.
 // The forecast is a workspace figure, so the checks compare its own named events and invariants, not totals.
 import { expect, test } from '@playwright/test'
@@ -14,7 +14,6 @@ type Forecast = {
   commitments?: {
     include_detected: boolean
     by_source: { source: string; count: number; inflow: string; outflow: string }[]
-    overdue: { count: number; inflow: string; outflow: string; oldest_date: string | null }
   }
 }
 
@@ -28,7 +27,7 @@ const named = (f: Forecast, name: string) =>
   f.daily_trajectory.flatMap((p) => p.events.map((e, i) => ({ date: p.date, event: e, source: p.event_sources?.[i] })))
     .filter((x) => x.event.includes(name))
 
-test('#84 predictive forecast: installments, include_detected, sources, overdue, 730 days', async () => {
+test('#84 predictive forecast: installments, include_detected, sources, 730 days', async () => {
   test.setTimeout(120_000)
   const token = await restToken()
   const month = iso(new Date()).slice(0, 7)
@@ -85,11 +84,11 @@ test('#84 predictive forecast: installments, include_detected, sources, overdue,
   const net = detected.reduce((sum, s) => sum + cents(s.inflow) - cents(s.outflow), 0)
   expect(cents(plain.summary.projected_ending_balance) - cents(explicit.summary.projected_ending_balance)).toBe(net)
 
-  // 4. The overdue rent is reported (Q12: in no figure), at least since the 1st of this month.
-  const overdue = explained.commitments!.overdue
-  expect(overdue.count).toBeGreaterThanOrEqual(1)
-  expect(cents(overdue.outflow)).toBeGreaterThanOrEqual(12000)
-  expect(overdue.oldest_date! <= monthsAgo(0, 1)).toBe(true)
+  // 4. The rent rule counts from its next occurrence on, as a schedule; this month's, already due, nowhere (Q12).
+  const today = iso(new Date())
+  const rent = named(explained, RENT)
+  expect(rent.length).toBeGreaterThan(0)
+  expect(rent.every((x) => x.source === 'schedule' && x.date > today)).toBe(true)
 
   // 5. 24 months through REST; 731 days refused.
   const long = await rest<Forecast>(token, 'GET', '/api/forecast/cashflow?horizon_days=730&include_discretionary=false')
@@ -109,5 +108,5 @@ test('#84 predictive forecast: installments, include_detected, sources, overdue,
   expect(viaMcp.commitments!.include_detected).toBe(false)
   expect(named(viaMcp, STORE)).toEqual([])
   expect(named(viaMcp, PARCEL)).toEqual([])
-  expect(viaMcp.commitments!.overdue.count).toBe(overdue.count)
+  expect(named(viaMcp, RENT).every((x) => x.source === 'schedule')).toBe(true)
 })
