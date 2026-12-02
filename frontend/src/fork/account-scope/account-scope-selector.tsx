@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ChevronsUpDown, RotateCcw, Wallet } from 'lucide-react'
@@ -55,7 +55,9 @@ export function AccountScopeSelector({ scope: given, balances, accountFilter = i
       type="button"
       variant="outline"
       size="sm"
-      disabled={!scope.ready}
+      disabled={!scope.ready || !scope.canSave}
+      aria-haspopup="dialog"
+      aria-expanded={open}
       aria-label={t('fork.accountScope.triggerLabel', { summary })}
       data-testid={`account-scope-${scope.viewId}`}
       className={cn('h-7 max-w-48 gap-1.5 px-2 text-[11px] font-medium', !scope.isDefault && 'border-primary/50', className)}
@@ -109,7 +111,6 @@ function ScopeBody({
   const locale = useDisplayLocale()
   const { mask } = usePrivacyMode()
   const { collections, activeCollection } = useCollectionFilter()
-  const listId = useId()
   const selected = useMemo(() => (scope.accountIds ? new Set(scope.accountIds) : null), [scope.accountIds])
   const presets = collections.filter((c) => c.account_ids.length > 0)
 
@@ -117,13 +118,13 @@ function ScopeBody({
     <div className="flex flex-col gap-3 text-sm">
       <p className="text-[11px] text-muted-foreground">{t('fork.accountScope.hint')}</p>
       <div role="group" aria-label={t('fork.accountScope.shortcuts')} className="flex flex-wrap gap-1.5">
-        <Shortcut pressed={scope.mode === 'all' && !scope.isNone} onClick={scope.selectAll}>
+        <Shortcut pressed={scope.mode === 'all'} onClick={scope.selectAll}>
           {t('fork.accountScope.all')}
         </Shortcut>
         <Shortcut pressed={scope.mode === 'available'} onClick={scope.selectAvailable}>
           {t('fork.accountScope.available')}
         </Shortcut>
-        <Shortcut pressed={scope.isNone} onClick={scope.selectNone}>
+        <Shortcut pressed={scope.mode === 'custom' && scope.isNone} onClick={scope.selectNone}>
           {t('fork.accountScope.none')}
         </Shortcut>
       </div>
@@ -158,7 +159,7 @@ function ScopeBody({
           {t('fork.accountScope.overridesCollection', { name: activeCollection.name })}
         </p>
       )}
-      <ul id={listId} aria-label={t('fork.accountScope.accounts')} className="-mx-1 flex max-h-72 flex-col overflow-y-auto">
+      <ul aria-label={t('fork.accountScope.accounts')} className="-mx-1 flex max-h-72 flex-col overflow-y-auto">
         {listed.map((account) => {
           const balance = balances?.[account.id]
           const checked = selected ? selected.has(account.id) : true

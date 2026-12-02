@@ -593,7 +593,13 @@ Decision:
 - **Defaults**: the existing Balance flow and Spending by category keep `all`, so a screen nobody touched shows
   upstream's numbers (fork rule 3); the new cash flow and ledger views (#97, #98) default to `available`.
 - **Transactions page**: the URL account filter still wins (drill-down links); without it the saved scope applies in
-  place of the Collection. Choosing in the selector clears the URL account filter.
+  place of the Collection, in the list view only (the calendar has no selector and keeps upstream's scope, so its
+  export does too). Choosing in the selector clears the URL account filter. With no account chosen, Export refuses
+  instead of exporting everything.
+- **Saving** sends the whole list of views, built when the change is made, and only after the saved list was read;
+  choosing a view's own default saves nothing.
+- **Rollback**: upstream's `GET /api/ui/layouts` parses every row with `extra="forbid"`, so before running an image
+  without this hook run `DELETE FROM ui_layouts WHERE surface = 'account_scopes'`.
 - No MCP tool: a view preference, not data an assistant reads; the REST routes are upstream's layout routes.
 
 Consequence: every view's what-if selection survives reloads and devices, and the available-balance setting and

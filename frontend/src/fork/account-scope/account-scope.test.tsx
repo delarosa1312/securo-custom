@@ -9,6 +9,7 @@ import { AccountScopeEmpty, AccountScopeSelector, useAccountScope } from './inde
 
 const mocks = vi.hoisted(() => ({
   layouts: { dashboard: null, reports: null } as Record<string, unknown>,
+  fail: false,
   put: vi.fn(async () => ({})),
   del: vi.fn(async () => ({})),
   accountsList: vi.fn(),
@@ -19,7 +20,7 @@ vi.mock('@/lib/api', () => ({
   api: { put: mocks.put, delete: mocks.del },
   accounts: { list: mocks.accountsList, update: mocks.accountsUpdate },
   collections: { update: mocks.collectionsUpdate },
-  uiLayouts: { get: async () => mocks.layouts },
+  uiLayouts: { get: async () => { if (mocks.fail) throw new Error('offline'); return mocks.layouts } },
 }))
 vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => false }))
 vi.mock('@/hooks/use-display-locale', () => ({ useDisplayLocale: () => 'en-US' }))
@@ -59,6 +60,7 @@ const lastPut = () => (mocks.put.mock.calls.at(-1) as unknown as [string, { item
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.layouts = { dashboard: null, reports: null }
+  mocks.fail = false
   filter.activeAccountIds = null
   filter.activeCollection = null
   mocks.accountsList.mockResolvedValue(ACCOUNTS)
@@ -139,6 +141,30 @@ describe('useAccountScope and AccountScopeSelector', () => {
     await user.click(screen.getByRole('button', { name: 'Reset' }))
     expect(screen.getByTestId('dashboard:balance-flow-ids')).toHaveTextContent('"all"')
     await waitFor(() => expect(mocks.del).toHaveBeenCalledWith('/ui/layouts/account_scopes', undefined))
+  })
+
+  it('choosing the view default saves nothing for it', async () => {
+    mocks.layouts = {
+      dashboard: null,
+      reports: null,
+      account_scopes: [{ id: 'other', scope: { mode: 'available' } }, { id: 'ledger', scope: { mode: 'available' } }],
+    }
+    const { user } = renderWithProviders(<View id="ledger" />)
+    const trigger = await screen.findByRole('button', { name: /Accounts in this view: Available/ })
+    await waitFor(() => expect(trigger).toBeEnabled())
+    await user.click(trigger)
+    await user.click(screen.getByRole('button', { name: 'All accounts' }))
+    await waitFor(() => expect(mocks.put).toHaveBeenCalled())
+    expect(lastPut()[1].items).toEqual([{ id: 'other', scope: { mode: 'available' } }])
+  })
+
+  it('a failed read shows the default and allows no saving', async () => {
+    mocks.fail = true
+    renderWithProviders(<View id="ledger" />)
+    const trigger = await screen.findByRole('button', { name: /Accounts in this view/ })
+    await waitFor(() => expect(screen.getByTestId('ledger-ids')).toHaveTextContent('"all"'))
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    expect(trigger).toBeDisabled()
   })
 
   it('all follows the global Collection; a custom list does not', async () => {

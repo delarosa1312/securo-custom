@@ -25,11 +25,12 @@ function workspaceHeader(workspaceId: string | null) {
   return workspaceId ? { headers: { 'X-Workspace-Id': workspaceId } } : undefined
 }
 
-function persist(queryClient: QueryClient, workspaceId: string | null, onFail: () => void) {
+// Each save carries the list it was made from, so one that goes out late (queued, or after a workspace
+// switch emptied the cache) still sends that workspace's choices, never an empty list by accident.
+function persist(queryClient: QueryClient, workspaceId: string | null, items: ViewScopeItem[], onFail: () => void) {
   const key = ['ui-layouts', workspaceId]
   const chain = workspaceId ?? ''
   const send = () => {
-    const items = queryClient.getQueryData<Layouts>(key)?.account_scopes ?? []
     const url = `/ui/layouts/${ACCOUNT_SCOPES_SURFACE}`
     return items.length > 0
       ? api.put(url, { items }, workspaceHeader(workspaceId))
@@ -61,8 +62,9 @@ export function useAccountScope(viewId: string, options: { default?: ScopeDefaul
     queryKey: layoutsKey,
     queryFn: () => uiLayouts.get(workspaceId),
     staleTime: Infinity,
-    // A view waits for this read; when it fails the view shows its default at once.
-    retry: false,
+    retry: 1,
+    // A view waits for this read before it fetches; a failure shows its default (and allows no saving) soon.
+    retryDelay: 250,
   })
   const accounts = useQuery({ queryKey: ['accounts'], queryFn: () => accountsApi.list() })
   const accountList = useMemo(() => accounts.data ?? [], [accounts.data])
@@ -74,21 +76,28 @@ export function useAccountScope(viewId: string, options: { default?: ScopeDefaul
     [stored, defaultMode, accountList, activeAccountIds],
   )
 
+  // Only once the saved list is known: a save sends the whole list, so saving over a failed read would drop the
+  // other views' choices.
+  const canSave = layouts.isSuccess
   const save = useCallback(
-    (scope: StoredScope | null) => {
-      queryClient.setQueryData<Layouts>(layoutsKey, (old) => ({
-        dashboard: null,
-        reports: null,
-        ...old,
-        account_scopes: withViewScope(old?.account_scopes ?? [], viewId, scope),
-      }))
-      persist(queryClient, workspaceId, () => toast.error(t('fork.accountScope.saveFailed')))
+    (wanted: StoredScope | null) => {
+      if (!canSave) return
+      // The view's own default is "nothing saved", so it never shows as a choice to reset.
+      const scope = wanted && wanted.mode === defaultMode ? null : wanted
+      const current = queryClient.getQueryData<Layouts>(layoutsKey)
+      const next = withViewScope(current?.account_scopes ?? [], viewId, scope)
+      void queryClient.cancelQueries({ queryKey: layoutsKey })
+      queryClient.setQueryData<Layouts>(layoutsKey, (old) => ({ dashboard: null, reports: null, ...old, account_scopes: next }))
+      persist(queryClient, workspaceId, next, () => toast.error(t('fork.accountScope.saveFailed')))
     },
-    [queryClient, layoutsKey, viewId, workspaceId, t],
+    [canSave, defaultMode, queryClient, layoutsKey, viewId, workspaceId, t],
   )
 
   const setAccountIds = useCallback((ids: string[]) => save({ mode: 'custom', account_ids: [...new Set(ids)] }), [save])
-  const isNone = accountIds !== null && accountIds.length === 0
+  const mode = stored?.mode ?? defaultMode
+  // `all` needs no account list; the other two are checked against it.
+  const ready = !layouts.isPending && (mode === 'all' || !accounts.isPending)
+  const isNone = ready && accountIds !== null && accountIds.length === 0
 
   return {
     viewId,
@@ -96,8 +105,9 @@ export function useAccountScope(viewId: string, options: { default?: ScopeDefaul
     queryIds: accountIds && accountIds.length > 0 ? accountIds : undefined,
     isNone,
     queryKey: ['account-scope', viewId, accountIds],
-    ready: !layouts.isPending && !accounts.isPending,
-    mode: stored?.mode ?? defaultMode,
+    ready,
+    canSave,
+    mode,
     defaultMode,
     isDefault: stored === null,
     setAccountIds,
