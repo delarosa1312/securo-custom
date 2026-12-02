@@ -572,3 +572,30 @@ Decision:
 
 Consequence: an assistant records a bill due later, a transfer and a schedule that waits for the real charge in one
 confirmed call each, with the same results as the screen and REST.
+
+## D-033 (#88) A recurring schedule repeats every N periods (2026-12-02, #88)
+
+Context: a licence renewed every two years, a review every three months or a fee every 18 months could only be
+kept as a yearly, monthly or quarterly rule that projected and generated occurrences that never come. Upstream has
+no interval.
+
+Decision:
+- **Column**: `interval` on `recurring_transactions` (fork migration `f006`), whole number from 1 to 24, default 1.
+  Rules saved before the migration read 1 and keep their schedule. REST and MCP refuse 0, 25 and an explicit null.
+- **Stepping**: the next date repeats upstream's one-period step N times, so month-end clamping (31 to 30 and back)
+  and 29 February keep upstream's rules. Generation, the recurring list, the calendar, Upcoming, the dashboard, the
+  month summary, matching, F-005 occurrences and both Cash Flow modes step the same way.
+- **Predictive forecast**: a span with a detector cadence maps to it (every 2 weeks: biweekly; every 3 months:
+  quarterly; every 6 months: semiannual; every 12 months: yearly). A longer span has none, so no detected item is
+  taken as that rule's twin.
+- **Editing**: the interval is a value of the schedule, like the frequency. A change of interval asks "from when?"
+  as any other value change (F-005); the new part starts on the rule's next date from that day, counted from the
+  series' own start, so every-two-years stays on the same years. "Correct the whole series" recomputes the next
+  occurrence from the start date.
+- **Screen**: "Repeat every [N] years" under the frequency (unit follows the frequency, en and pt-BR); the list and
+  the price history read "Every 2 years" when N is more than 1 and upstream's label otherwise.
+- **MCP**: `interval` on the create and update tools for plain and transfer schedules and on change from a date,
+  shown in the preview; upstream's list already reports it.
+
+Consequence: one rule projects and generates exactly the occurrences that happen; nothing stored before changes.
+

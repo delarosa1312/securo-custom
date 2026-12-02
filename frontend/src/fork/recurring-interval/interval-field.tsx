@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Input } from '@/components/ui/input'
@@ -16,6 +17,13 @@ export function IntervalField({
   onChange: (value: number) => void
 }) {
   const { t } = useTranslation()
+  // The box may be empty while the user retypes; the saved value stays the last whole number in range.
+  const [text, setText] = useState(String(value))
+  const [shown, setShown] = useState(value)
+  if (shown !== value) {
+    setShown(value)
+    if (Number(text) !== value) setText(String(value))
+  }
   return (
     <div className="space-y-2">
       <Label htmlFor="recurring-interval">{t('fork.recurringInterval.label')}</Label>
@@ -27,11 +35,19 @@ export function IntervalField({
           max={MAX_INTERVAL}
           step={1}
           className="w-20"
-          value={value}
+          value={text}
           onChange={(e) => {
-            const parsed = Math.trunc(Number(e.target.value))
-            onChange(Number.isFinite(parsed) ? Math.min(MAX_INTERVAL, Math.max(1, parsed)) : 1)
+            const raw = e.target.value
+            const parsed = Math.trunc(Number(raw))
+            if (raw === '' || !Number.isFinite(parsed)) {
+              setText(raw)
+              return
+            }
+            const next = Math.min(MAX_INTERVAL, Math.max(1, parsed))
+            setText(next === parsed ? raw : String(next))
+            onChange(next)
           }}
+          onBlur={() => setText(String(value))}
           data-testid="recurring-interval"
         />
         <span className="text-sm text-muted-foreground">

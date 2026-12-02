@@ -91,6 +91,10 @@ creates the recurring transfer, ending at the series' last transfer unless `open
 given, and links those transfers to it as its occurrences. No balance or forecast moves. An unknown series id
 (or another workspace's) answers 404; a series whose transfers changed since the preview answers 409: preview again.
 
+A recurring schedule can repeat every N periods (#88, 1 to 24, default 1): "Synthetic Licence" 300.00 yearly every 2
+years from 2027-03-15 falls on 2027-03-15 and 2029-03-15, in generation, every projection and the predictive
+forecast, and reads "Every 2 years" in the list.
+
 Recurring lifecycle (F-005). One occurrence can be skipped (it is never recorded and leaves every projection;
 undo puts it back), recorded now as scheduled, or recorded now with its own amount or date (the series keeps its
 values). A change "from a date on" ends the series the day before and continues it with the new values, so
