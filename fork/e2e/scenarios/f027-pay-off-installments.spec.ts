@@ -81,7 +81,7 @@ test('Pay off remaining: only from a parcel still to come, with a discount, rows
   await expect(dialog).toBeVisible()
   await expect(dialog.getByLabel('Amount paid')).toHaveValue('300.00')
   await expect(dialog.getByTestId('payoff-hint')).toContainText('Installments 3 to 5 add up to')
-  await expect(dialog.getByText('Removed')).toBeVisible()
+  await expect(dialog.getByText('Removed', { exact: true })).toBeVisible()
   await expect(dialog.getByText(/^4\/5 · /)).toBeVisible()
   await expect(dialog.getByText(/^5\/5 · /)).toBeVisible()
   await expect(dialog.getByTestId('payoff-after')).toContainText(/3\/3, 3 charges totaling .*500\.00\. Installments 1 and 2 do not change\./)
@@ -92,7 +92,7 @@ test('Pay off remaining: only from a parcel still to come, with a discount, rows
   await expect(dialog.getByTestId('payoff-after')).toContainText(/3 charges totaling .*480\.00/)
   await screenshot(page, '04-pay-off-discount')
   await dialog.getByRole('button', { name: 'Pay off', exact: true }).click()
-  await expect(page.getByText('Installments paid off')).toBeVisible()
+  await expect(page.getByText('Installments paid off', { exact: true })).toBeVisible()
   await expect(dialog).toBeHidden()
   await expect(page.getByRole('dialog', { name: 'Edit' })).toBeHidden()
 
