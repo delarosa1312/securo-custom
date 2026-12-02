@@ -148,3 +148,50 @@ async def test_returned_purchase_leaves_nothing_behind(
             f"/api/dashboard/projected-transactions?month={on.replace(day=1)}", headers=auth_headers
         )
         assert projected.status_code == 200 and projected.json() == []
+
+
+@pytest.mark.asyncio
+async def test_partial_refund_nets_once_and_leaves_the_purchase(
+    session, client, auth_headers, test_user, test_workspace, monkeypatch
+):
+    """#86: 30.00 of a 4 x 75.00 purchase refunded, nothing cancelled. The card nets 270.00 over REST and MCP, the
+    purchase keeps its four parcels and 300.00, a retried refund is refused, and the estimate nets the 30.00 once in
+    its month and category (Q21)."""
+    from tests.fork import _budget_data as data
+    from tests.fork import _estimate_data as ex
+
+    data.pin_today(monkeypatch)
+    home = Category(id=uuid.uuid4(), user_id=test_user.id, workspace_id=test_workspace.id, name="Synthetic Home")
+    session.add(home)
+    await session.commit()
+    acc = await card(session, test_user, test_workspace)
+    rows = await purchase(session, test_user, test_workspace, acc, (("75.00", "posted"),) * 4,
+                          start=date(2026, 8, 15), category_id=home.id)
+    await ex.settings(session, test_workspace, method="mean")
+    ext = CallContext(user_id=test_user.id, conversation_id=uuid.uuid4(), external=True)
+    call = lambda name, **kw: REGISTRY[name].handler(session=session, ctx=ext, **kw)  # noqa: E731
+    refund = dict(description=f"Partial refund {rows[0].description}", amount=30.0, type="credit",
+                  account_id=str(acc.id), category_id=str(home.id), date="2026-10-20")
+
+    assert (await call("propose_create_transaction", apply=True, **refund))["applied"] is True
+    written = await snapshot(session, test_workspace)
+    again = await call("propose_create_transaction", apply=True, **refund)
+    assert again["error"].startswith("Already recorded:") and await snapshot(session, test_workspace) == written
+
+    left = await series_rows(session, test_workspace, rows[0].installment_series_id)
+    assert [(r.installment_number, r.amount, r.installment_total_amount) for r in left] == [
+        (n, Decimal("75.00"), Decimal("300.00")) for n in (1, 2, 3, 4)
+    ]
+    rest = (await client.get(f"/api/transactions?account_id={acc.id}&limit=50", headers=auth_headers)).json()
+    listed = await call("list_transactions", account_ids=[str(acc.id)], limit=50)
+    for items in (rest["items"] if isinstance(rest, dict) else rest, listed["items"] if isinstance(listed, dict) else listed):
+        net = sum((Decimal(str(t["amount"])) * (1 if t["type"] == "debit" else -1) for t in items), ZERO)
+        credits = [Decimal(str(t["amount"])) for t in items if t["type"] == "credit"]
+        assert (net, credits) == (Decimal("270.00"), [Decimal("30.00")])
+    rest_card = (await client.get(f"/api/accounts/{acc.id}", headers=auth_headers)).json()
+    assert rest_card["current_balance"] == -270.0
+
+    estimate = await call("get_discretionary_estimate", months=1)
+    october = next(m for m in estimate["history"] if m["month"] == "2026-10")
+    assert Decimal(str(october["refunds"])) == Decimal("30.00")
+    assert sum(Decimal(str(m["refunds"])) for m in estimate["history"]) == Decimal("30.00")

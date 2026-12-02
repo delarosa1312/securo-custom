@@ -361,7 +361,9 @@
     "title_one": "{{description}}: {{count}} parcela",
     "title_other": "{{description}}: {{count}} parcelas",
     "recorded_one": "{{count}} de {{total}} parcelas registrada no Securo.",
-    "recorded_other": "{{count}} de {{total}} parcelas registradas no Securo."
+    "recorded_other": "{{count}} de {{total}} parcelas registradas no Securo.",
+    "pendingDue": "Vencidas ou vencendo hoje",
+    "pendingToCome": "Ainda por vir"
   },
   "installmentPayoff": {
     "action": "Quitar parcelas restantes",
@@ -446,7 +448,17 @@
     "confirmJoin_other": "Juntar estas {{count}} linhas à compra reconhecida como parcelas {{range}} de {{total}}? As descrições, os valores e as datas não mudam.",
     "twin": "Outra compra desta lista tem as mesmas parcelas com os mesmos valores: o arquivo pode ter sido importado duas vezes. Aplique só uma delas.",
     "duplicateRefused": "Uma parcela desta compra já está no Securo, então nada foi aplicado. A lista já está atualizada.",
-    "recognizedEstimate": "{{count}} de {{total}} parcelas no Securo, {{amount}} no total (estimado)"
+    "recognizedEstimate": "{{count}} de {{total}} parcelas no Securo, {{amount}} no total (estimado)",
+    "combineHint_one": "A parcela {{parcels}} ({{amount}}) pode ser desta compra: o valor dela é diferente, por isso aparece separada.",
+    "combineHint_other": "As parcelas {{parcels}} ({{amount}} no total) podem ser desta compra: o valor delas é diferente, por isso aparecem separadas.",
+    "notUndoable": "Quitada depois de reconhecida: desfazer não poderia ser refeito, então ela fica.",
+    "combine": "Juntar",
+    "combineLabel": "Juntar {{description}} com as parcelas {{parcels}}",
+    "confirmCombine": "Juntar estas linhas em uma compra: parcelas {{range}} de {{total}}, total {{amount}}? As descrições, os valores e as datas não mudam. Dá para desfazer.",
+    "estimatedSuffix": "{{amount}} (estimado)",
+    "confirmCombineButton": "Juntar em uma compra",
+    "combined": "Parcelas juntadas em uma compra",
+    "notCombinable": "Estas linhas não podem mais ser juntadas em uma compra. A lista já está atualizada."
   },
   "recurringInterval": {
     "label": "Repetir a cada",
