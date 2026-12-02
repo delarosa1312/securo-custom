@@ -2,8 +2,8 @@
 
 - An installment purchase ends: a pattern detected from its parcels projects only the parcels it has left, never
   a bill after the last one. Upstream's detector and burn are unchanged.
-- ``include_detected`` false leaves detected patterns out; ``explain`` returns each event's source and totals per
-  source. Neither changes a number the default response gives.
+- ``include_detected`` false leaves detected patterns out; ``explain`` returns each event's source, totals per
+  source and the overdue unrecorded occurrences on the accounts it follows (counted tomorrow as `overdue_schedule`, #95). Neither changes a number the default response gives.
 """
 from __future__ import annotations
 
@@ -131,9 +131,11 @@ class Explanation:
         if self.explain:
             self.days.append(items)
 
-    def attach(self, response):
+    async def attach(self, session: AsyncSession, workspace_id: uuid.UUID, today: date, currency: str,
+                     covered: set[Any], response):
         if not self.explain:
             return response
+        from app.fork.overdue_occurrences import summarize
         from app.fork.predictive_commitments_schemas import (
             CashflowForecastExplainedResponse,
             ExplainedForecastPoint,
@@ -148,6 +150,8 @@ class Explanation:
         commitments = ForecastCommitments(
             include_detected=self.include_detected,
             by_source=self._totals(data["summary"]["total_projected_discretionary"]),
+            # Counted tomorrow as `overdue_schedule` (#95); the Cash Flow reports them with the same helper (#85).
+            overdue=await summarize(session, workspace_id, today, currency, covered),
         )
         return CashflowForecastExplainedResponse(**data, daily_trajectory=points, commitments=commitments)
 

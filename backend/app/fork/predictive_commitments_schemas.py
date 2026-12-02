@@ -6,6 +6,7 @@ from typing import Optional
 
 from pydantic import BaseModel, Field
 
+from app.fork.cash_flow_summary_schemas import OverdueOccurrencesSummary
 from app.fork.discretionary_estimate_schemas import DiscretionaryEstimateExplanation
 from app.schemas.forecast import CashflowForecastResponse, DailyForecastPoint
 
@@ -26,7 +27,8 @@ INCLUDE_DETECTED_HELP = (
 MCP_FORECAST_NOTE = (
     "Horizon up to 730 days (365 = 12 months, 730 = 24 months). By default it also projects patterns detected "
     "from history: inferences, not commitments; include_detected=false leaves them out. explain=true labels each "
-    "event's source and totals per source."
+    "event's source and totals per source, and reports overdue recurring occurrences not recorded yet "
+    "(commitments.overdue; list_overdue_occurrences lists them), which count tomorrow (source overdue_schedule)."
 )
 
 
@@ -45,6 +47,9 @@ class SourceTotal(BaseModel):
 class ForecastCommitments(BaseModel):
     include_detected: bool
     by_source: list[SourceTotal]
+    # Schedule occurrences dated today or earlier that are not rows yet, on the accounts the forecast follows;
+    # None when there are none. Counted tomorrow as `overdue_schedule` (#95).
+    overdue: Optional[OverdueOccurrencesSummary] = None
 
 
 class CashflowForecastExplainedResponse(CashflowForecastResponse):

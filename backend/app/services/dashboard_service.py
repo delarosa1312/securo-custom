@@ -1377,7 +1377,7 @@ async def get_projected_transactions(
         for occ_date, report_date in occurrences:
             if (rec.id, occ_date) in materialized_occurrences:
                 continue
-            if occ_date <= today:  # fork F-005 (Q12): not a row yet, so it is in the overdue list
+            if occ_date <= today:  # fork F-005: in the overdue list, counted tomorrow (#95); Upcoming starts tomorrow
                 continue
             projections.append(ProjectedTransaction(
                 recurring_id=str(rec.id),

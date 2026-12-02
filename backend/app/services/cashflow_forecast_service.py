@@ -491,8 +491,11 @@ async def generate_cashflow_forecast(
         unconverted_currencies=sorted(unconverted_currencies),
     )
 
-    return explanation.attach(fork_burn.attach(CashflowForecastResponse(  # fork #84
-        workspace_id=workspace_id,
-        summary=summary,
-        daily_trajectory=daily_points,
-    )))
+    return await explanation.attach(  # fork #84
+        session, workspace_id, today, base_currency, covered,
+        fork_burn.attach(CashflowForecastResponse(
+            workspace_id=workspace_id,
+            summary=summary,
+            daily_trajectory=daily_points,
+        )),
+    )

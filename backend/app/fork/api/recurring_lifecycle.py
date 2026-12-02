@@ -1,7 +1,7 @@
 """Recurring lifecycle routes (F-005, issue #7), under `/api/recurring-transactions`.
 
 Occurrences one at a time (list, skip, undo skip, record ahead, link a transaction), the overdue
-list (Q12), and the whole series (change from a date, correct, end, delete, restore, delete
+list (counted from tomorrow, #95), and the whole series (change from a date, correct, end, delete, restore, delete
 permanently). Every action that changes rows has `preview`, which changes nothing. Upstream's
 `DELETE /{id}` stays the permanent delete. Mounted before upstream's recurring router.
 """

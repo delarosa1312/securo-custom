@@ -26,6 +26,8 @@ const SAVINGS = 'Synthetic Savings'
 const RENT = 'Synthetic F-005 rent'
 const GYM = 'Synthetic F-005 gym'
 const PLAN = 'Synthetic F-005 savings plan'
+// The 1st of last month and of this month are always today or earlier, so the overdue steps hold on any day.
+const RENT_DAY = 1
 
 function iso(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -48,8 +50,6 @@ async function rowMenu(page: Page, description: string, item: string) {
 }
 
 test('Recurring lifecycle: occurrences, change from a date, end, delete, restore, MCP, transfers', async ({ page }) => {
-  // The scenario needs the 10th of last month and of this month behind today.
-  test.skip(new Date().getDate() <= 10, 'needs a date after the 10th')
   const token = await restToken()
   const accounts = await rest<Account[]>(token, 'GET', '/api/accounts')
   const checking = accounts.find((a) => a.name === CHECKING)!
@@ -62,20 +62,20 @@ test('Recurring lifecycle: occurrences, change from a date, end, delete, restore
       currency: checking.currency, type: 'debit', frequency: 'monthly', account_id: checking.id, auto_generate: false,
       ...body,
     })
-  const rent = await schedule({ description: RENT, amount: '1500.00', day_of_month: 10, start_date: monthDay(-1, 10) })
-  const gym = await schedule({ description: GYM, amount: '90.00', day_of_month: 5, start_date: monthDay(-1, 5) })
-  for (const day of [monthDay(-1, 5), monthDay(0, 5)]) {
+  const rent = await schedule({ description: RENT, amount: '1500.00', day_of_month: RENT_DAY, start_date: monthDay(-1, RENT_DAY) })
+  const gym = await schedule({ description: GYM, amount: '90.00', day_of_month: RENT_DAY, start_date: monthDay(-1, RENT_DAY) })
+  for (const day of [monthDay(-1, RENT_DAY), monthDay(0, RENT_DAY)]) {
     await rest(token, 'POST', `/api/recurring-transactions/${gym.id}/occurrences/${day}/record`, {})
   }
 
   // The rent's 10ths behind today are overdue: listed here, counted by the projections from tomorrow (#95), not in Upcoming.
   const overdue = await rest<Overdue[]>(token, 'GET', '/api/recurring-transactions/overdue')
-  expect(overdue.filter((o) => o.recurring_id === rent.id).map((o) => o.nominal_date)).toEqual([monthDay(-1, 10), monthDay(0, 10)])
+  expect(overdue.filter((o) => o.recurring_id === rent.id).map((o) => o.nominal_date)).toEqual([monthDay(-1, RENT_DAY), monthDay(0, RENT_DAY)])
   const thisMonth = await rest<Projected[]>(token, 'GET', `/api/dashboard/projected-transactions?month=${monthDay(0, 1)}`)
   expect(thisMonth.filter((p) => p.recurring_id === rent.id)).toEqual([])
   const mcp = await mcpClient(token)
   const mcpOverdue = (await mcp.call('list_overdue_occurrences')) as { items: { recurring_id: string; nominal_date: string }[] }
-  expect(mcpOverdue.items.filter((o) => o.recurring_id === rent.id).map((o) => o.nominal_date)).toEqual([monthDay(-1, 10), monthDay(0, 10)])
+  expect(mcpOverdue.items.filter((o) => o.recurring_id === rent.id).map((o) => o.nominal_date)).toEqual([monthDay(-1, RENT_DAY), monthDay(0, RENT_DAY)])
 
   // Screen: tabs and the overdue section; record last month's rent, skip this month's.
   await loginInBrowser(page)
@@ -97,10 +97,10 @@ test('Recurring lifecycle: occurrences, change from a date, end, delete, restore
   await expect(rentRows).toHaveCount(0)
   let occurrences = await rest<Occurrence[]>(token, 'GET', `/api/recurring-transactions/${rent.id}/occurrences?from=${monthDay(-1, 1)}&to=${monthDay(3, 1)}`)
   expect(occurrences.slice(0, 3).map((o) => [o.nominal_date, o.state])).toEqual([
-    [monthDay(-1, 10), 'recorded'], [monthDay(0, 10), 'skipped'], [monthDay(1, 10), 'scheduled'],
+    [monthDay(-1, RENT_DAY), 'recorded'], [monthDay(0, RENT_DAY), 'skipped'], [monthDay(1, RENT_DAY), 'scheduled'],
   ])
   const recorded = occurrences[0]
-  expect(recorded.date).toBe(monthDay(-1, 10))
+  expect(recorded.date).toBe(monthDay(-1, RENT_DAY))
 
   // The Occurrences dialog from the row menu: edit next-but-one month's rent on its own (recorded ahead).
   await rowMenu(page, RENT, 'Occurrences')
@@ -132,12 +132,12 @@ test('Recurring lifecycle: occurrences, change from a date, end, delete, restore
   saveEvidence('f005.screen.change-from.json', change)
   await expect(scope).toHaveCount(0)
   const successor = change.schedule as Recurring
-  expect(successor).toMatchObject({ predecessor_id: rent.id, amount: '1600.00', next_occurrence: monthDay(1, 10) })
+  expect(successor).toMatchObject({ predecessor_id: rent.id, amount: '1600.00', next_occurrence: monthDay(1, RENT_DAY) })
   await expect(page.getByTestId('series-since')).toBeVisible()
   await screenshot(page, 'f005.list.since')
-  const projected = await rest<Projected[]>(token, 'GET', `/api/dashboard/projected-transactions?from=${monthDay(1, 1)}&to=${monthDay(4, 1)}`)
+  const projected = await rest<Projected[]>(token, 'GET', `/api/dashboard/projected-transactions?from=${monthDay(1, 1)}&to=${monthDay(4, 0)}`)
   const rentProjected = projected.filter((p) => p.recurring_id === successor.id).map((p) => [p.date, p.amount])
-  expect(rentProjected).toEqual([[monthDay(1, 10), 1600], [monthDay(3, 10), 1600]])
+  expect(rentProjected).toEqual([[monthDay(1, RENT_DAY), 1600], [monthDay(3, RENT_DAY), 1600]])
   const oldRow = await rest<Transaction>(token, 'GET', `/api/transactions/${recorded.transaction_id}`)
   expect(oldRow).toMatchObject({ amount: '1500.00', recurring_transaction_id: rent.id })
 
@@ -170,7 +170,7 @@ test('Recurring lifecycle: occurrences, change from a date, end, delete, restore
   await screenshot(page, 'f005.list.deleted')
   const deleted = await rest<Recurring[]>(token, 'GET', '/api/recurring-transactions?status=deleted')
   expect(deleted.map((r) => r.id).sort()).toEqual([rent.id, successor.id].sort())
-  const afterDelete = await rest<Projected[]>(token, 'GET', `/api/dashboard/projected-transactions?from=${monthDay(1, 1)}&to=${monthDay(4, 1)}`)
+  const afterDelete = await rest<Projected[]>(token, 'GET', `/api/dashboard/projected-transactions?from=${monthDay(1, 1)}&to=${monthDay(4, 0)}`)
   expect(afterDelete.filter((p) => p.recurring_id === successor.id)).toEqual([])
   expect((await rest<Transaction>(token, 'GET', `/api/transactions/${recorded.transaction_id}`)).recurring_transaction_id).toBe(rent.id)
 
@@ -184,8 +184,8 @@ test('Recurring lifecycle: occurrences, change from a date, end, delete, restore
   await expect(restore).toHaveCount(0)
   await page.getByTestId('recurring-tab-active').click()
   await expect(page.getByRole('row').filter({ hasText: RENT })).toHaveCount(1)
-  occurrences = await rest<Occurrence[]>(token, 'GET', `/api/recurring-transactions/${successor.id}/occurrences?from=${monthDay(1, 1)}&to=${monthDay(3, 1)}`)
-  expect(occurrences.map((o) => [o.nominal_date, o.state])).toEqual([[monthDay(1, 10), 'scheduled'], [monthDay(2, 10), 'scheduled']])
+  occurrences = await rest<Occurrence[]>(token, 'GET', `/api/recurring-transactions/${successor.id}/occurrences?from=${monthDay(1, 1)}&to=${monthDay(3, 0)}`)
+  expect(occurrences.map((o) => [o.nominal_date, o.state])).toEqual([[monthDay(1, RENT_DAY), 'scheduled'], [monthDay(2, RENT_DAY), 'scheduled']])
 
   // MCP: a preview writes nothing; delete to Deleted, then permanently, from the chat.
   const preview = (await mcp.call('propose_delete_recurring', { recurring_id: successor.id })) as Record<string, unknown>
