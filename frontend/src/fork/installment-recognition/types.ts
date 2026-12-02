@@ -26,6 +26,7 @@ export type Candidate = {
   currency: string
   total_installments: number
   recorded_count: number
+  recorded_numbers: number[]
   recorded_amount: string
   first_number: number
   last_number: number
@@ -36,7 +37,11 @@ export type Candidate = {
   last_expected: string
   estimated_total: string
   total_is_estimate: boolean
+  numbers: number[]
   parcels: RecognizedParcel[]
+  extends_series_id: string | null
+  extends_numbers: (number | null)[]
+  twin: boolean
   duplicates: Duplicate[]
   refusal: string | null
   apply_body: { transaction_ids: string[] } | null
@@ -49,8 +54,12 @@ export type RecognizedSeries = {
   currency: string
   total_installments: number | null
   installment_total_amount: string | null
+  total_is_estimate: boolean
   recorded_count: number
   numbers: (number | null)[]
+  last_number: number
+  remaining_count: number
+  remaining_amount: string
   recognized_at: string | null
 }
 

@@ -110,7 +110,7 @@ async def series_to_resync(
     )
     left = ids - set(synced.scalars().all())
     # A series recognized from imported rows keeps the count and total the export named (#28), as a bank's does.
-    return left - await installment_recognition.recognized_among(session, left)
+    return left - await installment_recognition.recognized_among(session, workspace_id, left)
 
 
 async def resync_after_delete(

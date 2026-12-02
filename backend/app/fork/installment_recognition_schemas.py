@@ -12,6 +12,8 @@ from app.fork.installment_markers import MAX_COUNT
 class ApplyRecognition(BaseModel):
     # Exactly the rows of one candidate, as the preview's apply_body lists them.
     transaction_ids: list[uuid.UUID] = Field(min_length=1, max_length=MAX_COUNT)
+    # The purchase total the user saw; a different one now (rows edited since) refuses the apply.
+    estimated_total: Optional[Decimal] = None
 
 
 class RecognizedParcelRead(BaseModel):
@@ -41,6 +43,7 @@ class CandidateRead(BaseModel):
     currency: str
     total_installments: int
     recorded_count: int
+    recorded_numbers: list[int]
     recorded_amount: Decimal
     first_number: int
     last_number: int
@@ -51,7 +54,11 @@ class CandidateRead(BaseModel):
     last_expected: str
     estimated_total: Decimal
     total_is_estimate: bool
+    numbers: list[int]
     parcels: list[RecognizedParcelRead]
+    extends_series_id: Optional[uuid.UUID] = None
+    extends_numbers: list[Optional[int]] = []
+    twin: bool = False
     duplicates: list[DuplicateRead] = []
     refusal: Optional[str] = None
     apply_body: Optional[dict] = None
@@ -69,8 +76,12 @@ class RecognizedSeriesRead(BaseModel):
     currency: str
     total_installments: Optional[int] = None
     installment_total_amount: Optional[Decimal] = None
+    total_is_estimate: bool
     recorded_count: int
     numbers: list[Optional[int]]
+    last_number: int
+    remaining_count: int
+    remaining_amount: Decimal
     recognized_at: Optional[str] = None
 
 

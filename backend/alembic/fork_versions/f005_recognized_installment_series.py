@@ -32,7 +32,7 @@ def upgrade() -> None:
         sa.Column(
             "created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False
         ),
-        sa.UniqueConstraint("series_id", name="uq_recognized_installment_series"),
+        sa.UniqueConstraint("workspace_id", "series_id", name="uq_recognized_installment_series"),
     )
     op.create_index(
         "ix_recognized_installment_series_workspace_id",

@@ -120,9 +120,24 @@ test('Recognize installments: preview, apply with a second confirmation, undo, a
   await expect(dialog.getByTestId('recognition-candidate').filter({ hasText: STORE })).toBeVisible()
   expect(await rows(token, STORE)).toEqual(imported.filter((r) => r.description.startsWith(STORE)))
 
-  // 5. MCP applies the migration-style purchase with the preview's ids.
+  // 5. The next statement joins the purchase: apply 3 to 5 again over REST, import 6/10, apply it; one series.
+  const again = ours(await rest<Recognition>(token, 'GET', '/api/installments/recognition'), STORE)[0]
+  await rest(token, 'POST', '/api/installments/recognition/apply', again.apply_body)
+  await rest(token, 'POST', '/api/transactions/import', {
+    account_id: card.id, filename: 'synthetic-f028-next.csv', detected_format: 'csv', detect_duplicates: false,
+    transactions: [{ description: `${STORE} PARC 06/10`, amount: '45.00', date: monthDay(-2, 8), type: 'debit', currency: card.currency }],
+  })
+  const next = ours(await rest<Recognition>(token, 'GET', '/api/installments/recognition'), STORE)
+  saveEvidence('04-next-statement.json', next)
+  expect(next.map((c) => (c as Candidate & { extends_series_id: string | null }).extends_series_id)).not.toEqual([null])
+  await rest(token, 'POST', '/api/installments/recognition/apply', next[0].apply_body)
+  const joined = await rows(token, STORE)
+  expect(joined.map((r) => `${r.installment_number}/${r.total_installments}`).sort()).toEqual(['3/10', '4/10', '5/10', '6/10'])
+  expect(new Set(joined.map((r) => r.installment_series_id)).size).toBe(1)
+
+  // 6. MCP applies the migration-style purchase with the preview's ids.
   const done = (await mcp.call('propose_recognize_installments', { ...gym[0].apply_body, apply: true })) as { applied?: boolean }
-  saveEvidence('04-mcp-applied.json', done)
+  saveEvidence('05-mcp-applied.json', done)
   expect(done.applied).toBe(true)
   const gymRows = await rows(token, GYM)
   expect(gymRows.map((r) => `${r.installment_number}/${r.total_installments}`).sort()).toEqual(['1/6', '2/6'])

@@ -8,7 +8,7 @@ import '@/fork/i18n'
 
 import { applyRecognition, undoRecognition, useRecognition, useRecognitionWrite } from './api'
 import { CandidateCard } from './candidate-card'
-import { refusalStatus } from './format'
+import { refusalCode } from './format'
 import { RecognizedList } from './recognized-list'
 
 const KEY = 'fork.installmentRecognition'
@@ -23,8 +23,10 @@ export function RecognitionDialog({ open, onOpenChange }: { open: boolean; onOpe
   const busy = apply.isPending || undo.isPending
   const data = preview.data
 
-  const refused = (error: unknown) =>
-    toast.error(t(refusalStatus(error) === 409 ? `${KEY}.changed` : `${KEY}.failed`))
+  const refused = (error: unknown) => {
+    const code = refusalCode(error)
+    toast.error(t(code === 'duplicate' ? `${KEY}.duplicateRefused` : code === 'changed' || code === 'not_recognized' ? `${KEY}.changed` : `${KEY}.failed`))
+  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -48,7 +50,7 @@ export function RecognitionDialog({ open, onOpenChange }: { open: boolean; onOpe
                     asOf={data.as_of}
                     canWrite={canWrite}
                     busy={busy}
-                    onApply={(ids) => apply.mutate(ids, {
+                    onApply={(ids, total) => apply.mutate({ ids, total }, {
                       onSuccess: () => toast.success(t(`${KEY}.applied`)),
                       onError: refused,
                     })}

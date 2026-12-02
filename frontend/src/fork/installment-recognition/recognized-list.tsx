@@ -18,6 +18,7 @@ export function RecognizedList({
   const locale = useDisplayLocale()
   const { mask } = usePrivacyMode()
   const [confirming, setConfirming] = useState<string | null>(null)
+  const money = (s: RecognizedSeries, value: string | null) => mask(formatCurrency(Number(value), s.currency, locale))
   if (!series.length) return null
   return (
     <section className="space-y-2">
@@ -31,16 +32,31 @@ export function RecognizedList({
                 <div className="text-xs text-muted-foreground">
                   {[
                     s.account,
-                    t(`${KEY}.recognizedValue`, {
+                    t(s.total_is_estimate ? `${KEY}.recognizedEstimate` : `${KEY}.recognizedValue`, {
                       count: s.recorded_count,
                       total: s.total_installments,
-                      amount: mask(formatCurrency(Number(s.installment_total_amount), s.currency, locale)),
+                      amount: money(s, s.installment_total_amount),
                     }),
                   ].filter(Boolean).join(' · ')}
                 </div>
+                <div className="text-xs text-muted-foreground" data-testid="recognized-remaining">
+                  {s.remaining_count === 0
+                    ? t(`${KEY}.remainingNone`)
+                    : t(`${KEY}.remainingValue`, {
+                      count: s.remaining_count,
+                      last: `${s.last_number}/${s.total_installments}`,
+                      amount: money(s, s.remaining_amount),
+                    })}
+                </div>
               </div>
               {canWrite && confirming !== s.series_id && (
-                <Button size="sm" variant="outline" onClick={() => setConfirming(s.series_id)} disabled={busy}>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setConfirming(s.series_id)}
+                  disabled={busy}
+                  aria-label={t(`${KEY}.undoLabel`, { description: s.description })}
+                >
                   {t(`${KEY}.undo`)}
                 </Button>
               )}
@@ -50,7 +66,7 @@ export function RecognizedList({
                 <p>{t(`${KEY}.confirmUndo`, { count: s.recorded_count })}</p>
                 <div className="flex gap-2 justify-end">
                   <Button size="sm" variant="outline" onClick={() => setConfirming(null)} disabled={busy}>{t(`${KEY}.cancel`)}</Button>
-                  <Button size="sm" onClick={() => { onUndo(s.series_id); setConfirming(null) }} disabled={busy}>
+                  <Button size="sm" autoFocus onClick={() => { onUndo(s.series_id); setConfirming(null) }} disabled={busy}>
                     {t(`${KEY}.confirmUndoButton`)}
                   </Button>
                 </div>

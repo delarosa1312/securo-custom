@@ -18,9 +18,9 @@ from app.fork.installment_recognition_schemas import AppliedRead, ApplyRecogniti
 router = APIRouter(prefix="/api/installments/recognition", tags=["transactions"])
 
 
-def _http(exc: ValueError) -> HTTPException:
-    code = status.HTTP_404_NOT_FOUND if str(exc) == recognition.NOT_RECOGNIZED else status.HTTP_409_CONFLICT
-    return HTTPException(status_code=code, detail=str(exc))
+def _http(exc: recognition.RecognitionRefused) -> HTTPException:
+    code = status.HTTP_404_NOT_FOUND if exc.code == "not_recognized" else status.HTTP_409_CONFLICT
+    return HTTPException(status_code=code, detail={"code": exc.code, "message": str(exc)})
 
 
 @router.get("", response_model=RecognitionRead)
@@ -38,10 +38,11 @@ async def apply(
     ctx: WorkspaceContext = Depends(current_writable_workspace),
     session: AsyncSession = Depends(get_async_session),
 ):
-    """Make exactly these rows one installment series. Refused when they no longer make one candidate."""
+    """Make exactly these rows one installment series, or the next part of one recognized before. Refused (409)
+    when they no longer make one candidate, repeat a parcel already in Securo, or the total differs."""
     try:
-        return await recognition.apply(session, ctx.workspace.id, data.transaction_ids)
-    except ValueError as exc:
+        return await recognition.apply(session, ctx.workspace.id, data.transaction_ids, data.estimated_total)
+    except recognition.RecognitionRefused as exc:
         raise _http(exc)
 
 
@@ -54,5 +55,5 @@ async def undo(
     """Clear the installment fields recognition set on this series' rows."""
     try:
         return await recognition.undo(session, ctx.workspace.id, series_id)
-    except ValueError as exc:
+    except recognition.RecognitionRefused as exc:
         raise _http(exc)

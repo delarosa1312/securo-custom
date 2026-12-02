@@ -2099,7 +2099,8 @@ def _is_installment(tx: Transaction) -> bool:
     return (
         tx.installment_number is not None
         and tx.total_installments is not None
-        and tx.installment_purchase_date is not None
+        # fork #28: a series recognized from imported rows has a series id and no purchase date.
+        and (tx.installment_purchase_date is not None or tx.installment_series_id is not None)
     )
 
 
@@ -2156,7 +2157,7 @@ async def _resync_installment_series_total(
     """
     if tx.installment_series_id is None:
         return
-    if await fork_installment_recognition.keeps_own_figures(session, tx.installment_series_id):  # fork #28
+    if await fork_installment_recognition.keeps_own_figures(session, workspace_id, tx.installment_series_id):  # fork #28
         return
     result = await session.execute(
         select(Transaction).where(

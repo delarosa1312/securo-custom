@@ -23,18 +23,19 @@ const KEY = 'fork.installmentRecognition'
 // The issue's example: "Synthetic Store PARC 03/10" for 45.00 on three statements in a row.
 const store: Candidate = {
   account_id: 'card', account: 'Synthetic Card', description: 'Synthetic Store PARC 03/10', type: 'debit', currency: 'USD',
-  total_installments: 10, recorded_count: 3, recorded_amount: '135.00', first_number: 3, last_number: 5,
+  total_installments: 10, recorded_count: 3, recorded_numbers: [3, 4, 5], numbers: [3, 4, 5], recorded_amount: '135.00', first_number: 3, last_number: 5,
   missing_before_last: [1, 2], remaining_count: 5, parcel_amount: '45.00', remaining_amount: '225.00',
   last_expected: '2025-10-08', estimated_total: '450.00', total_is_estimate: true,
   parcels: [3, 4, 5].map((n, i) => ({
     id: `r${n}`, date: `2025-0${3 + i}-08`, description: `Synthetic Store PARC 0${n}/10`, amount: '45.00',
     status: 'posted', source: 'ofx', installment_number: n, marker: 'description' as const,
   })),
+  extends_series_id: null, extends_numbers: [], twin: false,
   duplicates: [], refusal: null, apply_body: { transaction_ids: ['r3', 'r4', 'r5'] },
 }
 
 const shop: Candidate = {
-  ...store, description: 'Synthetic Shop PARC 02/04', total_installments: 4, recorded_count: 1, first_number: 2,
+  ...store, description: 'Synthetic Shop PARC 02/04', total_installments: 4, recorded_count: 1, recorded_numbers: [2], numbers: [2], first_number: 2,
   last_number: 2, missing_before_last: [1], remaining_count: 2, recorded_amount: '45.00', remaining_amount: '90.00',
   estimated_total: '180.00', last_expected: '2027-01-08',
   parcels: [{ ...store.parcels[0], id: 's2', description: 'Synthetic Shop PARC 02/04', installment_number: 2 }],
@@ -46,7 +47,8 @@ const preview: Recognition = {
   candidates: [store, shop],
   recognized: [{
     series_id: 'ser1', account: 'Synthetic Card', description: 'Synthetic Gym', currency: 'USD', total_installments: 6,
-    installment_total_amount: '360.00', recorded_count: 2, numbers: [1, 3], recognized_at: '2026-12-01T10:00:00Z',
+    installment_total_amount: '360.00', total_is_estimate: true, recorded_count: 2, numbers: [1, 3], last_number: 3,
+    remaining_count: 3, remaining_amount: '180.00', recognized_at: '2026-12-01T10:00:00Z',
   }],
   apply_endpoint: '/api/installments/recognition/apply',
   as_of: '2026-12-02',
@@ -89,12 +91,15 @@ describe('Recognize installments', () => {
   it('applies one purchase only after a second confirmation, with exactly its rows', async () => {
     const { user } = await open()
     const card = screen.getAllByTestId('recognition-candidate')[0]
-    await user.click(within(card).getByRole('button', { name: t(`${KEY}.apply`) }))
+    await user.click(within(card).getByRole('button', { name: 'Apply Synthetic Store PARC 03/10' }))
     expect(http.post).not.toHaveBeenCalled()
     const confirm = within(card).getByTestId('recognition-confirm')
     expect(confirm).toHaveTextContent('Mark these 3 rows as installments 3 to 5 of 10?')
+    expect(within(confirm).getByRole('button', { name: t(`${KEY}.confirmApply`) })).toHaveFocus()
     await user.click(within(confirm).getByRole('button', { name: t(`${KEY}.confirmApply`) }))
-    await waitFor(() => expect(http.post).toHaveBeenCalledWith('/installments/recognition/apply', { transaction_ids: ['r3', 'r4', 'r5'] }))
+    await waitFor(() => expect(http.post).toHaveBeenCalledWith('/installments/recognition/apply', {
+      transaction_ids: ['r3', 'r4', 'r5'], estimated_total: '450.00',
+    }))
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith(t(`${KEY}.applied`)))
     await waitFor(() => expect(http.get).toHaveBeenCalledTimes(2))
   })
@@ -102,24 +107,29 @@ describe('Recognize installments', () => {
   it('shows a purchase that repeats a parcel already in Securo, with no Apply', async () => {
     await open()
     const card = screen.getAllByTestId('recognition-candidate')[1]
-    expect(within(card).getByRole('alert')).toHaveTextContent('Parcel 2/4 is already in an installment purchase in Securo (Synthetic Shop')
-    expect(within(card).queryByRole('button', { name: t(`${KEY}.apply`) })).toBeNull()
+    expect(within(card).getByTestId('recognition-duplicate')).toHaveTextContent('Parcel 2/4 is already in an installment purchase in Securo (Synthetic Shop')
+    expect(within(card).queryByRole('button', { name: /^Apply / })).toBeNull()
   })
 
   it('says the rows changed when the server refuses an apply', async () => {
-    http.post.mockRejectedValue({ response: { status: 409 } })
+    http.post.mockRejectedValueOnce({ response: { status: 409, data: { detail: { code: 'changed' } } } })
+    http.post.mockRejectedValueOnce({ response: { status: 409, data: { detail: { code: 'duplicate' } } } })
     const { user } = await open()
-    const card = screen.getAllByTestId('recognition-candidate')[0]
-    await user.click(within(card).getByRole('button', { name: t(`${KEY}.apply`) }))
-    await user.click(within(card).getByRole('button', { name: t(`${KEY}.confirmApply`) }))
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(t(`${KEY}.changed`)))
+    for (const expected of ['changed', 'duplicateRefused']) {
+      const card = screen.getAllByTestId('recognition-candidate')[0]
+      await user.click(within(card).getByRole('button', { name: /^Apply / }))
+      await user.click(within(card).getByRole('button', { name: t(`${KEY}.confirmApply`) }))
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith(t(`${KEY}.${expected}`)))
+      await user.click(within(card).getByRole('button', { name: t(`${KEY}.cancel`) }))
+    }
   })
 
   it('undoes a recognized series after a second confirmation', async () => {
     const { user } = await open()
     const row = screen.getByTestId('recognized-series')
-    expect(row).toHaveTextContent('2 of 6 parcels in Securo, $360.00 total')
-    await user.click(within(row).getByRole('button', { name: t(`${KEY}.undo`) }))
+    expect(row).toHaveTextContent('2 of 6 parcels in Securo, $360.00 total (estimated)')
+    expect(within(row).getByTestId('recognized-remaining')).toHaveTextContent('3 parcels after 3/6, $180.00')
+    await user.click(within(row).getByRole('button', { name: 'Undo Synthetic Gym' }))
     expect(row).toHaveTextContent('Turn these 2 rows back into plain transactions?')
     await user.click(within(row).getByRole('button', { name: t(`${KEY}.confirmUndoButton`) }))
     await waitFor(() => expect(http.post).toHaveBeenCalledWith('/installments/recognition/ser1/undo'))
@@ -128,8 +138,27 @@ describe('Recognize installments', () => {
   it('lets a viewer read the list but not apply or undo', async () => {
     workspace.canWrite = false
     await open()
-    expect(screen.queryByRole('button', { name: t(`${KEY}.apply`) })).toBeNull()
-    expect(screen.queryByRole('button', { name: t(`${KEY}.undo`) })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Apply / })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Undo / })).toBeNull()
+  })
+
+  it('says when a purchase joins one recognized before, lists parcels with gaps, and flags a twin', async () => {
+    http.get.mockResolvedValue({
+      data: {
+        ...preview,
+        candidates: [{
+          ...store, numbers: [6, 8], recorded_count: 5, recorded_numbers: [3, 4, 5, 6, 8], extends_series_id: 'ser0', extends_numbers: [3, 4, 5],
+          twin: true, apply_body: { transaction_ids: ['r6', 'r8'] },
+        }],
+      },
+    })
+    const { user } = await open()
+    const card = screen.getByTestId('recognition-candidate')
+    expect(within(card).getByTestId('recognition-joins')).toHaveTextContent('Parcels 6 and 8 continue a purchase recognized before (parcels 3 to 5)')
+    expect(within(card).getByText(/5 parcels \(3, 4, 5, 6, and 8\)/)).toBeInTheDocument()
+    expect(within(card).getByTestId('recognition-twin')).toBeInTheDocument()
+    await user.click(within(card).getByRole('button', { name: /^Apply / }))
+    expect(within(card).getByTestId('recognition-confirm')).toHaveTextContent('Add these 2 rows to the recognized purchase as installments 6 and 8 of 10?')
   })
 
   it('says what is never listed when nothing is found', async () => {
@@ -146,6 +175,8 @@ describe('Recognize installments', () => {
     expect(within(card).getByText('Total de parcelas')).toBeInTheDocument()
     expect(within(card).getByText('10 parcelas')).toBeInTheDocument()
     expect(within(card).getByTestId('recognition-remaining')).toHaveTextContent('5 parcelas depois da 5/10')
+    expect(within(card).getByText('Depois da última registrada')).toBeInTheDocument()
+    expect(within(card).getByText('Não estão no Securo: parcelas 1, 2')).toBeInTheDocument()
     expect(screen.getByRole('dialog', { name: 'Reconhecer parcelas' })).toBeInTheDocument()
   })
 })

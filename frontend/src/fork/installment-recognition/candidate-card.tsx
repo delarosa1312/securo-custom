@@ -8,7 +8,7 @@ import { usePrivacyMode } from '@/hooks/use-privacy-mode'
 import { formatCurrency } from '@/lib/format'
 import { showDate } from '@/fork/recurring-lifecycle/format'
 
-import { showMonth } from './format'
+import { parcelRange, showMonth } from './format'
 import type { Candidate } from './types'
 
 const KEY = 'fork.installmentRecognition'
@@ -17,8 +17,8 @@ const KEY = 'fork.installmentRecognition'
  * and what it adds up to, kept apart (Matheus, #28). Apply asks once more before it writes. */
 export function CandidateCard({
   candidate, asOf, canWrite, busy, onApply,
-}: { candidate: Candidate; asOf: string; canWrite: boolean; busy: boolean; onApply: (ids: string[]) => void }) {
-  const { t } = useTranslation()
+}: { candidate: Candidate; asOf: string; canWrite: boolean; busy: boolean; onApply: (ids: string[], total: string) => void }) {
+  const { t, i18n } = useTranslation()
   const locale = useDisplayLocale()
   const dateLocale = useDateLocale()
   const { mask } = usePrivacyMode()
@@ -28,7 +28,9 @@ export function CandidateCard({
   const money = (value: string) => mask(formatCurrency(Number(value), c.currency, locale))
   const ids = c.apply_body?.transaction_ids ?? []
   const lastPassed = c.remaining_count > 0 && c.last_expected < asOf
-  const range = c.first_number === c.last_number ? `${c.last_number}` : t(`${KEY}.range`, { from: c.first_number, to: c.last_number })
+  const recordedRange = parcelRange(c.recorded_numbers, t, i18n.language)
+  const ownRange = parcelRange(c.numbers, t, i18n.language)
+  const joining = c.extends_series_id !== null
 
   return (
     <li className="rounded-lg border p-3 space-y-2" data-testid="recognition-candidate">
@@ -40,16 +42,29 @@ export function CandidateCard({
           </div>
         </div>
         {canWrite && !c.refusal && !confirming && (
-          <Button size="sm" onClick={() => setConfirming(true)} disabled={busy}>{t(`${KEY}.apply`)}</Button>
+          <Button
+            size="sm"
+            onClick={() => setConfirming(true)}
+            disabled={busy}
+            aria-label={t(`${KEY}.applyLabel`, { description: c.description })}
+          >
+            {t(`${KEY}.apply`)}
+          </Button>
         )}
       </div>
+
+      {joining && (
+        <p className="text-xs text-muted-foreground" data-testid="recognition-joins">
+          {t(`${KEY}.joins`, { parcels: ownRange, held: parcelRange(c.extends_numbers.filter((n): n is number => n !== null), t, i18n.language) })}
+        </p>
+      )}
 
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
         <dt className="text-muted-foreground">{t(`${KEY}.originalCount`)}</dt>
         <dd>{t(`${KEY}.installments`, { count: c.total_installments })}</dd>
         <dt className="text-muted-foreground">{t(`${KEY}.recorded`)}</dt>
         <dd>
-          {t(`${KEY}.recordedValue`, { count: c.recorded_count, range, amount: money(c.recorded_amount) })}
+          {t(`${KEY}.recordedValue`, { count: c.recorded_count, range: recordedRange, amount: money(c.recorded_amount) })}
           {c.missing_before_last.length > 0 && (
             <div className="text-xs text-muted-foreground">
               {t(`${KEY}.notRecorded`, { count: c.missing_before_last.length, numbers: c.missing_before_last.join(', ') })}
@@ -73,8 +88,11 @@ export function CandidateCard({
         <dd>{c.total_is_estimate ? t(`${KEY}.totalEstimated`, { amount: money(c.estimated_total) }) : money(c.estimated_total)}</dd>
       </dl>
 
+      {c.twin && !c.refusal && (
+        <p className="text-xs text-amber-700 dark:text-amber-300" data-testid="recognition-twin">{t(`${KEY}.twin`)}</p>
+      )}
       {c.duplicates.map((d) => (
-        <p key={d.id} role="alert" className="text-xs text-amber-700 dark:text-amber-300">
+        <p key={`${d.id}-${d.existing_id}`} className="text-xs text-amber-700 dark:text-amber-300" data-testid="recognition-duplicate">
           {t(`${KEY}.duplicate`, {
             parcel: `${d.installment_number}/${c.total_installments}`,
             description: d.existing_description,
@@ -107,10 +125,16 @@ export function CandidateCard({
 
       {confirming && (
         <div className="rounded-md bg-muted/50 p-2 text-sm space-y-2" data-testid="recognition-confirm">
-          <p>{t(`${KEY}.confirm`, { count: ids.length, range, total: c.total_installments })}</p>
+          <p>
+            {joining
+              ? t(`${KEY}.confirmJoin`, { count: ids.length, range: ownRange, total: c.total_installments })
+              : t(`${KEY}.confirm`, { count: ids.length, range: ownRange, total: c.total_installments })}
+          </p>
           <div className="flex gap-2 justify-end">
             <Button size="sm" variant="outline" onClick={() => setConfirming(false)} disabled={busy}>{t(`${KEY}.cancel`)}</Button>
-            <Button size="sm" onClick={() => onApply(ids)} disabled={busy}>{t(`${KEY}.confirmApply`)}</Button>
+            <Button size="sm" autoFocus onClick={() => onApply(ids, c.estimated_total)} disabled={busy}>
+              {t(`${KEY}.confirmApply`)}
+            </Button>
           </div>
         </div>
       )}

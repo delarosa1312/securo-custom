@@ -358,7 +358,7 @@
     "recordedValue_other": "{{count}} parcels ({{range}}), {{amount}}",
     "notRecorded_one": "Not in Securo: parcel {{numbers}}",
     "notRecorded_other": "Not in Securo: parcels {{numbers}}",
-    "remaining": "Still to come",
+    "remaining": "After the last recorded",
     "remainingNone": "None: the last parcel is recorded",
     "remainingValue_one": "{{count}} parcel after {{last}}, {{amount}}",
     "remainingValue_other": "{{count}} parcels after {{last}}, {{amount}}",
@@ -380,6 +380,14 @@
     "confirmUndo_one": "Turn this row back into a plain transaction? Nothing else on it changes.",
     "confirmUndo_other": "Turn these {{count}} rows back into plain transactions? Nothing else on them changes.",
     "confirmUndoButton": "Undo recognition",
-    "undone": "Recognition undone"
+    "undone": "Recognition undone",
+    "applyLabel": "Apply {{description}}",
+    "undoLabel": "Undo {{description}}",
+    "joins": "Parcels {{parcels}} continue a purchase recognized before (parcels {{held}}): they join it.",
+    "confirmJoin_one": "Add this row to the recognized purchase as installment {{range}} of {{total}}? Its description, amount and date do not change.",
+    "confirmJoin_other": "Add these {{count}} rows to the recognized purchase as installments {{range}} of {{total}}? Their descriptions, amounts and dates do not change.",
+    "twin": "Another purchase in this list has the same parcels at the same amounts: the file may have been imported twice. Apply only one of them.",
+    "duplicateRefused": "A parcel of this purchase is already in Securo, so it was not applied. The list is up to date now.",
+    "recognizedEstimate": "{{count}} of {{total}} parcels in Securo, {{amount}} total (estimated)"
   }
 }

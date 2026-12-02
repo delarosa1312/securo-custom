@@ -5,6 +5,7 @@ The same preview, apply and undo as the REST routes (`app/fork/installment_recog
 
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -28,15 +29,17 @@ _ID = {"type": "string", "format": "uuid"}
         "screen does. Without transaction_ids it lists every candidate (rows of one account, one purchase text "
         "and one count, a month apart) with the count the export names, the parcels recorded, the parcels "
         "after the last recorded and what they add up to, and the series recognized so far. Nothing is ever "
-        "converted on its own: to apply one candidate call again with apply=true and transaction_ids set to "
-        "that candidate's apply_body.transaction_ids; only the installment fields and a series id are set on "
-        "exactly those rows. To undo a recognized series pass undo_series_id with apply=true. Rows already "
+        "converted on its own: to apply one candidate call again with apply=true, transaction_ids set to "
+        "that candidate's apply_body.transaction_ids and estimated_total to its estimated_total; only the "
+        "installment fields and a series id are set on exactly those rows. A candidate with extends_series_id "
+        "is the next part of a purchase recognized before and joins that series. To undo a recognized series pass undo_series_id with apply=true. Rows already "
         "in a series, synchronized rows and rows without a marker are never proposed."
     ),
     parameters={
         "type": "object",
         "properties": {
             "transaction_ids": {"type": "array", "items": _ID, "minItems": 1},
+            "estimated_total": {"type": "number"},
             "undo_series_id": _ID,
             "apply": _APPLY_FIELD,
         },
@@ -50,6 +53,7 @@ async def propose_recognize_installments(
     session: AsyncSession,
     ctx: CallContext,
     transaction_ids: list[str] | None = None,
+    estimated_total: float | None = None,
     undo_series_id: str | None = None,
     apply: bool = False,
 ) -> dict[str, Any]:
@@ -66,8 +70,8 @@ async def propose_recognize_installments(
             return {"undo": target}
         try:
             return await recognition.undo(session, ws_id, series_id)
-        except ValueError as exc:
-            return {"undo": target, "error": str(exc)}
+        except recognition.RecognitionRefused as exc:
+            return {"undo": target, "error": str(exc), "error_code": exc.code}
     if transaction_ids is None:
         return found
     ids = [_uuid(value) for value in transaction_ids]
@@ -77,7 +81,8 @@ async def propose_recognize_installments(
         return {"error": recognition.CHANGED}
     if not _can_apply(ctx, apply is True):
         return {"candidate": candidate, "apply_endpoint": recognition.APPLY_ENDPOINT}
+    expected = None if estimated_total is None else Decimal(str(estimated_total)).quantize(Decimal("0.01"))
     try:
-        return _plain(await recognition.apply(session, ws_id, [value for value in ids if value is not None]))
-    except ValueError as exc:
-        return {"candidate": candidate, "error": str(exc)}
+        return _plain(await recognition.apply(session, ws_id, [value for value in ids if value is not None], expected))
+    except recognition.RecognitionRefused as exc:
+        return {"candidate": candidate, "error": str(exc), "error_code": exc.code}

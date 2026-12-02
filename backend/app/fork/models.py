@@ -132,7 +132,7 @@ class RecognizedInstallmentSeries(Base):
     """
 
     __tablename__ = "recognized_installment_series"
-    __table_args__ = (UniqueConstraint("series_id", name="uq_recognized_installment_series"),)
+    __table_args__ = (UniqueConstraint("workspace_id", "series_id", name="uq_recognized_installment_series"),)
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     workspace_id: Mapped[uuid.UUID] = mapped_column(

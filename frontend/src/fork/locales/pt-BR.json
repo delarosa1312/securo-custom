@@ -356,9 +356,9 @@
     "recorded": "Registradas",
     "recordedValue_one": "{{count}} parcela ({{range}}), {{amount}}",
     "recordedValue_other": "{{count}} parcelas ({{range}}), {{amount}}",
-    "notRecorded_one": "Não estão no Securo: parcela {{numbers}}",
+    "notRecorded_one": "Não está no Securo: parcela {{numbers}}",
     "notRecorded_other": "Não estão no Securo: parcelas {{numbers}}",
-    "remaining": "A vencer",
+    "remaining": "Depois da última registrada",
     "remainingNone": "Nenhuma: a última parcela está registrada",
     "remainingValue_one": "{{count}} parcela depois da {{last}}, {{amount}}",
     "remainingValue_other": "{{count}} parcelas depois da {{last}}, {{amount}}",
@@ -380,6 +380,14 @@
     "confirmUndo_one": "Voltar esta linha a uma transação comum? Nada mais nela muda.",
     "confirmUndo_other": "Voltar estas {{count}} linhas a transações comuns? Nada mais nelas muda.",
     "confirmUndoButton": "Desfazer reconhecimento",
-    "undone": "Reconhecimento desfeito"
+    "undone": "Reconhecimento desfeito",
+    "applyLabel": "Aplicar {{description}}",
+    "undoLabel": "Desfazer {{description}}",
+    "joins": "As parcelas {{parcels}} continuam uma compra já reconhecida (parcelas {{held}}): entram nela.",
+    "confirmJoin_one": "Juntar esta linha à compra reconhecida como parcela {{range}} de {{total}}? A descrição, o valor e a data não mudam.",
+    "confirmJoin_other": "Juntar estas {{count}} linhas à compra reconhecida como parcelas {{range}} de {{total}}? As descrições, os valores e as datas não mudam.",
+    "twin": "Outra compra desta lista tem as mesmas parcelas com os mesmos valores: o arquivo pode ter sido importado duas vezes. Aplique só uma delas.",
+    "duplicateRefused": "Uma parcela desta compra já está no Securo, então nada foi aplicado. A lista já está atualizada.",
+    "recognizedEstimate": "{{count}} de {{total}} parcelas no Securo, {{amount}} no total (estimado)"
   }
 }
