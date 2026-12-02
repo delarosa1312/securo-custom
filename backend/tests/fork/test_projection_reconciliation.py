@@ -8,6 +8,7 @@ only where `docs/fork/PROJECTIONS.md` says so (``LEFT_OUT``).
 from __future__ import annotations
 
 from datetime import date
+from typing import Optional
 from decimal import Decimal
 
 import pytest
@@ -167,4 +168,43 @@ async def _reconcile(session, test_user, test_workspace, monkeypatch, component,
             want = expected(component, scope, view, on, mode)
             if value != want:
                 wrong.append(f"{on} {view}: {value} != {want}")
+    assert not wrong, "\n".join(wrong)
+
+
+# #85: the Cash Flow summary adds up. Left out by design (docs/fork/PROJECTIONS.md): transfers and
+# transfer-like rules move the balance with no income or expense figure; a reporting override after the
+# horizon moves the balance inside it while its bar is reported outside.
+SUMMARY_LEFT_OUT = {
+    "bill_date_and_override", "transfer_future", "transfer_past", "recurring_transfer_like", "transfer_schedule", "transfer_schedule_overdue",
+    "transfer_schedule_materialized", "transfer_schedule_skipped",
+}
+
+
+def _summary_adds_up(summary) -> Optional[str]:
+    f = {b.key: Decimal(str(b.value)) for b in summary.breakdowns}
+    parts = (
+        f["startingBalance"] + f["projectedIncome"] - f["projectedExpenses"]
+        + f.get("overdueIncome", Decimal("0")) - f.get("overdueExpenses", Decimal("0"))
+    )
+    return None if parts == f["endingBalance"] else f"{f} adds up to {parts}"
+
+
+@pytest.mark.parametrize("component", [c for c in MOVES if c not in SUMMARY_LEFT_OUT])
+@pytest.mark.parametrize("scope", ["all", "checking"])
+@pytest.mark.asyncio
+async def test_cash_flow_summary_adds_up(session, test_user, test_workspace, monkeypatch, component, scope):
+    from app.services import report_service
+
+    data.pin_today(monkeypatch)
+    base = await pdata.build(session, test_user, test_workspace, component)
+    account_ids = None if scope == "all" else [base.checking.id]
+    wrong = []
+    for interval in ("daily", "weekly", "monthly"):
+        report = await report_service.get_cash_flow_report(
+            session, test_workspace.id, test_user.id, months=1, interval=interval, currency="BRL",
+            account_ids=account_ids,
+        )
+        problem = _summary_adds_up(report.summary)
+        if problem:
+            wrong.append(f"{interval}: {problem}")
     assert not wrong, "\n".join(wrong)
