@@ -96,7 +96,9 @@ Each one answers a different question than the other views, so making it equal w
   transfers, pending and future-dated rows and parcel rows (a bank purchase's parcels not reported yet are
   `detected_installment`, so they leave too); their history still stays out of the burn. `explain=true`
   adds `event_sources` beside each day's `events` (schedule, transfer_schedule, installment, pending_row,
-  overdue_row, future_row, detected, detected_late, detected_installment) and `commitments.by_source` totals (the burn as `estimate`).
+  overdue_row, future_row, detected, detected_late, detected_installment), `commitments.by_source` totals (the burn
+  as `estimate`) and `commitments.overdue`: recurring occurrences dated today or earlier that are not rows, on the
+  accounts it follows (the Cash Flow's helper, #85), reported only, never counted (Q12).
   Horizon up to 730 days (24 months). Without the new parameters the response has upstream's fields; its numbers differ from upstream's only where
   an installment pattern is capped or a same-day transfer pair is netted.
 - **Spending estimate history: closed accounts.** The predictive forecast's estimate reads history from every
