@@ -30,6 +30,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.fork.available_balance import counts_as_available
+from app.fork.predictive_commitments import row_source
 from app.models.category import Category
 from app.schemas.forecast import CadenceEnum, FlowDirectionEnum
 
@@ -92,6 +93,8 @@ class ScheduledRow:
     name_key: str
     direction: FlowDirectionEnum
     amount: Decimal
+    source: str = "pending_row"  # #84: app/fork/predictive_commitments.py
+    netted: bool = False  # #84: half of a transfer that moves nothing in or out; still stands for its occurrence
 
 
 @dataclass
@@ -99,10 +102,11 @@ class ScheduledRows:
     rows: list[ScheduledRow] = field(default_factory=list)
     unconverted_currencies: set[str] = field(default_factory=set)
 
-    def events(self) -> dict[date, list[tuple[str, FlowDirectionEnum, Decimal]]]:
-        by_day: dict[date, list[tuple[str, FlowDirectionEnum, Decimal]]] = {}
+    def events(self) -> dict[date, list[tuple[str, FlowDirectionEnum, Decimal, str]]]:
+        by_day: dict[date, list[tuple[str, FlowDirectionEnum, Decimal, str]]] = {}
         for row in self.rows:
-            by_day.setdefault(row.on, []).append((row.name, row.direction, row.amount))
+            if not row.netted:
+                by_day.setdefault(row.on, []).append((row.name, row.direction, row.amount, row.source))
         return by_day
 
     def covers(self, name_key: str, direction: FlowDirectionEnum, day: date, cadence: CadenceEnum, names_match) -> bool:
@@ -139,6 +143,7 @@ async def scheduled_rows(
         session, workspace_id, date.min, end_date + timedelta(days=1), list(covered),
     )
     card_pairs = {tx.transfer_pair_id for tx in rows if tx.transfer_pair_id and _on_card(tx)}
+    legs: dict[Any, list[tuple[ScheduledRow, Decimal]]] = {}
     for tx in rows:
         if tx.is_ignored or (tx.category and tx.category.is_ignored):
             continue
@@ -159,13 +164,23 @@ async def scheduled_rows(
             continue
         if not amount:
             continue
-        found.rows.append(ScheduledRow(
+        row = ScheduledRow(
             on=max(tx.date, tomorrow),
             name=tx.description or "Scheduled",
             name_key=normalize(tx.payee or tx.description).lower(),
             direction=FlowDirectionEnum.INFLOW if amount > 0 else FlowDirectionEnum.OUTFLOW,
             amount=abs(amount),
-        ))
+            source=row_source(tx, today),
+        )
+        found.rows.append(row)
+        if tx.transfer_pair_id is not None:
+            legs.setdefault(tx.transfer_pair_id, []).append((row, amount))
+    # #84: a transfer whose two legs both count here and cancel out moves no money in or out of what the
+    # forecast follows, as a recurring transfer between two such accounts counts nothing (predictive_view).
+    for pair in legs.values():
+        if len(pair) == 2 and pair[0][0].on == pair[1][0].on and not sum(amount for _, amount in pair):
+            for row, _ in pair:
+                row.netted = True
     return found
 
 

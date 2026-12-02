@@ -92,7 +92,7 @@ async def include_transaction(
 async def read_discretionary_estimate(
     view: Literal["cash_flow", "predictive"] = Query("cash_flow"),
     months: int = Query(6, ge=1, le=24, description="Cash Flow horizon in months"),
-    horizon_days: int = Query(90, ge=7, le=365, description="Predictive horizon in days"),
+    horizon_days: int = Query(90, ge=7, le=730, description="Predictive horizon in days"),
     account_ids: Optional[list[uuid.UUID]] = Query(None),
     budget_forecast: bool = Query(False, description="Cash Flow with Include budgets"),
     method: Optional[MethodName] = Query(None, description="Preview another method without saving it"),
