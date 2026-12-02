@@ -13,6 +13,7 @@ import { useRefreshAfterLifecycle } from './format'
 import type { RowAction } from './list-parts'
 import { LinkOccurrenceDialog, OccurrencesDialog, RecordOccurrenceDialog, type OccurrenceTarget } from './occurrence-dialogs'
 import { SeriesActionDialog, type SeriesAction } from './series-dialogs'
+import { seriesStart } from './tabs'
 
 /**
  * Fork F-005: what the Recurring page's row menu opens. The page keeps its own edit form and price
@@ -74,7 +75,12 @@ export function useLifecycleActions({
       />
       <RecordOccurrenceDialog target={recording?.target ?? null} edit={recording?.edit ?? false} onClose={() => setRecording(null)} />
       <LinkOccurrenceDialog target={linking} onClose={() => setLinking(null)} />
-      <SeriesActionDialog schedule={series?.rt ?? null} action={series?.action ?? null} onClose={() => setSeries(null)} />
+      <SeriesActionDialog
+        schedule={series?.rt ?? null}
+        action={series?.action ?? null}
+        seriesStart={series ? seriesStart(series.rt, schedules) : undefined}
+        onClose={() => setSeries(null)}
+      />
       <ChangeFromDialog
         schedule={scope?.rt ?? null}
         plan={scope?.plan ?? null}

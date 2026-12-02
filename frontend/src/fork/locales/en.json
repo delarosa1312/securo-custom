@@ -179,6 +179,7 @@
       "body": "Last occurrence on {{date}}. No occurrence after it is recorded or forecast. It moves to Inactive after its last occurrence.",
       "deleteScheduled_one": "Also delete the {{count}} scheduled transaction after that date ({{items}})",
       "deleteScheduled_other": "Also delete the {{count}} scheduled transactions after that date ({{items}})",
+      "laterValues": "The change from {{date}} is cancelled with it: those values never start.",
       "confirm": "End series",
       "done": "Series ended"
     },

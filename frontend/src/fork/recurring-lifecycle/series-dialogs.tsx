@@ -22,16 +22,19 @@ export type SeriesAction = 'end' | 'delete' | 'purge' | 'restore'
 export function SeriesActionDialog({
   schedule,
   action,
+  seriesStart,
   onClose,
 }: {
   schedule: LifecycleRecurring | null
   action: SeriesAction | null
+  /** The first part's start of a split series (#70); End may fall anywhere from there. */
+  seriesStart?: string
   onClose: () => void
 }) {
   return (
     <Dialog open={Boolean(schedule && action)} onOpenChange={(next) => { if (!next) onClose() }}>
       <DialogContent className="sm:max-w-md" data-testid={action ? `series-${action}-dialog` : undefined}>
-        {schedule && action === 'end' && <EndForm schedule={schedule} onClose={onClose} />}
+        {schedule && action === 'end' && <EndForm schedule={schedule} first={seriesStart ?? schedule.start_date} onClose={onClose} />}
         {schedule && action === 'delete' && <TrashForm schedule={schedule} onClose={onClose} />}
         {schedule && action === 'purge' && <PurgeForm schedule={schedule} onClose={onClose} />}
         {schedule && action === 'restore' && <RestoreForm schedule={schedule} onClose={onClose} />}
@@ -144,13 +147,13 @@ function WholeSeries({ schedule }: { schedule: LifecycleRecurring }) {
   return <p data-testid="whole-series">{t('fork.recurringLifecycle.wholeSeries')}</p>
 }
 
-function EndForm({ schedule, onClose }: { schedule: LifecycleRecurring; onClose: () => void }) {
+function EndForm({ schedule, first, onClose }: { schedule: LifecycleRecurring; first: string; onClose: () => void }) {
   const { t } = useTranslation()
   const dateLocale = useDateLocale()
   const today = todayInTimezone(useEffectiveTimezone())
-  const [lastDate, setLastDate] = useState(today < schedule.start_date ? schedule.start_date : today)
+  const [lastDate, setLastDate] = useState(today < first ? first : today)
   const [deleteScheduled, setDeleteScheduled] = useState(true)
-  const valid = lastDate >= schedule.start_date
+  const valid = lastDate >= first
   const preview = useQuery({
     queryKey: ['recurring-lifecycle-preview', 'end', schedule.id, lastDate],
     queryFn: () => recurringLifecycle.end(schedule.id, { last_date: lastDate, delete_scheduled: false, preview: true }),
@@ -178,6 +181,11 @@ function EndForm({ schedule, onClose }: { schedule: LifecycleRecurring; onClose:
         <DatePickerInput value={lastDate} onChange={setLastDate} className="h-8" />
       </div>
       <p>{t('fork.recurringLifecycle.end.body', { date: showDate(lastDate, dateLocale, true) })}</p>
+      {valid && lastDate < schedule.start_date && (
+        <p data-testid="end-later-values">
+          {t('fork.recurringLifecycle.end.laterValues', { date: showDate(schedule.start_date, dateLocale, true) })}
+        </p>
+      )}
       {preview.data && (
         <DeleteScheduled
           labelKey="end"

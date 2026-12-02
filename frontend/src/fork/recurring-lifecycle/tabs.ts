@@ -35,3 +35,14 @@ export function useRecurringTabs(live: LifecycleRecurring[] | undefined) {
   const rows = useMemo(() => shown.filter((rt) => tabOf(rt) === tab), [shown, tab])
   return { all, rows, counts, tab, setTab }
 }
+
+/** The first part's start of rt's series: End may fall before a change date (#70). */
+export function seriesStart(rt: LifecycleRecurring, all: LifecycleRecurring[]): string {
+  let first = rt
+  for (let steps = 0; first.predecessor_id && steps < all.length; steps += 1) {
+    const previous = all.find((other) => other.id === first.predecessor_id)
+    if (!previous) break
+    first = previous
+  }
+  return first.start_date
+}
