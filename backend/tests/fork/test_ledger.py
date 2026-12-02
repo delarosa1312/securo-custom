@@ -381,3 +381,40 @@ async def test_empty_selection_is_nothing(session, test_user, test_workspace, to
     await _scenario_a(session, test_user, test_workspace)
     ledger = await _ledger(session, test_workspace, [])
     assert ledger.rows == [] and ledger.projected["closing"] == 0
+
+
+# --- exchange rates (#20 dataset) ----------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_foreign_accounts_match_every_view_with_adjustment_rows(session, test_user, test_workspace, today):
+    from tests.fork import _fx_data as fx
+
+    await fx.build(session, test_user, test_workspace)
+    span = (date(2026, 10, 1), date(2026, 12, 31))
+    ledger = await _ledger(session, test_workspace, span=span)
+    ends = _day_ends(ledger, span)
+    for day, expected in fx.EXPECTED_ALL.items():
+        assert ends[day] == expected, day
+    adjustments = [r for r in ledger.rows if r.kind == "adjustment"]
+    assert adjustments and all(r.day <= today for r in adjustments)  # past days revalued, never the future
+    assert _adds_up(ledger.projected) and _adds_up(ledger.confirmed)
+    assert ledger.rows[-1].running_projected == ledger.projected["closing"] == D("2640.00")
+
+
+@pytest.mark.asyncio
+async def test_single_currency_harness_needs_no_adjustment(session, test_user, test_workspace, today):
+    from tests.fork import _fx_data as fx
+
+    b = await fx.build_single_currency(session, test_user, test_workspace)
+    for accounts in (None, [b.checking]):
+        for month, span in ((date(2026, 10, 1), (date(2026, 10, 1), date(2026, 10, 31))), (date(2026, 11, 1), NOV),
+                            (date(2026, 12, 1), DEC)):
+            ledger = await _ledger(session, test_workspace, accounts, span)
+            cal = await get_transaction_calendar(
+                session, test_workspace.id, test_user.id, month=month,
+                account_ids=[a.id for a in accounts] if accounts else None, date_basis="bank",
+            )
+            ends = _day_ends(ledger, span)
+            assert all(ends[d.date] == D(str(d.ending_balance)).quantize(calc.CENT) for d in cal.days if d.in_month)
+            assert not [r for r in ledger.rows if r.kind == "adjustment"]
