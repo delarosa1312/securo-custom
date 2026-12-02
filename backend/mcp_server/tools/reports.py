@@ -9,6 +9,7 @@ from app.services import dashboard_service, report_service
 from mcp_server.auth import CallContext
 from mcp_server.registry import tool
 from mcp_server.tools._helpers import parse_date, resolve_workspace_id
+from app.fork.cash_flow_texts import MCP_DESCRIPTION as CASH_FLOW_DESCRIPTION, MONTHS_DESCRIPTION  # fork #85
 from mcp_server.tools.fork_budget_forecast import (
     BASELINE_PARAMETER,
     BUDGET_FORECAST_PARAMETER,
@@ -85,11 +86,12 @@ async def get_income_expenses(
 
 @tool(
     name="get_cash_flow",
-    description="Forward-looking cash flow projection — current balance plus future bookings and recurring transactions.",
+    description=CASH_FLOW_DESCRIPTION,  # fork #85
     parameters={
         "type": "object",
         "properties": {
-            "months": {"type": "integer", "minimum": 1, "maximum": 24, "default": 6},
+            "months": {"type": "integer", "minimum": 1, "maximum": 24, "default": 6,
+                       "description": MONTHS_DESCRIPTION},  # fork #85
             "interval": {"type": "string", "enum": ["daily", "weekly", "monthly"], "default": "daily"},
             "budget_forecast": BUDGET_FORECAST_PARAMETER,
             "baseline": BASELINE_PARAMETER,  # fork F-003

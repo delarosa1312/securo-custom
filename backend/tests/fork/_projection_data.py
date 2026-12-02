@@ -183,6 +183,13 @@ async def _pending_overdue_and_today(b: Base):
     await b.txn(b.checking, "20", date(2026, 11, 20), status="pending")
 
 
+async def _pending_overdue_reported_later(b: Base):
+    """#85: a pending row dated before today, reported after it: in the walk from tomorrow, its bar in December."""
+    row = await b.txn(b.checking, "100", date(2026, 11, 10), status="pending")
+    row.reporting_date_override = date(2026, 12, 5)
+    await b.session.commit()
+
+
 async def _month_edges(b: Base):
     """Items on the last day of a month and the first of the next: each lands in its own month."""
     await b.rule(b.checking, "20", date(2026, 11, 30))
@@ -309,6 +316,7 @@ COMPONENTS = {
     "foreign_rate_moved": _foreign_rate_moved,
     "connected_pending": _connected_pending,
     "pending_overdue_and_today": _pending_overdue_and_today,
+    "pending_overdue_reported_later": _pending_overdue_reported_later,
     "month_edges": _month_edges,
     "bill_date_and_override": _bill_date_and_override,
     "transfer_schedule": _transfer_schedule,
