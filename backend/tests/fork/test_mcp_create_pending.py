@@ -54,6 +54,14 @@ async def test_pending_future_row_in_one_call_matches_rest(client, auth_headers,
     assert (row.status, row.is_paid, row.amount, row.date.isoformat()) == ("pending", False, Decimal("80.00"), when)
     assert await _available(client, auth_headers) == Decimal("1000.00")
 
+    # Dated today, a pending row stays out of the available balance; posted, it counts (review finding 5).
+    today = dict(args, date=app_today().isoformat(), description="Synthetic bill due today")
+    assert (await CREATE(session=session, ctx=ext, apply=True, **today))["applied"] is True
+    assert await _available(client, auth_headers) == Decimal("1000.00")
+    posted = dict(today, status="posted", description="Synthetic bill paid today")
+    assert (await CREATE(session=session, ctx=ext, apply=True, **posted))["applied"] is True
+    assert await _available(client, auth_headers) == Decimal("920.00")
+
     # REST parity: the same body over POST /api/transactions stores the same row.
     rest = await client.post("/api/transactions", headers=auth_headers, json={
         "description": "Synthetic future bill REST", "amount": "80.00", "type": "debit", "account_id": str(acc.id),

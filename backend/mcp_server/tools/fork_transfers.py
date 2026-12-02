@@ -23,7 +23,7 @@ from app.models.account import Account
 from app.models.user import User
 from app.schemas.transaction import TransferCreate
 from app.services import account_service, transaction_service
-from app.services.fx_rate_service import convert_or_none
+from app.services.fx_rate_service import convert_or_none, stored_rates_only
 from mcp_server.auth import CallContext
 from mcp_server.registry import tool
 from mcp_server.tools._helpers import num, parse_date, parse_uuid, resolve_workspace_id
@@ -59,33 +59,45 @@ async def _available_effect(
 ) -> dict[str, Any]:
     """Available balance now and after the transfer, summed as `get_available_balance` sums it.
 
-    The current balance leaves out rows dated after today, so a future transfer changes nothing today. `legs` maps
-    an account id to its signed change in its own currency; None is a credit whose amount is only known on apply.
+    The current balance leaves out rows dated after today, so a future transfer changes nothing today. A
+    bank-connected account shows the bank's balance, which a manual row does not move: it is listed apart and moves
+    when the bank reports it. `legs` maps an account id to its signed change in its own currency; None is a credit
+    whose amount is only known on apply. Only stored rates are used, so the preview fetches and writes nothing.
     """
     accounts = await account_service.get_accounts(session, ws_id)
     after = copy.deepcopy(accounts)
     counts_now = on <= app_today()
     unknown = False
+    bank_reported: list[str] = []
     if counts_now:
         for acc in after:
             if acc["id"] not in legs:
+                continue
+            if acc.get("connection_id"):
+                bank_reported.append(str(acc["id"]))
                 continue
             change = legs[acc["id"]]
             if change is None:
                 unknown = unknown or counts_as_available(acc)
                 continue
             acc["current_balance"] = float(Decimal(str(acc["current_balance"] or 0)) + change)
-    for acc in [*accounts, *after]:
-        await _convert_to_primary(session, acc, primary_currency)
-    before_total = compute_available_balance(accounts, primary_currency).total_primary
-    after_total = None if unknown else compute_available_balance(after, primary_currency).total_primary
+    with stored_rates_only():
+        for acc in [*accounts, *after]:
+            await _convert_to_primary(session, acc, primary_currency)
+    before = compute_available_balance(accounts, primary_currency)
+    after_sum = None if unknown else compute_available_balance(after, primary_currency)
     return {
         "currency": primary_currency,
         "as_of": app_today().isoformat(),
-        "before": num(before_total),
-        "after": num(after_total),
-        "change": num(after_total - before_total) if after_total is not None else None,
+        "before": num(before.total_primary),
+        "after": num(after_sum.total_primary) if after_sum else None,
+        "change": num(after_sum.total_primary - before.total_primary) if after_sum else None,
         "counts_today": counts_now,
+        "changes_when_bank_reports": bank_reported,
+        # Without a rate to the primary currency the totals add raw amounts, as the dashboard does.
+        "unconverted_currencies": sorted(
+            set(before.unconverted_currencies) | set(after_sum.unconverted_currencies if after_sum else [])
+        ),
     }
 
 
@@ -97,8 +109,9 @@ async def _available_effect(
         "checking to the reserve account today'). Both legs are written together: the source goes down, the "
         "destination goes up, and it is never income or expense. The transfer is posted on its date. The preview "
         "shows both legs and the available balance before and after (a transfer dated after today changes nothing "
-        "today). Between accounts in different currencies pass destination_amount, the amount received; without "
-        "it the market rate of the date is used. For a repeating transfer use propose_create_recurring_transfer."
+        "today; a bank-connected account moves when the bank reports it). Between accounts in different currencies "
+        "pass destination_amount, the amount received; without it the market rate of the date is used, and the "
+        "apply is refused when no rate is known. For a repeating transfer use propose_create_recurring_transfer."
         "\n\nRepeats: the preview lists `already_recorded` (a row on the source account with the same type, "
         "amount, currency, date and description) and `similar_recorded`. Apply refuses an exact repeat unless "
         "the user confirms a second identical transfer: then pass the ids from `already_recorded` as "
@@ -214,6 +227,14 @@ async def propose_create_transfer(
     if not _can_apply(ctx, apply):
         return preview
 
+    if cross and received is None:
+        # Upstream's conversion falls back to 1:1 without a rate; this tool refuses instead (#87 review).
+        rate_amount, _ = await convert_or_none(session, debit, source.currency, destination.currency, on)
+        if rate_amount is None:
+            return {**preview, "error": (
+                f"No {source.currency} to {destination.currency} rate for {on.isoformat()}: pass destination_amount, "
+                "the amount received."
+            )}
     seen = {u for value in acknowledged or [] if (u := _uuid_or_none(value)) is not None}
     unseen = repeat_guard.Repeats(exact=[row for row in repeats.exact if row.id not in seen], similar=repeats.similar)
     if refused := repeat_guard.refusal(unseen, "Pass its id in acknowledged to add another identical transfer."):

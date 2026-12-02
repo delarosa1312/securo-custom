@@ -25,7 +25,7 @@ from mcp_server.auth import CallContext
 from mcp_server.registry import tool
 from mcp_server.tools._helpers import num, parse_date, parse_uuid, resolve_workspace_id
 from mcp_server.tools.fork_end_date import CLEAR_END_DATE_FIELD, refuse_end_date_and_clear
-from mcp_server.tools.fork_recurring_fields import AUTO_GENERATE_FIELD
+from mcp_server.tools.fork_recurring_fields import AUTO_GENERATE_FIELD, catch_up_preview
 from mcp_server.tools.proposals import _APPLY_FIELD, _PROPOSAL_PREFACE, _can_apply
 
 _FREQUENCY = {"type": "string", "enum": ["weekly", "biweekly", "monthly", "quarterly", "semiannual", "yearly"]}
@@ -304,6 +304,7 @@ async def propose_update_recurring_transfer(
         },
         "changes": changes,
         "apply_endpoint": f"PATCH /api/recurring-transactions/{rec.id}",
+        **await catch_up_preview(session, rec, auto_generate),
     }
     if _can_apply(ctx, apply):
         try:

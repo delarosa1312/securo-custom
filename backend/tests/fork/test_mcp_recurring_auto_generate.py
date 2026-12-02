@@ -126,3 +126,31 @@ async def test_a_stored_unknown_frequency_is_not_copied_into_a_new_part(
     })
     assert changed.status_code in (400, 422), changed.text
     assert await _count(session, test_workspace) == 1
+
+
+@pytest.mark.asyncio
+async def test_switching_generation_on_previews_the_catch_up(session, test_user, test_workspace, ext):
+    """The hourly run writes every occurrence already due once generation is on; the preview says so (finding 4)."""
+    from datetime import timedelta
+
+    from app.core.app_clock import app_today
+
+    acc = await account(session, test_user, test_workspace, "Synthetic Checking")
+    start = app_today() - timedelta(days=21)
+    rec = RecurringTransaction(
+        id=uuid.uuid4(), user_id=test_user.id, workspace_id=test_workspace.id, account_id=acc.id,
+        description="Synthetic weekly class", amount=30, currency="BRL", type="debit", frequency="weekly",
+        start_date=start, next_occurrence=start, is_active=True, auto_generate=False,
+    )
+    session.add(rec)
+    await session.commit()
+    preview = await _call("propose_update_recurring_transaction")(
+        session=session, ctx=ext, recurring_id=str(rec.id), auto_generate=True,
+    )
+    catch_up = preview["generates_when_switched_on"]
+    assert (catch_up["count"], catch_up["total"]) == (4, 120.0)
+    assert catch_up["due_dates"][0] == start.isoformat()
+    off = await _call("propose_update_recurring_transaction")(
+        session=session, ctx=ext, recurring_id=str(rec.id), auto_generate=False,
+    )
+    assert "generates_when_switched_on" not in off

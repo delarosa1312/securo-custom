@@ -65,7 +65,7 @@ async def test_preview_shows_both_legs_and_available_effect_then_apply_matches_r
     assert preview["proposed"]["credit"]["amount"] == 200.0 and preview["proposed"]["status"] == "posted"
     assert preview["available_balance"] == {
         "currency": "BRL", "as_of": app_today().isoformat(), "before": 1000.0, "after": 800.0, "change": -200.0,
-        "counts_today": True,
+        "counts_today": True, "changes_when_bank_reports": [], "unconverted_currencies": [],
     }
     assert await _rows(session, test_workspace) == []  # a preview writes nothing
 
@@ -155,3 +155,60 @@ async def test_currencies_and_refusals(session, test_user, test_workspace, ext, 
     assert len(await _rows(session, test_workspace)) == before
     assert await session.scalar(select(func.count()).select_from(Transaction).where(
         Transaction.workspace_id == stranger_ws.id, Transaction.source == "transfer")) == 0
+
+
+@pytest.mark.asyncio
+async def test_bank_connected_source_moves_when_the_bank_reports_it(
+    client, auth_headers, session, test_user, test_workspace, ext, accounts,
+):
+    """The bank's balance is shown for a connected account; a manual row does not move it (review finding 1)."""
+    from datetime import datetime, timezone
+
+    from app.models.bank_connection import BankConnection
+    from app.models.account import Account
+
+    _, reserve = accounts
+    connection = BankConnection(
+        id=uuid.uuid4(), user_id=test_user.id, workspace_id=test_workspace.id, provider="pluggy",
+        external_id="synthetic-item", institution_name="Synthetic Bank", credentials={}, status="active",
+        settings={}, created_at=datetime.now(timezone.utc),
+    )
+    session.add(connection)
+    await session.flush()
+    bank = Account(id=uuid.uuid4(), user_id=test_user.id, workspace_id=test_workspace.id, connection_id=connection.id,
+                   external_id="synthetic-acc", name="Synthetic Bank Checking", type="checking",
+                   balance=Decimal("500.00"), currency="BRL")
+    session.add(bank)
+    await session.commit()
+    before = await _available(client, auth_headers)
+    preview = await TRANSFER(session=session, ctx=ext, **_args(bank, reserve))
+    assert preview["available_balance"]["change"] == 0.0
+    assert preview["available_balance"]["changes_when_bank_reports"] == [str(bank.id)]
+    assert (await TRANSFER(session=session, ctx=ext, apply=True, **_args(bank, reserve)))["applied"] is True
+    assert await _available(client, auth_headers) == before
+
+
+@pytest.mark.asyncio
+async def test_cross_currency_without_a_rate_is_refused_and_the_preview_writes_no_rate(
+    session, test_user, test_workspace, ext, accounts, monkeypatch,
+):
+    """Upstream converts at 1:1 when no rate exists; this tool refuses instead (review finding 2). The preview uses
+    stored rates only, so it fetches and stores none (finding 3)."""
+    from app.models.fx_rate import FxRate
+    from app.services import fx_rate_service
+
+    async def no_provider(*args, **kwargs):
+        return None
+
+    monkeypatch.setattr(fx_rate_service, "_resolve_rate", no_provider)
+    checking, _ = accounts
+    broker = await account(session, test_user, test_workspace, "Synthetic Broker", currency="USD", opening="0")
+    await session.commit()
+    rates_before = await session.scalar(select(func.count()).select_from(FxRate))
+    preview = await TRANSFER(session=session, ctx=ext, **_args(checking, broker))
+    assert preview["proposed"]["credit"]["amount"] is None
+    assert preview["proposed"]["credit"]["amount_from_market_rate"] is True
+    refused = await TRANSFER(session=session, ctx=ext, apply=True, **_args(checking, broker))
+    assert "pass destination_amount" in refused["error"]
+    assert await _rows(session, test_workspace) == []
+    assert await session.scalar(select(func.count()).select_from(FxRate)) == rates_before

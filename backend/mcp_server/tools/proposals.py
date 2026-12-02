@@ -82,7 +82,7 @@ from app.services import (
 from mcp_server.auth import CallContext
 from mcp_server.registry import tool
 from mcp_server.tools.fork_end_date import CLEAR_END_DATE_FIELD, refuse_end_date_and_clear  # fork #36
-from mcp_server.tools.fork_recurring_fields import AUTO_GENERATE_FIELD  # fork #87
+from mcp_server.tools.fork_recurring_fields import AUTO_GENERATE_FIELD, catch_up_preview  # fork #87
 from mcp_server.tools._helpers import (
     like_literal,
     num,
@@ -821,7 +821,7 @@ def _budget_target(budget: Budget, category_name: str | None) -> dict[str, Any]:
         "identical transaction."
         # fork #87
         "\n\nStatus: pass `status='pending'` for a row that has not happened yet (a bill "
-        "due later); it then stays out of the current balance until posted. Left out, the "
+        "due later); it then stays out of an account's current balance until posted (a credit card's balance counts it). Left out, the "
         "row is posted. `is_paid` marks whether the money already moved (default false)."
     ),
     parameters={
@@ -1404,6 +1404,7 @@ async def propose_update_recurring_transaction(
         },
         "changes": changes,
         "apply_endpoint": f"PATCH /api/recurring-transactions/{rt.id}",
+        **await catch_up_preview(session, rt, auto_generate),  # fork #87
     }
 
     if _can_apply(ctx, apply):
