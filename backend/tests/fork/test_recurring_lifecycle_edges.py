@@ -14,10 +14,17 @@ from app.models.transaction import Transaction
 from app.schemas.recurring_transaction import RecurringTransactionUpdate
 from app.services import dashboard_service, recurring_match_service
 from app.services import recurring_transaction_service as service
+from tests.fork._budget_data import pin_today
 from tests.fork._lifecycle_data import ledger, linked_rows, month_day, schedule
 from tests.fork._transfer_data import account, transfer_schedule
 
 pytestmark = pytest.mark.asyncio
+
+
+@pytest.fixture(autouse=True)
+def _mid_month(monkeypatch):
+    """These cases expect day 10 of this month to have passed: pin today to the 20th of the real month (#64)."""
+    pin_today(monkeypatch, app_today().replace(day=20))
 
 
 def _changes(**values) -> RecurringTransactionUpdate:
