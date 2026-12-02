@@ -224,11 +224,11 @@ How to read it:
 2. Environment Variables (Coolify lists `SECURO_CUSTOM_TAG` as required and will not deploy without it), all new
    values, nothing copied from production: `SECURO_CUSTOM_TAG=<version>`, `POSTGRES_PASSWORD`
    (`openssl rand -hex 24`), `SECRET_KEY` (`openssl rand -hex 32`), `AGENTS_ENABLED=true`,
-   `FRONTEND_URL=https://<staging domain>`, `REGISTRATION_ENABLED=true` (only until the seed below), and if the
-   Traefik labels are used: `TRAEFIK_RESOURCE_NAME=securo-staging` (must differ from production's).
+   `FRONTEND_URL=https://<staging domain>`, and if the Traefik labels are used:
+   `TRAEFIK_RESOURCE_NAME=securo-staging` (must differ from production's).
 3. Domain: the `frontend` sub-resource, `https://<staging domain>`, port 8080. Deploy.
-4. Seed synthetic data from your machine: `python3 fork/stack/seed.py --base-url https://<staging domain>`
-   (login `e2e@example.com`, staging only). Then set `REGISTRATION_ENABLED=false` and restart.
+4. First account, synthetic data and the acceptance checks: `STAGING.md` (the setup screen creates the first
+   account, so registration stays off).
 5. Verify as below, plus every sub-resource healthy (staging has health checks on all but `celery-beat`).
 
 Alternative for staging: a Git-based Docker Compose application, public repository
@@ -539,7 +539,7 @@ and Redeploy the images that ran before the rollback.
    patches.
 2. Rehearse locally when the release adds a migration (`rehearse.sh`, the steps above, with the previous and the
    new images).
-3. Staging: set its `SECURO_CUSTOM_TAG`, Redeploy, Verify.
+3. Staging: set its `SECURO_CUSTOM_TAG`, Redeploy, Verify, then the checks in `STAGING.md`.
 4. Matheus's yes for production.
 5. Backup and its check; copy off the host; note the dashboard numbers.
 6. Production: `SECURO_CUSTOM_TAG`, Redeploy, Verify.
