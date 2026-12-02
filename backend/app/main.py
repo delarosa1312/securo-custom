@@ -19,6 +19,7 @@ from app.fork.api.transaction_create_checked import router as fork_transaction_c
 from app.fork.api.transaction_delete import router as fork_transaction_delete_router
 from app.fork.api.installment_recognition import router as fork_installment_recognition_router  # fork #28
 from app.fork.api.installment_payoff import router as fork_installment_payoff_router
+from app.fork.api.ledger import router as fork_ledger_router  # fork #97
 from app.api.budgets import router as budgets_router
 from app.api.backups import router as backups_router
 from app.api.goals import router as goals_router
@@ -258,6 +259,7 @@ app.include_router(categories_router)
 app.include_router(category_groups_router)
 app.include_router(rules_router)
 app.include_router(reconciliation_router)
+app.include_router(fork_ledger_router)  # fork #97: before transactions_router (/{transaction_id})
 app.include_router(transactions_router)
 app.include_router(fork_transaction_delete_router)  # fork #33
 app.include_router(fork_installment_recognition_router)  # fork #28
