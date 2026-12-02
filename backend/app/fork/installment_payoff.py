@@ -5,7 +5,8 @@ The parcel chosen (one still to come, Q46) carries the payment: it is posted wit
 after it that are still to come (pending, dated after today, not marked paid: the #33/#44 rule, Q34) are removed.
 A later parcel posted, marked paid or dated today or earlier stays, listed with the reason. Earlier parcels are not
 touched. The count and total follow the parcels left (Q26): "Synthetic Desk" 5 x 100.00 paid off at 2/5 for 400.00
-reads 2/2, 2 charges totaling 500.00. A split with a group or across categories follows the amount paid (equal and
+reads 2/2, 2 charges totaling 500.00 (a series recognized from imported rows, #28, keeps its parcels never imported
+in the total). A split with a group or across categories follows the amount paid (equal and
 percent shares as they are, exact ones scaled).
 
 Only purchases made in Securo (a series id, no bank parcel): a bank reports its own payoff. The writes are
@@ -29,6 +30,7 @@ from app.core.app_clock import app_today
 from app.core.money import MoneyOutOfRange, bounded_money
 from app.fork import deferred_files
 from app.fork import installment_lifecycle as installments
+from app.fork import installment_recognition
 from app.fork import transaction_delete as deletion
 from app.fork.transaction_delete_actions import _account_names, _row
 from app.models.transaction import Transaction
@@ -159,6 +161,11 @@ async def plan_payoff(
     left = [row for row in series if row.id not in gone]
     numbers = sorted(row.installment_number or 0 for row in left)
     total = sum((paid if row.id == anchor.id else row.amount for row in left), Decimal("0"))
+    if anchor.installment_total_amount is not None and await installment_recognition.keeps_own_figures(
+        session, workspace_id, series_id
+    ):
+        # #28: a recognized series counts parcels never imported; its stored total moves by what the payoff changes.
+        total = anchor.installment_total_amount - sum((row.amount for row in removed), Decimal("0")) - anchor.amount + paid
     return PayoffPlan(
         anchor=anchor,
         series_id=series_id,
@@ -293,6 +300,14 @@ async def _one_transaction(session: AsyncSession) -> AsyncGenerator[None]:
         del session.rollback
 
 
+async def _store_figures(session: AsyncSession, workspace_id: uuid.UUID, plan: PayoffPlan) -> None:
+    rows = await deletion._series_rows(session, workspace_id, plan.series_id, lock=True)
+    for row in rows:
+        row.total_installments = plan.count_after
+        row.installment_total_amount = plan.total_after
+    await session.flush()
+
+
 async def apply_payoff(
     session: AsyncSession,
     workspace_id: uuid.UUID,
@@ -327,6 +342,9 @@ async def apply_payoff(
             if removed:
                 session.expunge_all()
                 await transaction_service.bulk_delete_transactions(session, workspace_id, removed)
+            if await installment_recognition.keeps_own_figures(session, workspace_id, plan.series_id):
+                # #28: the resyncs leave a recognized series alone, so the payoff stores its figures itself.
+                await _store_figures(session, workspace_id, plan)
         await session.commit()
         # Only now: until the commit, an abort brings the removed parcels back, and their files with them.
         await deferred_files.delete_files(files)

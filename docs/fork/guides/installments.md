@@ -89,6 +89,8 @@ issue #10, F-007). Example throughout: "Synthetic Laptop", 10 monthly parcels of
   deleting a parcel or editing an amount does not shrink them to the rows recorded. "Recognized here" lists each
   one with its total and what comes after its last parcel; **Undo** clears what Apply set, and the rows show in the
   list again.
+- Paying off a recognized purchase ("Pay off remaining") keeps the parcels never imported in its total: the total
+  drops by the parcels removed and changes by the amount paid, and the count ends at the parcel paid.
 - **The next statement**: importing "PARC 06/10" after 3 to 5 were recognized shows it as joining that purchase;
   Apply adds it to the same series (one purchase, 4 parcels recorded). A row repeating a parcel the series already
   has is shown and cannot be applied.

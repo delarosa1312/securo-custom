@@ -516,6 +516,10 @@ confirmation per series; the screen tells apart the original count, the parcels 
   per workspace and series id, so a backup restored as a new workspace keeps its records) lists the series applied
   here. Upstream's amount resync and F-007's resync after a delete leave them alone, as they do a bank's: the
   export's count includes parcels never imported. Undo clears the four fields and the record.
+- **Paying off a recognized series** (#27, D-025): the count ends at the last parcel left, as for any series, but
+  the total is not recomputed from the rows, which would drop the parcels never imported. It moves by what the
+  payoff changes: the stored total, less the parcels removed and the paid parcel's old amount, plus the amount paid
+  (450.00, 6/10 removed, 5/10 paid at 80.00 instead of 45.00: 440.00, 5 parcels).
 
 Consequence: recognition writes only the installment fields of rows the user picked, and Undo returns them to what
 they were. Not done: an import-time column mapping for installment fields (the issue's optional idea); the badge's
