@@ -16,7 +16,7 @@ from app.fork.discretionary_estimate_schemas import (
     CashflowForecastEstimateResponse,
 )
 from app.schemas.forecast import CashflowForecastResponse
-from app.schemas.report import ReportResponse
+from app.fork.cash_flow_summary_schemas import CashFlowReportResponse  # #85: the plain Cash Flow body
 from app.services.cashflow_forecast_service import generate_cashflow_forecast
 from app.services.report_service import get_cash_flow_report
 
@@ -79,7 +79,7 @@ async def test_default_settings_give_upstreams_report(session, test_user, test_w
     for baseline in (True, False):
         ours = await _report(session, test_workspace, test_user, baseline=baseline, months=3)
         upstream = await _upstream_report(session, test_workspace, test_user, monkeypatch, baseline=baseline, months=3)
-        assert type(ours) is ReportResponse
+        assert type(ours) is CashFlowReportResponse
         assert ours.model_dump() == upstream.model_dump()
 
 
@@ -89,7 +89,7 @@ async def test_securo_row_with_nothing_excluded_is_still_upstream(session, test_
     await ex.settings(session, test_workspace, method="securo")
     ours = await _report(session, test_workspace, test_user)
     upstream = await _upstream_report(session, test_workspace, test_user, monkeypatch)
-    assert type(ours) is ReportResponse and ours.model_dump() == upstream.model_dump()
+    assert type(ours) is CashFlowReportResponse and ours.model_dump() == upstream.model_dump()
 
 
 @pytest.mark.asyncio
@@ -415,7 +415,7 @@ async def test_settings_of_another_workspace_never_apply(session, test_user, tes
     ))
     await ex.settings(session, other, method="median")
     report = await _report(session, test_workspace, test_user)
-    assert type(report) is ReportResponse
+    assert type(report) is CashFlowReportResponse
 
 
 @pytest.mark.asyncio
@@ -510,7 +510,7 @@ async def test_securo_mark_outside_the_window_leaves_the_response_upstreams(sess
                          cat=example.living)
     await ex.exclude_transaction(session, test_workspace, old)
     report = await _report(session, test_workspace, test_user, months=3)
-    assert type(report) is ReportResponse
+    assert type(report) is CashFlowReportResponse
     await ex.exclude_transaction(session, test_workspace, example.catering)
     assert type(await _report(session, test_workspace, test_user, months=3)) is CashFlowEstimateResponse
 
