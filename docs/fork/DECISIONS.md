@@ -533,9 +533,12 @@ The 2026-12-02 functional review found the predictive forecast (`GET /api/foreca
 commitment from an inference. Example (synthetic): checking 1,000, 4 x 100 paid 15 Aug to 15 Nov, today 20 Nov,
 90 days: -100 on 15 Dec, 15 Jan and 15 Feb (700 instead of 1,000).
 
-- **A detected installment purchase projects only the parcels it has left.** When the latest row of a detected
-  pattern is a parcel (its number and count from the parcel fields, or from its marker when #28 has not recognized
-  it: D-026's markers), the pattern projects count minus number occurrences and stops. Every occurrence the walk
+- **A detected installment purchase projects only the parcels it has left.** When every sampled row of a detected
+  pattern (the detector keeps the latest five) is a parcel of one purchase, in sequence (one count, one series id,
+  numbers rising by one; from the parcel fields, or from the marker when #28 has not recognized it: D-026's
+  markers), the pattern projects count minus number occurrences and stops. The number is the purchase's latest
+  parcel dated today or earlier, a pending one included (the detector reads posted rows only; the forecast counts
+  that row tomorrow). A name shared by two purchases, or by a purchase and a bill, keeps upstream's pattern. Every occurrence the walk
   reaches uses one, also one a pending or future-dated parcel row stands for (that row is the parcel and counts
   once, as itself). Paid 4 of 4: nothing. 3 of 10 synced and 7 not reported by the bank yet: one a month, seven
   times. A 1/1 count is a one-off charge (some connectors tag every card charge so), not a parcel.
@@ -556,5 +559,6 @@ commitment from an inference. Example (synthetic): checking 1,000, 4 x 100 paid 
   occurrence of the same name, so the balance never moves.
 
 Consequence: a 4 x 100 purchase fully paid projects nothing; with its last parcel pending on 15 Dec, exactly that
--100; 3 of 10 synced, 7 more 50s. Not done: a workspace default for `include_detected` (would need a migration);
+-100; 3 of 10 synced, 7 more 50s. Known limit, as upstream's `covers()`: a row of the same name within half a
+period (a one-off at the same store) stands for an occurrence, so it also uses up a parcel. Not done: a workspace default for `include_detected` (would need a migration);
 MCP does not enforce the horizon bounds it advertises (upstream's registry passes arguments unchecked; REST does).

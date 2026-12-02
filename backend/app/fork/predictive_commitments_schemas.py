@@ -19,7 +19,8 @@ SOURCE_HELP = (
 
 INCLUDE_DETECTED_HELP = (
     "Include patterns detected from transaction history (default true, upstream). False keeps only explicit "
-    "commitments: recurring rules, recurring transfers, pending and future-dated rows, installment parcels"
+    "commitments: recurring rules, recurring transfers, pending and future-dated rows (parcel rows included). "
+    "Parcels of a purchase inferred from history (detected_installment) leave too"
 )
 MCP_FORECAST_NOTE = (
     "Horizon up to 730 days (365 = 12 months, 730 = 24 months). By default it also projects patterns detected "

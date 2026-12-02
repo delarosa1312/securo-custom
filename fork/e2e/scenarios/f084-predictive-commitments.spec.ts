@@ -1,6 +1,6 @@
 // #84 (D-029): the predictive forecast never projects a paid installment purchase as a bill; detected patterns are
 // optional and labelled; an overdue rule occurrence still counts nowhere (Q12); 24 months. REST and MCP (no screen change).
-// Synthetic data only, on its own account and names keyed by month, so it relies on no other spec and runs again.
+// Synthetic data only, on its own account and names keyed by month (setup once a month), so it relies on no other spec.
 // The forecast is a workspace figure, so the checks compare its own named events and invariants, not totals.
 import { expect, test } from '@playwright/test'
 
@@ -35,6 +35,7 @@ test('#84 predictive forecast: installments, include_detected, sources, 730 days
   const PARCEL = `Synthetic F-084 Parcel ${month}`
   const IMPORTED = `Synthetic F-084 Imported ${month}`
   const STORE = `Synthetic F-084 Stream ${month}`
+  const RUNNING = `Synthetic F-084 Running ${month}`
   const RENT = `Synthetic F-084 Rent ${month}`
   const day = Math.min(new Date().getDate(), 28)
 
@@ -57,6 +58,14 @@ test('#84 predictive forecast: installments, include_detected, sources, 730 days
         account_id: acct.id, description: IMPORTED, amount: '100.00', date: when, type: 'debit', currency: 'BRL',
         status: 'posted', notes: `Parcela (Meu Dinheiro): ${n}/4`,
       })
+      if (n <= 3) {
+        // A bank purchase 3 of 10 synced, its parcels to come not reported yet: 7 left.
+        await rest(token, 'POST', '/api/transactions', {
+          account_id: acct.id, description: RUNNING, amount: '50.00', date: monthsAgo(4 - n, day), type: 'debit',
+          currency: 'BRL', status: 'posted', installment_number: n, total_installments: 10,
+          installment_total_amount: '500.00', installment_purchase_date: monthsAgo(3, day),
+        })
+      }
       await rest(token, 'POST', '/api/transactions', {
         account_id: acct.id, description: STORE, amount: '100.00', date: when, type: 'debit', currency: 'BRL',
         status: 'posted',
@@ -82,7 +91,9 @@ test('#84 predictive forecast: installments, include_detected, sources, 730 days
 
   // 2. The plain monthly debit is an inference by default, labelled detected; left out on request.
   expect(named(plain, STORE).length).toBeGreaterThan(0)
-  expect(named(explained, STORE).map((x) => x.source)).toEqual(named(plain, STORE).map(() => 'detected'))
+  // A later run in the same month may find the rows past their expected date: detected_late then.
+  expect(named(explained, STORE).every((x) => x.source === 'detected' || x.source === 'detected_late')).toBe(true)
+  expect(named(explained, STORE).length).toBe(named(plain, STORE).length)
   expect(named(explicit, STORE)).toEqual([])
 
   // 3. The default body is upstream's; explain changes no number; the detected total is exactly the difference.
@@ -102,6 +113,8 @@ test('#84 predictive forecast: installments, include_detected, sources, 730 days
   // 5. 24 months through REST; 731 days refused.
   const long = await rest<Forecast>(token, 'GET', '/api/forecast/cashflow?horizon_days=730&include_discretionary=false')
   expect(long.daily_trajectory).toHaveLength(731)
+  // The running purchase: its 7 parcels left, then nothing.
+  expect(named(long, RUNNING)).toHaveLength(7)
   const refused = await fetch(`${stack.backend}/api/forecast/cashflow?horizon_days=731`, {
     headers: { Authorization: `Bearer ${token}` },
   })

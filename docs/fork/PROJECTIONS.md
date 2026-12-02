@@ -86,16 +86,19 @@ Each one answers a different question than the other views, so making it equal w
   counts nothing; a standalone one between two included accounts whose legs cancel on the same day counts nothing,
   gross flows included (#84). A row it cannot convert is left out and reported, never counted 1:1. The MCP tool's description
   says so.
-- **Predictive forecast: explicit commitments and inferences (#84, D-029).** A pattern detected from installment
-  parcels (parcel fields, or a marker #28 has not recognized yet) projects only the parcels left (count less the
-  latest number) and stops: a paid purchase projects nothing, a pending parcel counts once, as its row, and a bank
+- **Predictive forecast: explicit commitments and inferences (#84, D-029).** A pattern detected from the parcels
+  of one installment purchase (parcel fields, or a marker #28 has not recognized yet; every sampled row a parcel of
+  it, in sequence) projects only the parcels left (count less the latest number dated today or earlier, pending
+  ones included) and stops: a paid purchase projects nothing, a pending parcel counts once, as its row, and a bank
   purchase whose later parcels are not rows yet keeps one a month until its last. A 1/1 charge is not a parcel.
   The detector and the burn are upstream's. Detected patterns stay in by default
   (upstream); `include_detected=false` (REST query, MCP property) leaves them out and keeps rules, recurring
-  transfers, pending and future-dated rows and parcels; their history still stays out of the burn. `explain=true`
+  transfers, pending and future-dated rows and parcel rows (a bank purchase's parcels not reported yet are
+  `detected_installment`, so they leave too); their history still stays out of the burn. `explain=true`
   adds `event_sources` beside each day's `events` (schedule, transfer_schedule, installment, pending_row,
   overdue_row, future_row, detected, detected_late, detected_installment) and `commitments.by_source` totals (the burn as `estimate`).
-  Horizon up to 730 days (24 months). Without the new parameters the response is upstream's, byte for byte.
+  Horizon up to 730 days (24 months). Without the new parameters the response has upstream's fields; its numbers differ from upstream's only where
+  an installment pattern is capped or a same-day transfer pair is netted.
 - **Spending estimate history: closed accounts.** The predictive forecast's estimate reads history from every
   account not switched off, closed ones included; the Cash Flow's reads open accounts only. A closed account with
   spending in the lookback window gives the predictive estimate a higher figure than the Cash Flow's (example: 300

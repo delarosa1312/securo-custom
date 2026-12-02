@@ -13,7 +13,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any, Optional
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.fork import installment_markers
@@ -45,7 +45,7 @@ def parcel_position(tx: Any) -> Optional[tuple[int, int]]:
 
 
 class ParcelsLeft:
-    """Parcels left of each detected pattern whose latest row is a parcel; None for any other pattern.
+    """Parcels left of each detected pattern made of one installment purchase; None for any other pattern.
 
     Every occurrence the walk reaches uses one, also one a row stands for (that row is the parcel).
     """
@@ -55,21 +55,28 @@ class ParcelsLeft:
         self._used: dict[int, int] = {}
 
     @classmethod
-    async def read(cls, session: AsyncSession, workspace_id: uuid.UUID, items: Sequence[Any]) -> "ParcelsLeft":
-        latest = {item.sample_transaction_ids[-1]: item for item in items if item.sample_transaction_ids}
-        if not latest:
+    async def read(
+        cls, session: AsyncSession, workspace_id: uuid.UUID, items: Sequence[Any], today: date,
+    ) -> "ParcelsLeft":
+        owner = {tx_id: item for item in items for tx_id in item.sample_transaction_ids}
+        if not owner:
             return cls({})
         rows = (
             await session.execute(
-                select(Transaction).where(Transaction.workspace_id == workspace_id, Transaction.id.in_(latest))
+                select(Transaction).where(Transaction.workspace_id == workspace_id, Transaction.id.in_(owner))
             )
         ).scalars().all()
-        left = {}
+        by_item: dict[int, list[Any]] = {}
         for row in rows:
-            position = parcel_position(row)
-            if position is not None:
-                item = latest[row.id]
-                left[(item.normalized_key, item.direction)] = max(position[1] - position[0], 0)
+            by_item.setdefault(id(owner[row.id]), []).append(row)
+        left = {}
+        for item in items:
+            purchase = _one_purchase(by_item.get(id(item), []))
+            if purchase is None:
+                continue
+            last, number, count = purchase
+            number = max(number, await _latest_due_parcel(session, workspace_id, last, count, today))
+            left[(item.normalized_key, item.direction)] = max(count - number, 0)
         return cls(left)
 
     def left(self, item: Any) -> Optional[int]:
@@ -151,3 +158,50 @@ class Explanation:
         if discretionary:
             found.append(SourceTotal(source=ESTIMATE, count=0, inflow=Decimal("0.00"), outflow=discretionary))
         return found
+
+
+def _one_purchase(rows: list[Any]) -> Optional[tuple[Any, int, int]]:
+    """(latest row, its number, count) when every sampled row is a parcel of one purchase, in sequence.
+
+    A name shared by two purchases, or by a purchase and a bill, is left to upstream's pattern.
+    """
+    placed: list[tuple[Any, tuple[int, int]]] = []
+    for row in rows:
+        position = parcel_position(row)
+        if position is None:
+            return None
+        placed.append((row, position))
+    if not placed:
+        return None
+    placed.sort(key=lambda pair: (pair[0].date, pair[1][0]))
+    counts = {position[1] for _, position in placed}
+    series = {row.installment_series_id for row, _ in placed}
+    numbers = [position[0] for _, position in placed]
+    if len(counts) != 1 or len(series) != 1 or any(b != a + 1 for a, b in zip(numbers, numbers[1:])):
+        return None
+    last, (number, count) = placed[-1]
+    return last, number, count
+
+
+async def _latest_due_parcel(session: AsyncSession, workspace_id: uuid.UUID, last: Any, count: int, today: date) -> int:
+    """The highest parcel number of the purchase dated today or earlier but still pending (the detector reads
+    posted rows only); the forecast counts such a row tomorrow, or the balance already holds it."""
+    if last.total_installments is None:
+        return 0  # a marker the user has not recognized: its rows are posted history
+    same_purchase = (
+        Transaction.installment_series_id == last.installment_series_id
+        if last.installment_series_id is not None
+        else (Transaction.installment_series_id.is_(None))
+        & (Transaction.installment_total_amount == last.installment_total_amount)
+    )
+    found = await session.scalar(
+        select(func.max(Transaction.installment_number)).where(
+            Transaction.workspace_id == workspace_id,
+            Transaction.account_id == last.account_id,
+            Transaction.total_installments == count,
+            Transaction.status == "pending",
+            Transaction.date <= today,
+            same_purchase,
+        )
+    )
+    return found or 0

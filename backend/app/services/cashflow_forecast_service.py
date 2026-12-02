@@ -300,7 +300,7 @@ async def generate_cashflow_forecast(
     # cannot hide a shortfall. Lapsed items have stopped and stay out.
     schedule_items = []
     # Fork #84: a detected installment purchase projects only the parcels it has left.
-    parcels = await fork_commitments.ParcelsLeft.read(session, workspace_id, detected_res.items)
+    parcels = await fork_commitments.ParcelsLeft.read(session, workspace_id, detected_res.items, today)
     for item in detected_res.items if include_detected else ():  # fork #84
         if parcels.left(item) == 0:  # fork #84
             continue

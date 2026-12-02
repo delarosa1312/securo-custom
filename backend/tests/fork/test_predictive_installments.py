@@ -169,3 +169,50 @@ async def test_the_burn_and_the_detector_stay_upstream(session, test_user, test_
     forecast = await _forecast(session, test_workspace, burn=True)
     assert forecast.daily_trajectory[1].discretionary_burn == Decimal("0.00")
     assert _events(forecast, "Store A") == []
+
+
+@pytest.mark.asyncio
+async def test_an_overdue_pending_parcel_is_one_of_the_parcels_left(session, test_user, test_workspace, today):
+    # 5 x 100: 1 to 3 posted, 4 (15 Nov) still pending, 5 pending on 15 Dec. Two parcels, no third.
+    acct = await _checking(session, test_user, test_workspace)
+    await _series(session, test_user, test_workspace, acct, "100",
+                  [date(2026, 8, 15), date(2026, 9, 15), date(2026, 10, 15), date(2026, 11, 15), date(2026, 12, 15)],
+                  5, "Synthetic Store Q", statuses=["posted"] * 3 + ["pending"] * 2)
+    forecast = await _forecast(session, test_workspace, days=365)
+
+    assert _events(forecast, "Store Q") == [
+        ("2026-11-21", "-100.00 Synthetic Store Q"),
+        ("2026-12-15", "-100.00 Synthetic Store Q"),
+    ]
+    assert forecast.summary.projected_ending_balance == Decimal("500.00")
+
+
+@pytest.mark.asyncio
+async def test_two_purchases_under_one_name_keep_upstreams_pattern(session, test_user, test_workspace, today):
+    # Bank purchases A 10 x 100 (2 to 7 synced) and B 3 x 50 (1 and 2 synced), one store: no single purchase to
+    # cap, so the pattern is upstream's (a blended 87.50 a month), not cut short by B's last parcel.
+    acct = await _checking(session, test_user, test_workspace, opening="2000")
+    await _series(session, test_user, test_workspace, acct, "100",
+                  [date(2026, m, 15) for m in range(6, 12)], 10, "Synthetic Twin Store", style="provider", first=2)
+    await _series(session, test_user, test_workspace, acct, "50",
+                  [date(2026, 10, 15), date(2026, 11, 16)], 3, "Synthetic Twin Store", style="provider", first=1)
+    forecast = await _forecast(session, test_workspace)
+
+    assert [e for _, e in _events(forecast, "Twin Store")] == ["-87.50 Synthetic Twin Store"] * 3
+
+
+@pytest.mark.asyncio
+async def test_a_bill_sharing_a_name_with_a_finished_purchase_still_counts(session, test_user, test_workspace,
+                                                                          today):
+    acct = await _checking(session, test_user, test_workspace, opening="2000")
+    for month in range(6, 12):
+        row = await data.txn(session, test_user, test_workspace, acct, "39.90", date(2026, month, 10))
+        row.description = row.payee = "Synthetic Apple"
+    await session.commit()
+    await _series(session, test_user, test_workspace, acct, "100",
+                  [date(2026, 8, 10), date(2026, 9, 10), date(2026, 10, 10), date(2026, 11, 11)], 4,
+                  "Synthetic Apple", style="provider")
+    forecast = await _forecast(session, test_workspace)
+
+    # Upstream's single blended pattern, as before #84: never silenced by the purchase's last parcel.
+    assert [e for _, e in _events(forecast, "Synthetic Apple")] == ["-63.94 Synthetic Apple"] * 3

@@ -37,7 +37,7 @@ _METHOD_HELP = (
     # #84: what a chosen method's monthly amount covers (D-016).
     "A chosen method's amount covers every category not excluded, not one envelope: in the current month, "
     "spending already posted and pending or future-dated one-off rows in those categories come off it (never "
-    "below zero); recurring rules and parcels of an installment series kept or recognized here do not (parcels synced from a bank do). To scope it, exclude the categories it should "
+    "below zero); recurring rules and parcels of an installment series with parcels still to come as rows do not (other parcels do). To scope it, exclude the categories it should "
     "not cover (for example taxes or appliances) or mark a row 'Leave out of forecasts'. Pause a provision rule "
     "the estimate already covers, or it counts twice."
 )
