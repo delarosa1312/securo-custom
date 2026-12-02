@@ -112,6 +112,29 @@ def _classify(items) -> dict[int, str]:
     return found
 
 
+async def _silent_placeholders(session, workspace_id, today: date, days) -> set:
+    """Rows the calendar lists but no balance moves by (#39): a placeholder generated from a schedule on a connected
+    account, pending and dated today or earlier (the bank's own row for it is usually in the provider's figure)."""
+    from sqlalchemy import select
+
+    from app.models.account import Account
+    from app.models.transaction import Transaction
+
+    ids = {
+        item.id for day in days for item in day.items
+        if item.id is not None and item.kind == "projected" and item.status == "pending" and item.date <= today
+        and item.source == "recurring"
+    }
+    if not ids:
+        return set()
+    result = await session.execute(
+        select(Transaction.id).join(Account, Transaction.account_id == Account.id).where(
+            Transaction.workspace_id == workspace_id, Transaction.id.in_(ids), Account.connection_id.is_not(None),
+        )
+    )
+    return set(result.scalars().all())
+
+
 async def month_flow(
     session: AsyncSession,
     workspace_id: uuid.UUID,
@@ -123,7 +146,12 @@ async def month_flow(
 
     today = app_today()
     month_start, month_end = month_bounds(month or today)
-    calendar = await get_transaction_calendar(session, workspace_id, user_id, month_start, account_ids)
+    # Movement dates ("bank" basis): a balance moves on a row's own date, so the results do too (a bill date or a
+    # reporting date does not move money); the closing is the same on either basis.
+    calendar = await get_transaction_calendar(
+        session, workspace_id, user_id, month_start, account_ids, date_basis="bank",
+    )
+    silent = await _silent_placeholders(session, workspace_id, today, calendar.days)
     in_month = [d for d in calendar.days if d.in_month]
     before = [d for d in calendar.days if d.date == month_start - timedelta(days=1)]
     if before:
@@ -131,6 +159,7 @@ async def month_flow(
     else:
         previous = await get_transaction_calendar(
             session, workspace_id, user_id, (month_start - timedelta(days=1)).replace(day=1), account_ids,
+            date_basis="bank",
         )
         last = [d for d in previous.days if d.date == month_start - timedelta(days=1)]
         opening = money(last[0].ending_balance) if last else ZERO
@@ -139,7 +168,9 @@ async def month_flow(
     days: list[Day] = []
     for cal_day in in_month:
         day = Day(date=cal_day.date, balance=money(cal_day.ending_balance), projected=cal_day.date > today)
-        counted = [item for item in cal_day.items if not item.is_ignored]
+        counted = [item for item in cal_day.items if not item.is_ignored and item.id not in silent]
+        quiet_income = sum((abs(_signed(i)) for i in cal_day.items if i.id in silent and i.type == "credit"), ZERO)
+        quiet_expense = sum((abs(_signed(i)) for i in cal_day.items if i.id in silent and i.type == "debit"), ZERO)
         sides = _classify(counted)
         for i, item in enumerate(counted):
             amount = _signed(item)
@@ -166,8 +197,8 @@ async def month_flow(
                 for figures in buckets:
                     figures.other += amount
         # Income and expenses as the calendar counts them (a split row part by part).
-        day.income = money(cal_day.actual_income + cal_day.projected_income)
-        day.expenses = money(cal_day.actual_expense + cal_day.projected_expense)
+        day.income = money(cal_day.actual_income + cal_day.projected_income) - quiet_income
+        day.expenses = money(cal_day.actual_expense + cal_day.projected_expense) - quiet_expense
         confirmed.income += money(cal_day.actual_income)
         confirmed.expenses += money(cal_day.actual_expense)
         projected.income += day.income
