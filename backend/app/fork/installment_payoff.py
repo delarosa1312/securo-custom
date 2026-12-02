@@ -5,8 +5,8 @@ The parcel chosen (one still to come, Q46) carries the payment: it is posted wit
 after it that are still to come (pending, dated after today, not marked paid: the #33/#44 rule, Q34) are removed.
 A later parcel posted, marked paid or dated today or earlier stays, listed with the reason. Earlier parcels are not
 touched. The count and total follow the parcels left (Q26): "Synthetic Desk" 5 x 100.00 paid off at 2/5 for 400.00
-reads 2/2, 2 charges totaling 500.00 (a series recognized from imported rows, #28, keeps its parcels never imported
-in the total). A split with a group or across categories follows the amount paid (equal and
+reads 2/2, 2 charges totaling 500.00 (a series recognized from imported rows, #28, also counts its parcels never imported
+before the paid one). A split with a group or across categories follows the amount paid (equal and
 percent shares as they are, exact ones scaled).
 
 Only purchases made in Securo (a series id, no bank parcel): a bank reports its own payoff. The writes are
@@ -164,8 +164,7 @@ async def plan_payoff(
     if anchor.installment_total_amount is not None and await installment_recognition.keeps_own_figures(
         session, workspace_id, series_id
     ):
-        # #28: a recognized series counts parcels never imported; its stored total moves by what the payoff changes.
-        total = anchor.installment_total_amount - sum((row.amount for row in removed), Decimal("0")) - anchor.amount + paid
+        total += _never_imported(series, anchor.installment_total_amount, max(numbers))
     return PayoffPlan(
         anchor=anchor,
         series_id=series_id,
@@ -298,6 +297,19 @@ async def _one_transaction(session: AsyncSession) -> AsyncGenerator[None]:
     finally:
         del session.commit
         del session.rollback
+
+
+def _never_imported(series: list[Transaction], stored_total: Decimal, count_after: int) -> Decimal:
+    """#28: what the parcels never imported up to ``count_after`` add to a recognized series' total, each at the share
+    of the stored total that recognition gave the missing parcels (the last parcel's amount, unless edited since)."""
+    stored_count = series[0].total_installments or 0
+    held = {row.installment_number for row in series}
+    missing = [n for n in range(1, stored_count + 1) if n not in held]
+    if not missing:
+        return Decimal("0")
+    estimate = stored_total - sum((row.amount for row in series), Decimal("0"))
+    kept = sum(1 for n in missing if n <= count_after)
+    return (estimate * kept / len(missing)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 async def _store_figures(session: AsyncSession, workspace_id: uuid.UUID, plan: PayoffPlan) -> None:

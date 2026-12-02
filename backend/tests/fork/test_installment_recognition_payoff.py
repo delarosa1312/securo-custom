@@ -1,6 +1,7 @@
-"""#28 with #27: paying off a recognized series keeps the parcels never imported in its total. Its stored total moves
-by what the payoff changes (the parcels removed go, the paid parcel counts at the amount paid) and the count ends at
-the last parcel left; it is never recomputed from the rows Securo holds. Synthetic data."""
+"""#28 with #27: paying off a recognized series ends it at the paid parcel, and its total is those parcels: the ones
+before it, recorded or never imported (at the amount recognition used for them), plus the amount paid. Neither the
+rows Securo holds alone (which drop the parcels never imported) nor the stored total less what was removed (which
+keeps the parcels after it that the payoff settles). Synthetic data."""
 
 from datetime import timedelta
 from decimal import Decimal
@@ -31,9 +32,10 @@ async def test_paying_off_a_recognized_series_keeps_the_parcels_never_imported(s
     applied = await recognition.apply(session, ws_id, ids)
     assert applied["estimated_total"] == Decimal("450.00")
 
-    # From 5/10 for 80.00: 6/10 goes. 450.00 - 45.00 (6) - 45.00 (5 as it was) + 80.00 = 440.00; the count ends at 5.
+    # From 5/10 for 80.00: 6/10 goes and the series reads 5/5: 1 and 2 never imported (90.00), 3 and 4 (90.00), 5 paid
+    # (80.00) = 260.00. Not 170.00 (the rows alone) and not 440.00 (which still holds 7 to 10).
     preview = await payoff.preview_payoff(session, ws_id, ids[2], amount=Decimal("80.00"))
-    assert (preview["series_after"]["parcels"], preview["series_after"]["total"]) == (5, Decimal("440.00"))
+    assert (preview["series_after"]["parcels"], preview["series_after"]["total"]) == (5, Decimal("260.00"))
     await payoff.apply_payoff(
         session, ws_id, user_id, ids[2], paid_on=None, amount=Decimal("80.00"), transaction_ids=[ids[3]],
     )
@@ -44,7 +46,7 @@ async def test_paying_off_a_recognized_series_keeps_the_parcels_never_imported(s
         .order_by(Transaction.installment_number).execution_options(populate_existing=True)
     )).all()
     assert [tuple(row) for row in left] == [
-        (3, Decimal("45.00"), 5, Decimal("440.00")),
-        (4, Decimal("45.00"), 5, Decimal("440.00")),
-        (5, Decimal("80.00"), 5, Decimal("440.00")),
+        (3, Decimal("45.00"), 5, Decimal("260.00")),
+        (4, Decimal("45.00"), 5, Decimal("260.00")),
+        (5, Decimal("80.00"), 5, Decimal("260.00")),
     ]
