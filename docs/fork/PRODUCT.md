@@ -43,9 +43,11 @@ Available balance and its chips, the card widget's "left after paying" figure, t
 `GET /api/accounts/available-balance` (MCP `get_available_balance`). In the predictive forecast everything about
 the account leaves: its starting balance, its scheduled flows (manual and detected recurring) and its spending
 history in the discretionary burn, so the runway counts down from available money only. Money moved between an
-included account and a switched-off one counts only through a scheduled recurring rule (for example "move 500 to
-the reserve" monthly on the current account, which leaves available on its day); transfers that exist only in
-history are ignored, as upstream ignores internal moves. A regular saving into a switched-off account is
+included account and a switched-off one counts when it is scheduled: a recurring transfer (for example "move 500
+to the reserve" monthly on the current account, which leaves available on its day) or a pending or future-dated
+transfer; transfers already posted (history only) are ignored, as upstream ignores internal moves (Q7). A transfer
+between two included accounts in one currency counts nothing, neither in the balance nor in the forecast's inflow
+and outflow (#84). A regular saving into a switched-off account is
 a recurring transfer (F-004) from the current account to the reserve. It stays in total
 balance, net worth and its cash row, the Cash Flow report, the dashboard projection, account history and every
 other report. Cards, loans and investments are never available money; closed accounts never count. Example:

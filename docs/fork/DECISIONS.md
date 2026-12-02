@@ -525,3 +525,30 @@ confirmation per series; the screen tells apart the original count, the parcels 
 Consequence: recognition writes only the installment fields of rows the user picked, and Undo returns them to what
 they were. Not done: an import-time column mapping for installment fields (the issue's optional idea); the badge's
 tooltip shows the stored total without saying it is estimated (an upstream component).
+
+## D-029 Predictive forecast: installments are never bills; detected patterns optional, each event labelled (2026-12-02, #84)
+
+The 2026-12-02 functional review found the predictive forecast (`GET /api/forecast/cashflow`, MCP
+`get_cashflow_forecast`) projecting finished installment purchases as monthly bills, and no way to tell an explicit
+commitment from an inference. Example (synthetic): checking 1,000, 4 x 100 paid 15 Aug to 15 Nov, today 20 Nov,
+90 days: -100 on 15 Dec, 15 Jan and 15 Feb (700 instead of 1,000).
+
+- **Parcels never form a detected pattern.** A row with a parcel count or a series id (ours, a bank's, or one #28
+  recognized) is left out of the clustering when the forecast asks. A pending parcel counts once, as its row. The
+  detector's default is unchanged, so the subscriptions list (`GET /api/forecast/recurring`,
+  `get_recurring_subscriptions`) stays upstream's. A series migrated with only a note marker stays a pattern until
+  recognition, which is the user's explicit action per purchase (D-026); `include_detected=false` covers it before.
+- **The upstream burn** leaves out the history of a series with parcels to come, as F-003 does (their parcels are
+  rows already); a finished purchase is past spending like any other.
+- **Detected patterns stay in by default** (upstream; coordinator decision B2). `include_detected=false` leaves them
+  out and nothing else changes.
+- **`explain=true`** adds a source to each event (`event_sources` beside `events`), totals per source (the burn as
+  `estimate`) and the overdue unrecorded occurrences on the accounts it follows (count, inflow, outflow, oldest
+  date), never added to a figure (Q12). Without either parameter the body is upstream's.
+- **Horizon up to 730 days** (24 months) in REST and MCP, and in the predictive explanation of the estimate.
+- **A standalone transfer between two included accounts** whose legs cancel on the same day adds nothing to gross
+  inflow and outflow, as a recurring transfer between them already did.
+
+Consequence: a 4 x 100 purchase fully paid projects nothing; with its last parcel pending on 15 Dec, exactly that
+-100. Not done: excluding note-marker rows without recognition (a marker alone does not say whether the parcels
+to come exist as rows); a workspace default for `include_detected` (would need a migration).

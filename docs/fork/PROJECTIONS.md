@@ -82,8 +82,27 @@ Each one answers a different question than the other views, so making it equal w
   same merchant stands for it within half a period (a one-off purchase at the same merchant can stand for it); the
   optional discretionary burn is on top (with an F-003 method chosen, that method's estimate instead of the 90-day
   burn). A transfer from an included account into a switched-off one counts as
-  money leaving. A row it cannot convert is left out and reported, never counted 1:1. The MCP tool's description
+  money leaving, whether a recurring transfer or a pending or future-dated one (Q7); a posted one is history and
+  counts nothing; a standalone one between two included accounts in one currency counts nothing, gross flows
+  included (#84). A row it cannot convert is left out and reported, never counted 1:1. The MCP tool's description
   says so.
+- **Predictive forecast: explicit commitments and inferences (#84, D-029).** An installment parcel never forms a
+  detected pattern: a purchase that ends is not a monthly bill, and a pending parcel counts once, as its row. A
+  series migrated with only a note marker is a pattern until #28 recognition makes its rows parcels. The upstream
+  90-day burn leaves out the history of a series with parcels to come (those parcels are rows already), as the F-003
+  estimate does; a finished purchase is past spending like any other. Detected patterns stay in by default
+  (upstream); `include_detected=false` (REST query, MCP property) leaves them out and keeps rules, recurring
+  transfers, pending and future-dated rows and parcels; their history still stays out of the burn. `explain=true`
+  adds `event_sources` beside each day's `events` (schedule, transfer_schedule, installment, pending_row,
+  overdue_row, future_row, detected, detected_late), `commitments.by_source` totals (the burn as `estimate`) and
+  `commitments.overdue`: recurring occurrences dated today or earlier that are not rows (count, inflow, outflow,
+  oldest date, on the accounts it follows), reported only, never counted (Q12). Horizon up to 730 days (24
+  months). Without the new parameters the response is upstream's, byte for byte.
+- **Spending estimate history: closed accounts.** The predictive forecast's estimate reads history from every
+  account not switched off, closed ones included; the Cash Flow's reads open accounts only. A closed account with
+  spending in the lookback window gives the predictive estimate a higher figure than the Cash Flow's (example: 300
+  of Leisure a month on checking and 600 more in October on a since-closed account, mean over six months: 400
+  predictive, 300 Cash Flow). Neither is wrong: the predictive estimate follows upstream's burn, which reads all history.
 - **Bill dates, Cash Flow report.** The Cash Flow report is a bill-date cash view: a row with a bill date leaves
   the balance on that date (every card purchase in accrual mode; a manual bill date in either mode), while the
   card, chart, calendar and predictive move it on its own date. Rows outside P&L (card payments, transfers) move
