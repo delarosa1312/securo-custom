@@ -79,7 +79,7 @@ wait. Between currencies the schedule needs the amount received each time (`dest
 applied. Editing, deactivating, end dates and deleting work as for any schedule and never change transfers
 already generated; a transfer whose account was closed can still be deactivated, end-dated or deleted. Known
 limits: a bank or statement row for the same move is not matched to a generated leg, so it shows beside it until
-the user deletes one; the dashboard balance chart moves with transfer schedules once F-006 (#8) lands. Example:
+the user deletes one (once its date has passed, the generated leg of a connected account no longer moves a projection, #39); the dashboard balance chart moves with transfer schedules once F-006 (#8) lands. Example:
 200 from Checking (1,000) to Savings (1,000) on the 10th of every month: on the 10th
 Checking 800, Savings 1,200, total balance 2,000, monthly income and expenses unchanged.
 

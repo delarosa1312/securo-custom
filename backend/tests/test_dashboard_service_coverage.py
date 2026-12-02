@@ -562,12 +562,11 @@ async def test_transfer_like_recurring_adjusts_balance_without_becoming_expense(
 async def test_summary_connected_pending_split_by_who_reported_it(
     session, test_user, test_workspace, test_connection
 ):
-    """On a connected account, only a provider-reported pending row is treated
+    """On a connected account, a pending row dated today or earlier is treated
     as already inside the provider's balance.
 
-    Both rows sit in the forecast, but the synced one is assumed to be netted
-    out of the 1000 the provider sent, while the recurring placeholder still
-    has to come off the projected balance.
+    Fork #39: the recurring placeholder too, as the bank's own row for that
+    charge is usually in the 1000 the provider sent by then.
     """
     today = date.today()
     account = await _make_account(
@@ -586,8 +585,8 @@ async def test_summary_connected_pending_split_by_who_reported_it(
     summary = await get_summary(session, test_workspace.id, test_user.id, month=today)
 
     assert summary.total_balance.get("BRL", 0) == pytest.approx(1000.0)
-    # Only the placeholder moves the projection; the synced row is already in.
-    assert summary.projected_balance.get("BRL", 0) == pytest.approx(975.0)
+    # Neither moves the projection (fork #39).
+    assert summary.projected_balance.get("BRL", 0) == pytest.approx(1000.0)
     # Neither has settled, so both stay out of the actual expenses.
     assert summary.monthly_expenses == pytest.approx(0.0)
     assert summary.projected_expenses == pytest.approx(65.0)

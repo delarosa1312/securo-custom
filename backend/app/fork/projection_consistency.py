@@ -127,9 +127,11 @@ async def overdue_pending(session, workspace_id, today, account_ids) -> list:
     """Pending rows dated today or earlier that the current balance does not hold yet.
 
     The views count them from tomorrow, the first projected day. A connected
-    account's own pending rows are left out: its provider balance may already
-    hold them (the dashboard card's rule); a placeholder generated from a
-    schedule is not in it and counts.
+    account's pending rows are left out: its provider balance may already
+    hold them (the dashboard card's rule). Since #39 (B1, B2) that includes a
+    placeholder or transfer leg generated from a schedule: by then the bank's
+    own row for the charge is usually in its balance beside it. The placeholder
+    stays a pending row in Transactions for the user to delete or keep.
     """
     from datetime import date, timedelta
 
@@ -139,10 +141,51 @@ async def overdue_pending(session, workspace_id, today, account_ids) -> list:
     for tx in await _get_forecast_transactions(session, workspace_id, date.min, today + timedelta(days=1), account_ids):
         if tx.status != "pending" or tx.is_ignored or (tx.category and tx.category.is_ignored):
             continue
-        if tx.account is not None and tx.account.connection_id is not None and tx.source != "recurring":
+        if tx.account is not None and tx.account.connection_id is not None:
             continue
         rows.append(tx)
     return rows
+
+
+async def _put_back_connected_placeholders(session, workspace_id, today, grid_start, grid_end, account_ids,
+                                           signed_delta, moves, skip) -> float:
+    """#39: a past placeholder or transfer leg on a connected account is not in the bank's balance, but the seed's
+    walk back from that balance took it out. Put it back from the grid's start, or from the account's opening balance
+    row when that row is later: the sync sized that row with the placeholder in, so the walk is already right before
+    it. A placeholder after the grid (in a past month's grid) is put back too. Its own day then skips it. Returns
+    what goes into the seed; later starts go into ``moves``."""
+    from datetime import timedelta
+
+    from sqlalchemy import func, select
+
+    from app.models.transaction import Transaction
+    from app.services.dashboard_service import _get_forecast_transactions
+
+    found = [
+        tx for tx in await _get_forecast_transactions(
+            session, workspace_id, grid_start, today + timedelta(days=1), account_ids)
+        if tx.status == "pending" and tx.source == "recurring" and tx.date <= today
+        and tx.account is not None and tx.account.connection_id is not None
+        and not tx.is_ignored and not (tx.category and tx.category.is_ignored)
+    ]
+    if not found:
+        return 0.0
+    opened = dict((await session.execute(
+        select(Transaction.account_id, func.max(Transaction.date))
+        .where(Transaction.source == "opening_balance",
+               Transaction.account_id.in_({tx.account_id for tx in found}))
+        .group_by(Transaction.account_id)
+    )).all())
+    seed = 0.0
+    for tx in found:
+        skip.add(tx.id)
+        delta = await signed_delta(tx)
+        start = opened.get(tx.account_id)
+        if start is None or start <= grid_start:
+            seed += delta
+        elif start < grid_end:
+            moves[start] = moves.get(start, 0.0) + delta
+    return seed
 
 
 async def calendar_row_moves(session, workspace_id, today, grid_start, grid_end, account_ids, signed_delta):
@@ -152,8 +195,10 @@ async def calendar_row_moves(session, workspace_id, today, grid_start, grid_end,
     row's own date, as in every other view; a row billed after the grid still
     moves it. ``signed_delta`` is the calendar's own conversion (an awaitable per row).
     The seed (`_balance_at` with pending rows) holds overdue manual rows on their
-    own dates; they move tomorrow instead. A connected account's placeholder was
-    taken out of the seed as if the provider held it, so it goes back first.
+    own dates; they move tomorrow instead. A connected account's past
+    placeholder or transfer leg (#39) moves nothing: the seed took it out as if
+    the bank's balance held it, so it goes back, and its own day skips it. The
+    bank's own pending rows keep their move on their date.
     """
     from datetime import timedelta
 
@@ -166,19 +211,19 @@ async def calendar_row_moves(session, workspace_id, today, grid_start, grid_end,
     overdue_delta = 0.0
     for tx in overdue:
         delta = await signed_delta(tx)
-        if tx.account is not None and tx.account.connection_id is not None:
-            if tx.date >= grid_start and grid_start <= today:
-                seed += delta
-        elif tx.date < grid_start:
+        if tx.date < grid_start:
             seed -= delta
         overdue_delta += delta
     if tomorrow < grid_start:
         seed += overdue_delta
     elif tomorrow < grid_end and overdue_delta:
         moves[tomorrow] = overdue_delta
-    overdue_ids = {tx.id for tx in overdue}
+    skip = {tx.id for tx in overdue}
+    if grid_start <= today:
+        seed += await _put_back_connected_placeholders(
+            session, workspace_id, today, grid_start, grid_end, account_ids, signed_delta, moves, skip)
     for tx in await _get_forecast_transactions(session, workspace_id, grid_start, grid_end, account_ids):
-        if tx.id in overdue_ids or tx.is_ignored or (tx.category and tx.category.is_ignored):
+        if tx.id in skip or tx.is_ignored or (tx.category and tx.category.is_ignored):
             continue
         moves[tx.date] = moves.get(tx.date, 0.0) + await signed_delta(tx)
     return seed, moves

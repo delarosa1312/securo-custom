@@ -1791,12 +1791,14 @@ async def get_cash_flow_report(
         amount_primary = await fork_fx.forecast_item(session, tx, primary_currency, shown_primary, fx_today) * float(pnl_ratio)
         if not full_amount_primary:
             continue
+        if tx.source == "recurring" and tx.date <= today and tx.account and tx.account.connection_id:
+            continue  # fork #39: the bank's row for it is in the balance, also when a later bill is due (accrual)
         if amount_primary and today < report_date <= end:
             _add_flow(report_date, amount_primary, tx.type == "credit")
         if balance_date <= today:
-            # Connected providers may already include pending rows, except a
-            # placeholder generated from a schedule (as the dashboard card).
-            if not (tx.account and tx.account.connection_id) or tx.source == "recurring":
+            # Connected providers may already include pending rows, and since
+            # fork #39 the bank's row for a placeholder generated from a schedule.
+            if not (tx.account and tx.account.connection_id):
                 pending_current_delta += (
                     full_amount_primary if tx.type == "credit" else -full_amount_primary
                 )
