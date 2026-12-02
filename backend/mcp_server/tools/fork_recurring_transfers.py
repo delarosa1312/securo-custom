@@ -15,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.app_clock import app_today
-from app.fork import recurring_part_guard, recurring_transfers, transfer_conversion
+from app.fork import recurring_part_guard, recurring_series_activity, recurring_transfers, transfer_conversion
 from app.fork.api.recurring_transfers import serialize
 from app.models.account import Account
 from app.models.recurring_transaction import RecurringTransaction
@@ -315,6 +315,8 @@ async def propose_update_recurring_transfer(
         "apply_endpoint": f"PATCH /api/recurring-transactions/{rec.id}",
         **await catch_up_preview(session, rec, auto_generate),
     }
+    if parts := await recurring_series_activity.preview(session, rec, changes):  # #70: the whole series
+        preview["series_parts"] = parts
     if _can_apply(ctx, apply):
         try:
             updated = await recurring_transaction_service.update_recurring_transaction(

@@ -464,7 +464,8 @@ async def propose_change_recurring_from(
         "Build a preview for ending a recurring transaction on a last date (cancelling every "
         "occurrence after it; e.g. 'I cancelled the gym, the last payment is November'). It moves "
         "to Inactive. delete_scheduled also deletes the transactions already scheduled after that "
-        "date (the preview lists them). To stop for a while, use "
+        "date (the preview lists them). On a series changed from a date, a last date before the change "
+        "also cancels the later values (series_parts lists the parts it ends). To stop for a while, use "
         "propose_update_recurring_transaction with is_active=false instead."
     ),
     parameters={
@@ -501,6 +502,17 @@ async def propose_end_recurring(
         "apply_endpoint": f"POST /api/recurring-transactions/{target['id']}/end",
         "apply_body": {"last_date": last.isoformat(), "delete_scheduled": bool(delete_scheduled)},
     }
+    parts = await series.chain(session, rec, for_update=False)
+    if len(parts) > 1:  # #70: the parts the end changes; one starting after it keeps no occurrence
+        preview["series_parts"] = [
+            {
+                "id": str(part.id), "start_date": part.start_date.isoformat(), "amount": str(part.amount),
+                "end_date": part.end_date.isoformat() if part.end_date else None, "new_end_date": end.isoformat(),
+                "cancelled": part.start_date > end,
+            }
+            for part, end in series.ends_on(parts, last).items()
+            if end != part.end_date
+        ]
     if _can_apply(ctx, apply):
         try:
             await series.end_series(session, ws_id, rec.id, last, delete_scheduled=delete_scheduled, preview=False)

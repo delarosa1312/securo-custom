@@ -14,6 +14,7 @@ from app.fork import recurring_generation as fork_generation
 from app.fork import recurring_lifecycle as fork_lifecycle
 from app.fork import recurring_interval as fork_interval
 from app.fork import recurring_part_guard as fork_part_guard
+from app.fork import recurring_series_activity as fork_series_activity
 from app.fork import recurring_status as fork_status
 from app.fork import recurring_transfers as fork_transfers
 from app.models.account import Account
@@ -276,6 +277,7 @@ async def update_recurring_transaction(
         return None
     fork_status.refuse_deleted(recurring)  # fork F-005: again under the lock
     await fork_part_guard.refuse_overlap(session, recurring, update_data)  # fork #58
+    await fork_series_activity.follow(session, recurring, update_data)  # fork #70
     # Same payload rules as a transaction: absent keeps the parts, a list
     # replaces them, an empty list undoes the split.
     lines_payload = data.category_lines if "category_lines" in update_data else None
