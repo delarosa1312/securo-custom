@@ -6,22 +6,25 @@ apart, and lists each run with what it knows: the count the export names, the pa
 recorded and what they add up to. Applying one run sets the installment fields and a series id on exactly those rows;
 nothing else on them changes and no row is created. A run that continues a purchase recognized before (the next
 statement) is added to that series instead of starting a second one. A run that repeats a parcel already in Securo
-is shown and refused. Undo clears what applying set.
+is shown and refused; the same number a month or more apart is another purchase of the same store, not a repeat
+(#86). Two candidates of one purchase that split on an irregular amount (a fee on the first parcel, a payoff lump)
+can be combined into one series by the user. Undo clears what applying set and keeps the record as its trace.
 
-Never proposed: rows already in a series or carrying a parcel number, synchronized rows, transfers, rows without a
-marker. Shared by the REST routes (`app/fork/api/installment_recognition.py`) and the MCP tool
+Never proposed: rows already in a series or carrying a parcel number, synchronized rows, transfers, credits (a
+refund that names its parcel is not a purchase, #86), rows without a marker. Shared by the REST routes (`app/fork/api/installment_recognition.py`) and the MCP tool
 (`mcp_server/tools/fork_installment_recognition.py`).
 """
 
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import delete, or_, select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.app_clock import app_today
@@ -34,7 +37,18 @@ APPLY_ENDPOINT = "/api/installments/recognition/apply"
 CHANGED = "These rows changed since the preview, or are no longer one purchase; preview again"
 DUPLICATE = "A parcel here is already in an installment purchase in Securo; applying would count it twice"
 NOT_RECOGNIZED = "Not a series recognized here"
-CODES = {CHANGED: "changed", DUPLICATE: "duplicate", NOT_RECOGNIZED: "not_recognized"}
+NOT_UNDOABLE = (
+    "This purchase was paid off after it was recognized; undoing it could not be redone, so it stays recognized"
+)
+NOT_COMBINABLE = (
+    "These rows are not parts of one purchase that can be combined: they must be two or more candidates of the same "
+    "account, description, count, type and currency, with different parcel numbers a month apart, none refused and "
+    "none joining a purchase recognized before"
+)
+CODES = {
+    CHANGED: "changed", DUPLICATE: "duplicate", NOT_RECOGNIZED: "not_recognized",
+    NOT_COMBINABLE: "not_combinable", NOT_UNDOABLE: "not_undoable",
+}
 
 
 class RecognitionRefused(ValueError):
@@ -52,6 +66,9 @@ Key = tuple[uuid.UUID, str, int, str, str]
 class _Run:
     rows: list[Transaction] = field(default_factory=list)
     found: list[markers.Marker] = field(default_factory=list)
+    # What a parcel not recorded is estimated at; None is the last row's amount. A combined purchase uses its regular
+    # parcel, so a fee or a payoff lump is never multiplied into the parcels not recorded.
+    estimate_at: Decimal | None = None
 
     @property
     def count(self) -> int:
@@ -89,13 +106,22 @@ def _close(a: Decimal, b: Decimal) -> bool:
     return abs(a - b) <= max(abs(b) * Decimal(markers.AMOUNT_SHARE), Decimal(markers.AMOUNT_FLOOR))
 
 
+def _a_month_apart(earlier: date, later: date, step: int) -> bool:
+    days = (later - earlier).days
+    return step >= 1 and markers.STEP_MIN_DAYS * step <= days <= markers.STEP_MAX_DAYS * step
+
+
 def _fits(run: _Run, row: Transaction, found: markers.Marker) -> bool:
     last, last_found = run.rows[-1], run.found[-1]
-    step = found.number - last_found.number
-    if step < 1:
-        return False
-    days = (row.date - last.date).days
-    return markers.STEP_MIN_DAYS * step <= days <= markers.STEP_MAX_DAYS * step and _close(row.amount, last.amount)
+    return _a_month_apart(last.date, row.date, found.number - last_found.number) and _close(row.amount, last.amount)
+
+
+def _in_cadence(run: _Run) -> bool:
+    """Every parcel, in parcel order, a month per number after the one before; amounts are not compared."""
+    pairs = list(zip(run.rows, run.found))
+    return all(
+        _a_month_apart(a.date, b.date, fb.number - fa.number) for (a, fa), (b, fb) in zip(pairs, pairs[1:])
+    )
 
 
 def _runs(rows: list[Transaction]) -> list[_Run]:
@@ -137,6 +163,7 @@ async def _pool(session: AsyncSession, workspace_id: uuid.UUID) -> list[Transact
             Transaction.total_installments.is_(None),
             Transaction.source != "sync",
             Transaction.transfer_pair_id.is_(None),
+            Transaction.type == "debit",
             or_(Transaction.description.ilike("%parc%"), Transaction.notes.ilike("%parc%")),
         )
         .execution_options(populate_existing=True)
@@ -148,7 +175,10 @@ async def _series(session: AsyncSession, workspace_id: uuid.UUID) -> list[_Serie
     records = (
         await session.execute(
             select(RecognizedInstallmentSeries)
-            .where(RecognizedInstallmentSeries.workspace_id == workspace_id)
+            .where(
+                RecognizedInstallmentSeries.workspace_id == workspace_id,
+                RecognizedInstallmentSeries.undone_at.is_(None),
+            )
             .order_by(RecognizedInstallmentSeries.created_at.desc(), RecognizedInstallmentSeries.id)
         )
     ).scalars().all()
@@ -197,20 +227,25 @@ def _held(row: Transaction, existing: Transaction, number: int) -> dict[str, Any
             "existing_date": existing.date.isoformat(), "existing_description": existing.description}
 
 
+def _same_charge(a: Transaction, b: Transaction) -> bool:
+    return abs((a.date - b.date).days) <= markers.DUPLICATE_DAYS
+
+
 def _continues(run: _Run, recognized: list[_Series]) -> tuple[_Series | None, list[dict[str, Any]]]:
-    """The recognized series this run is the next part of, or the parcels it repeats in one."""
+    """The recognized series this run is the next part of, or the parcels it repeats in one. A parcel number the
+    series holds counts as a repeat only when the two rows are close in date; a month or more apart it is another
+    purchase of the same store (#86), which neither joins the series nor is refused."""
     for series in recognized:
         if series.key != run.key or not series.rows or not _close(run.rows[0].amount, series.rows[-1].amount):
             continue
         held = {row.installment_number: row for row in series.rows}
-        repeated = [
-            _held(row, held[found.number], found.number)
-            for row, found in zip(run.rows, run.found)
-            if found.number in held
-        ]
+        shared = [(row, found) for row, found in zip(run.rows, run.found) if found.number in held]
+        repeated = [_held(row, held[found.number], found.number) for row, found in shared
+                    if _same_charge(row, held[found.number])]
         if repeated:
             return None, repeated
-        return series, []
+        if not shared and _in_cadence(_with_series(series, run)):
+            return series, []
     return None, []
 
 
@@ -222,6 +257,7 @@ async def _duplicates(session: AsyncSession, workspace_id: uuid.UUID, run: _Run)
             Transaction.account_id == run.rows[0].account_id,
             Transaction.total_installments == run.count,
             Transaction.installment_number.in_(run.numbers),
+            Transaction.type == run.rows[0].type,
         )
     )
     out = []
@@ -245,8 +281,11 @@ def _mark_twins(candidates: list[_Candidate]) -> None:
                 first_b.account_id, b.run.count, first_b.type, first_b.currency
             ):
                 continue
-            amounts = {found.number: row.amount for row, found in zip(a.run.rows, a.run.found)}
-            if any(amounts.get(found.number) == row.amount for row, found in zip(b.run.rows, b.run.found)):
+            held = {found.number: row for row, found in zip(a.run.rows, a.run.found)}
+            if any(
+                found.number in held and held[found.number].amount == row.amount and _same_charge(held[found.number], row)
+                for row, found in zip(b.run.rows, b.run.found)
+            ):
                 a.twin = b.twin = True
 
 
@@ -261,6 +300,40 @@ async def _candidates(session: AsyncSession, workspace_id: uuid.UUID) -> list[_C
     return out
 
 
+def _merge(parts: list[_Candidate]) -> _Run | None:
+    """Candidates of one purchase that split apart (an irregular parcel amount) as one run in parcel order, or None
+    when they cannot be one purchase: fewer than two, another key, a repeated number, out of cadence, or a part that
+    is refused or joins a series recognized before."""
+    if len(parts) < 2 or any(part.duplicates or part.extends for part in parts):
+        return None
+    if len({part.run.key for part in parts}) != 1:
+        return None
+    pairs = sorted(
+        ((row, found) for part in parts for row, found in zip(part.run.rows, part.run.found)),
+        key=lambda pair: (pair[1].number, pair[0].date),
+    )
+    numbers = [found.number for _, found in pairs]
+    # The part with the most parcels (the earliest on a tie) carries the purchase's regular amount.
+    regular = max(parts, key=lambda part: (len(part.run.rows), -part.run.numbers[0]))
+    merged = _Run([row for row, _ in pairs], [found for _, found in pairs], regular.run.rows[-1].amount)
+    if len(set(numbers)) != len(numbers) or not _in_cadence(merged):
+        return None
+    return merged
+
+
+def _combined(found: list[_Candidate], wanted: set[uuid.UUID]) -> _Candidate:
+    """The candidates whose rows are exactly `wanted`, as one purchase, or a refusal."""
+    parts = [c for c in found if {row.id for row in c.run.rows} <= wanted]
+    if {row.id for part in parts for row in part.run.rows} != wanted:
+        raise RecognitionRefused(CHANGED)
+    if any(part.duplicates for part in parts):
+        raise RecognitionRefused(DUPLICATE)
+    merged = _merge(parts)
+    if merged is None:
+        raise RecognitionRefused(NOT_COMBINABLE)
+    return _Candidate(merged, None, [])
+
+
 def _add_months(day: date, months: int) -> date:
     month = day.month - 1 + months
     year, month = day.year + month // 12, month % 12 + 1
@@ -270,9 +343,11 @@ def _add_months(day: date, months: int) -> date:
 
 
 def figures(run: _Run) -> dict[str, Any]:
-    """What the run says about the purchase. Parcels not recorded are estimated at the last parcel's amount."""
+    """What the run says about the purchase. Parcels not recorded are estimated at the last parcel's amount, or at a
+    combined purchase's regular amount."""
     numbers = run.numbers
     last_number, last = numbers[-1], run.rows[-1]
+    at = last.amount if run.estimate_at is None else run.estimate_at
     recorded = sum((row.amount for row in run.rows), Decimal("0"))
     not_recorded = [n for n in range(1, run.count + 1) if n not in numbers]
     after_last = run.count - last_number
@@ -285,10 +360,10 @@ def figures(run: _Run) -> dict[str, Any]:
         "last_number": last_number,
         "missing_before_last": [n for n in not_recorded if n < last_number],
         "remaining_count": after_last,
-        "parcel_amount": last.amount,
-        "remaining_amount": last.amount * after_last,
+        "parcel_amount": at,
+        "remaining_amount": at * after_last,
         "last_expected": _add_months(last.date, after_last).isoformat() if after_last else last.date.isoformat(),
-        "estimated_total": recorded + last.amount * len(not_recorded),
+        "estimated_total": recorded + at * len(not_recorded),
         "total_is_estimate": bool(not_recorded),
     }
 
@@ -300,7 +375,40 @@ async def _account_names(session: AsyncSession, ids: set[uuid.UUID]) -> dict[uui
     return {account_id: name for account_id, name in found.all()}
 
 
-def _describe(candidate: _Candidate, accounts: dict[uuid.UUID, str]) -> dict[str, Any]:
+def _ids(run: _Run) -> list[str]:
+    return [str(row.id) for row in run.rows]
+
+
+def _combine_hints(candidate: _Candidate, others: Sequence[_Candidate]) -> list[dict[str, Any]]:
+    """The other candidates this one can be combined with, each with what the purchase would be as one series. When
+    every candidate it pairs with also fits together, one offer takes them all, so no part is left to apply alone."""
+    peers = [other for other in others if other is not candidate and _merge([candidate, other]) is not None]
+    groups = [peers] if len(peers) > 1 and _merge([candidate, *peers]) is not None else [[peer] for peer in peers]
+    out = []
+    for group in groups:
+        merged = _merge([candidate, *group])
+        if merged is None:
+            continue
+        whole = figures(merged)
+        out.append({
+            "description": group[0].run.rows[0].description,
+            "numbers": sorted(n for part in group for n in part.run.numbers),
+            "others_amount": sum((row.amount for part in group for row in part.run.rows), Decimal("0")),
+            "recorded_numbers": whole["recorded_numbers"],
+            "recorded_amount": whole["recorded_amount"],
+            "missing_before_last": whole["missing_before_last"],
+            "remaining_count": whole["remaining_count"],
+            "remaining_amount": whole["remaining_amount"],
+            "estimated_total": whole["estimated_total"],
+            "total_is_estimate": whole["total_is_estimate"],
+            "apply_body": {"transaction_ids": _ids(merged), "combine": True},
+        })
+    return out
+
+
+def _describe(
+    candidate: _Candidate, accounts: dict[uuid.UUID, str], others: Sequence[_Candidate] = ()
+) -> dict[str, Any]:
     run, extends = candidate.run, candidate.extends
     first = run.rows[0]
     whole = _with_series(extends, run) if extends else run
@@ -322,8 +430,18 @@ def _describe(candidate: _Candidate, accounts: dict[uuid.UUID, str]) -> dict[str
         "twin": candidate.twin,
         "duplicates": candidate.duplicates,
         "refusal": DUPLICATE if candidate.duplicates else None,
-        "apply_body": {"transaction_ids": [str(row.id) for row in run.rows]},
+        "apply_body": {"transaction_ids": _ids(run)},
+        "combine_with": _combine_hints(candidate, others),
     }
+
+
+def _undoable(rows: list[Transaction]) -> bool:
+    """False once the count is no longer the export's (a payoff ended it early): an undo could not be redone."""
+    for row in rows:
+        found = markers.find(row.description, row.notes)
+        if found is not None and row.total_installments != found.count:
+            return False
+    return True
 
 
 def _recognized(series: list[_Series], accounts: dict[uuid.UUID, str]) -> list[dict[str, Any]]:
@@ -345,6 +463,7 @@ def _recognized(series: list[_Series], accounts: dict[uuid.UUID, str]) -> list[d
             "total_is_estimate": len(s.rows) < count,
             "recorded_count": len(s.rows),
             "numbers": [row.installment_number for row in s.rows],
+            "can_undo": _undoable(s.rows),
             "last_number": last_number,
             "remaining_count": remaining,
             "remaining_amount": last.amount * remaining,
@@ -360,10 +479,20 @@ async def preview(session: AsyncSession, workspace_id: uuid.UUID) -> dict[str, A
     accounts = await _account_names(
         session, {c.run.rows[0].account_id for c in candidates} | {s.rows[0].account_id for s in series if s.rows}
     )
-    described = [_describe(c, accounts) for c in candidates]
+    described = [_describe(c, accounts, candidates) for c in candidates]
     described.sort(key=lambda c: (c["account"] or "", c["description"].casefold(), c["parcels"][0]["date"]))
     return {"candidates": described, "recognized": _recognized(series, accounts),
             "apply_endpoint": APPLY_ENDPOINT, "as_of": app_today().isoformat()}
+
+
+async def combination(session: AsyncSession, workspace_id: uuid.UUID, transaction_ids: list[uuid.UUID]) -> dict[str, Any]:
+    """What combining these candidates would make, as a candidate of its own. Reads only; refuses like apply."""
+    wanted = set(transaction_ids)
+    if not wanted or len(wanted) != len(transaction_ids):
+        raise RecognitionRefused(CHANGED)
+    candidate = _combined(await _candidates(session, workspace_id), wanted)
+    out = _describe(candidate, await _account_names(session, {candidate.run.rows[0].account_id}))
+    return {**out, "apply_body": {"transaction_ids": _ids(candidate.run), "combine": True}}
 
 
 async def apply(
@@ -371,9 +500,11 @@ async def apply(
     workspace_id: uuid.UUID,
     transaction_ids: list[uuid.UUID],
     expected_total: Decimal | None = None,
+    combine: bool = False,
 ) -> dict[str, Any]:
     """Turn exactly these rows into one series (or the next part of one recognized before), when they still make
-    one candidate with the total the user saw. Rolls back on a refusal."""
+    one candidate with the total the user saw. With `combine`, the rows must be exactly two or more whole candidates
+    that `_merge` accepts, and they become one new series measured from all their rows. Rolls back on a refusal."""
     wanted = set(transaction_ids)
     try:
         if not wanted or len(wanted) != len(transaction_ids):
@@ -396,13 +527,18 @@ async def apply(
             .order_by(Transaction.id)
             .with_for_update()
         )
-        candidate = next(
-            (c for c in await _candidates(session, workspace_id) if {row.id for row in c.run.rows} == wanted), None
-        )
-        if candidate is None:
-            raise RecognitionRefused(CHANGED)
-        if candidate.duplicates:
-            raise RecognitionRefused(DUPLICATE)
+        found = await _candidates(session, workspace_id)
+        if combine:
+            candidate = _combined(found, wanted)
+            # A combination is a new figure for the user: it is applied only with the total they saw.
+            if expected_total is None:
+                raise RecognitionRefused(CHANGED)
+        else:
+            candidate = next((c for c in found if {row.id for row in c.run.rows} == wanted), None)
+            if candidate is None:
+                raise RecognitionRefused(CHANGED)
+            if candidate.duplicates:
+                raise RecognitionRefused(DUPLICATE)
         accounts = await _account_names(session, {candidate.run.rows[0].account_id})
         result = _describe(candidate, accounts)
         total = result["estimated_total"]
@@ -422,18 +558,32 @@ async def apply(
     except ValueError:
         await session.rollback()
         raise
-    return {**result, "applied": True, "series_id": str(series_id), "apply_body": None}
+    return {**result, "applied": True, "series_id": str(series_id), "apply_body": None, "combine_with": []}
 
 
 async def undo(session: AsyncSession, workspace_id: uuid.UUID, series_id: uuid.UUID) -> dict[str, Any]:
-    """Clear what applying set on the series' rows, so they read as before and show in the preview again."""
+    """Clear what applying set on the series' rows, so they read as before and show in the preview again. The record
+    stays with `undone_at` set, the trace that the series was applied and reverted. Refused once a payoff ended the
+    purchase early: the rows would come back without what the payoff settled, and it could not be done again."""
     try:
+        # The account first, as apply takes it, so a join of the next statement and this undo take turns.
+        account_ids = (
+            await session.execute(
+                select(Transaction.account_id)
+                .where(Transaction.workspace_id == workspace_id, Transaction.installment_series_id == series_id)
+                .distinct()
+            )
+        ).scalars().all()
+        await session.execute(
+            select(Account.id).where(Account.id.in_(account_ids)).order_by(Account.id).with_for_update()
+        )
         record = (
             await session.execute(
                 select(RecognizedInstallmentSeries)
                 .where(
                     RecognizedInstallmentSeries.workspace_id == workspace_id,
                     RecognizedInstallmentSeries.series_id == series_id,
+                    RecognizedInstallmentSeries.undone_at.is_(None),
                 )
                 .with_for_update()
             )
@@ -448,12 +598,14 @@ async def undo(session: AsyncSession, workspace_id: uuid.UUID, series_id: uuid.U
                 .with_for_update()
             )
         ).scalars().all()
+        if not _undoable(list(rows)):
+            raise RecognitionRefused(NOT_UNDOABLE)
         for row in rows:
             row.installment_number = None
             row.total_installments = None
             row.installment_total_amount = None
             row.installment_series_id = None
-        await session.execute(delete(RecognizedInstallmentSeries).where(RecognizedInstallmentSeries.id == record.id))
+        record.undone_at = datetime.now(timezone.utc)
         await session.commit()
     except ValueError:
         await session.rollback()
@@ -469,6 +621,7 @@ async def keeps_own_figures(session: AsyncSession, workspace_id: uuid.UUID, seri
         select(RecognizedInstallmentSeries.id).where(
             RecognizedInstallmentSeries.workspace_id == workspace_id,
             RecognizedInstallmentSeries.series_id == series_id,
+            RecognizedInstallmentSeries.undone_at.is_(None),
         )
     )
     return found.first() is not None
@@ -483,6 +636,7 @@ async def recognized_among(
         select(RecognizedInstallmentSeries.series_id).where(
             RecognizedInstallmentSeries.workspace_id == workspace_id,
             RecognizedInstallmentSeries.series_id.in_(series_ids),
+            RecognizedInstallmentSeries.undone_at.is_(None),
         )
     )
     return set(found.scalars().all())

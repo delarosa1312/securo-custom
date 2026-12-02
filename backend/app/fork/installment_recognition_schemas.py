@@ -14,6 +14,9 @@ class ApplyRecognition(BaseModel):
     transaction_ids: list[uuid.UUID] = Field(min_length=1, max_length=MAX_COUNT)
     # The purchase total the user saw; a different one now (rows edited since) refuses the apply.
     estimated_total: Optional[Decimal] = None
+    # #86: the rows are two or more whole candidates of one purchase, to become one series (the preview's
+    # combine_with[].apply_body). Off by default: the rows must then be exactly one candidate.
+    combine: bool = False
 
 
 class RecognizedParcelRead(BaseModel):
@@ -33,6 +36,22 @@ class DuplicateRead(BaseModel):
     existing_id: uuid.UUID
     existing_date: str
     existing_description: str
+
+
+class CombineRead(BaseModel):
+    """Another candidate this one can be combined with, and the purchase as one series if they are."""
+
+    description: str
+    numbers: list[int]
+    others_amount: Decimal
+    recorded_numbers: list[int]
+    recorded_amount: Decimal
+    missing_before_last: list[int]
+    remaining_count: int
+    remaining_amount: Decimal
+    estimated_total: Decimal
+    total_is_estimate: bool
+    apply_body: dict
 
 
 class CandidateRead(BaseModel):
@@ -62,6 +81,7 @@ class CandidateRead(BaseModel):
     duplicates: list[DuplicateRead] = []
     refusal: Optional[str] = None
     apply_body: Optional[dict] = None
+    combine_with: list[CombineRead] = []
 
 
 class AppliedRead(CandidateRead):
@@ -79,6 +99,7 @@ class RecognizedSeriesRead(BaseModel):
     total_is_estimate: bool
     recorded_count: int
     numbers: list[Optional[int]]
+    can_undo: bool = True
     last_number: int
     remaining_count: int
     remaining_amount: Decimal

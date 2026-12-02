@@ -22,19 +22,28 @@ export function useInstallmentSeries(id: string | null) {
   })
 }
 
-export type SeriesSummary = { posted: number; postedTotal: number; pending: number; pendingTotal: number; total: number }
+export type SeriesSummary = {
+  posted: number; postedTotal: number
+  // Pending parcels dated today or earlier (#86): the bill may already hold them, unlike the ones still to come.
+  due: number; dueTotal: number
+  ahead: number; aheadTotal: number
+  total: number
+}
 
-export function summarize(rows: Transaction[]): SeriesSummary {
-  const out = { posted: 0, postedTotal: 0, pending: 0, pendingTotal: 0, total: 0 }
+export function summarize(rows: Transaction[], today: string): SeriesSummary {
+  const out = { posted: 0, postedTotal: 0, due: 0, dueTotal: 0, ahead: 0, aheadTotal: 0, total: 0 }
   for (const row of rows) {
     const amount = Number(row.amount)
     out.total += amount
     if (row.status === 'posted') {
       out.posted += 1
       out.postedTotal += amount
+    } else if (row.date <= today) {
+      out.due += 1
+      out.dueTotal += amount
     } else {
-      out.pending += 1
-      out.pendingTotal += amount
+      out.ahead += 1
+      out.aheadTotal += amount
     }
   }
   return out
