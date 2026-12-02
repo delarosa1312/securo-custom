@@ -422,6 +422,26 @@ it('dates card rows by the bill due date the server reports (#1379)', async () =
   expect(screen.queryByText(formatDateEnUs('2026-11-17'))).not.toBeInTheDocument()
 })
 
+// Fork #98: the period's projected occurrences follow the active collection, as its real rows do.
+it('lists only the collection accounts\' projected occurrences in Period transactions', async () => {
+  collectionFilter.activeAccountIds = ['checking']
+  api.dashboard.projectedTransactions.mockResolvedValue([
+    {
+      recurring_id: 'rec-in', account_id: 'checking', description: 'Synthetic rent in scope',
+      amount: 400, amount_primary: null, currency: 'USD', type: 'debit', date: '2026-11-27',
+      category_id: null, category_name: null, category_icon: null, category_color: null,
+    },
+    {
+      recurring_id: 'rec-out', account_id: 'savings', description: 'Synthetic deposit out of scope',
+      amount: 200, amount_primary: null, currency: 'USD', type: 'credit', date: '2026-11-28',
+      category_id: null, category_name: null, category_icon: null, category_color: null,
+    },
+  ])
+  renderWithProviders(<TooltipProvider delayDuration={0}><DashboardPage /></TooltipProvider>)
+  await screen.findAllByText('Synthetic rent in scope')
+  expect(screen.queryByText('Synthetic deposit out of scope')).not.toBeInTheDocument()
+})
+
 function formatDateEnUs(isoDate: string) {
   return new Date(isoDate + 'T00:00:00').toLocaleDateString('en-US')
 }
@@ -1106,6 +1126,12 @@ describe('Dashboard arranged from the library', () => {
     await screen.findByText(formatCurrency(500, 'USD', 'en-US'))
     expect(regions()).toEqual([
       t('library.widget.overview'),
+      // Fork #98: the control center joins the default arrangement.
+      t('fork.dashboardViews.accountBalances.title'),
+      t('fork.dashboardViews.cashFlow.title'),
+      t('fork.dashboardViews.payables.title'),
+      t('fork.dashboardViews.receivables.title'),
+      t('fork.dashboardViews.results.title'),
       t('library.widget.uncategorized'),
       t('dashboard.spendingByCategory'),
       t('dashboard.balanceFlow'),

@@ -91,6 +91,7 @@ import { useEntryAvailability } from '@/hooks/use-entry-availability'
 import { useLibrary } from '@/contexts/library-context'
 import { isIncludedInAvailable } from '@/fork/available-balance/available-account'
 import { AccountScopeEmpty, AccountScopeSelector, useAccountScope, VIEW_IDS } from '@/fork/account-scope' // fork #96
+import { AccountBalancesWidget, BillsWidget, CashFlowWidget, CategoriesWidget, ResultsWidget, ThisMonthButton } from '@/fork/dashboard-views' // fork #98
 import { InstallmentDeleteScopeDialog } from '@/fork/installments/delete-scope'
 import { useInstallmentDelete } from '@/fork/installments/use-installment-delete'
 import { InstallmentBadge } from '@/fork/installment-series/installment-badge' // fork #26
@@ -859,6 +860,8 @@ export default function DashboardPage() {
       })
     }
     for (const pt of projectedTxs ?? []) {
+      // Fork #98: projected occurrences follow the active collection, as the real rows above do.
+      if (activeAccountIds && (pt.account_id === null || !activeAccountIds.includes(pt.account_id))) continue
       // A split template's occurrence shows its parts like a split row.
       const projectedSplit = projectedSplitSource(pt) as Transaction | null
       rows.push({
@@ -892,7 +895,7 @@ export default function DashboardPage() {
     }
     rows.sort((a, b) => txSortDesc ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date))
     return rows
-  }, [currentMonthTxs, projectedTxs, txSortDesc, groupNameById])
+  }, [currentMonthTxs, projectedTxs, txSortDesc, groupNameById, activeAccountIds])
 
   const txTotalPages = Math.ceil(allDisplayRows.length / txPerPage)
   const pagedRows = allDisplayRows.slice((txPage - 1) * txPerPage, txPage * txPerPage)
@@ -937,6 +940,13 @@ export default function DashboardPage() {
       (pluginWidgets ?? []).map((entry) => [entry.id, <PluginWidget key={entry.id} entry={entry} scope={widgetScope} />]),
     ),
     'recurring-revenue': <RecurringRevenueWidget scope={widgetScope} />,
+    // Fork #98: the control center; each widget keeps its own account selection (#96).
+    'fork-account-balances': <AccountBalancesWidget month={selectedMonth} currency={userCurrency} />,
+    'fork-cash-flow': <CashFlowWidget month={selectedMonth} currency={userCurrency} />,
+    'fork-payables': <BillsWidget direction="payable" month={selectedMonth} currency={userCurrency} onOpenTransaction={(tx) => { setEditingTx(tx); setDialogOpen(true) }} />,
+    'fork-receivables': <BillsWidget direction="receivable" month={selectedMonth} currency={userCurrency} onOpenTransaction={(tx) => { setEditingTx(tx); setDialogOpen(true) }} />,
+    'fork-results': <ResultsWidget month={selectedMonth} currency={userCurrency} />,
+    'fork-categories': <CategoriesWidget month={selectedMonth} currency={userCurrency} />,
     'overview': (
       // A container, so the indicators below lay out by the widget's width, not the screen's.
       <div className="@container bg-card rounded-xl border border-border shadow-sm px-5 pt-5 pb-4">
@@ -2030,6 +2040,7 @@ export default function DashboardPage() {
               className="h-8 w-8 flex items-center justify-center rounded-lg border border-border bg-card text-muted-foreground hover:border-border hover:text-foreground transition-all text-base"
               onClick={() => handleMonthChange(shiftMonth(selectedMonth, 1))}
             >&#8250;</button>
+            <ThisMonthButton month={selectedMonth} onSelect={handleMonthChange} />{/* fork #98 */}
             <PageRefreshButton
               onRefresh={() => queryClient.refetchQueries({ type: 'active' })}
               refreshing={summaryFetching}

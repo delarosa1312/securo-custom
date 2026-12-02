@@ -472,5 +472,93 @@
       "none": "Nenhuma conta",
       "some": "{{count}} de {{total}} contas"
     }
+  },
+  "dashboardViews": {
+    "thisMonth": "Este mês",
+    "datesLine": "Confirmado {{confirmed}}, previsto até {{projected}}",
+    "rangeLine": "{{from}} a {{to}}",
+    "account": "Conta",
+    "confirmed": {
+      "today": "Hoje",
+      "closed": "Fim do mês"
+    },
+    "confirmedShort": "Confirmado",
+    "projected": "Previsto",
+    "seeAll": "Ver tudo",
+    "itemCount_one": "{{count}} item",
+    "itemCount_other": "{{count}} itens",
+    "moreItems_one": "mais {{count}}",
+    "moreItems_other": "mais {{count}}",
+    "internalTransfers": "Transferências entre as contas selecionadas: {{amount}} (fora dos dois totais)",
+    "notCounted": "informativo",
+    "transfer": {
+      "in": "de {{account}}",
+      "out": "para {{account}}",
+      "internal": "com {{account}}"
+    },
+    "bucket": {
+      "overdue": "Vencido",
+      "today": "Hoje",
+      "tomorrow": "Amanhã",
+      "next_7_days": "Próximos 7 dias",
+      "later": "Depois"
+    },
+    "accountBalances": {
+      "title": "Saldos das contas",
+      "hint": "O saldo de cada conta hoje e no fim do mês",
+      "none": "Nenhuma conta nesta seleção.",
+      "reserved": "Reservada",
+      "availableTotal": "Disponível",
+      "reservedTotal": "Reservado",
+      "total": "Total",
+      "openInvoices": "O total inclui faturas em aberto: {{amount}}"
+    },
+    "payables": {
+      "title": "A pagar",
+      "hint": "Contas, parcelas e transferências que ainda saem neste mês, vencidas primeiro",
+      "none": "Nada a pagar neste mês."
+    },
+    "receivables": {
+      "title": "A receber",
+      "hint": "Receitas e transferências que ainda entram neste mês",
+      "none": "Nada a receber neste mês."
+    },
+    "cashFlow": {
+      "title": "Fluxo de caixa",
+      "hint": "O saldo do mês dia a dia: confirmado até hoje, previsto depois",
+      "opening": "Início ({{date}})",
+      "closing": "Fim ({{date}})",
+      "lowest": "Menor saldo ({{date}})",
+      "firstNegative": "Fica negativo em",
+      "balance": "Saldo"
+    },
+    "results": {
+      "title": "Resultado do mês",
+      "hint": "Receitas, despesas, transferências e o saldo no fim do mês",
+      "toDate": "Até {{date}}",
+      "toEnd": "Até {{date}}",
+      "closed": "Mês ({{date}})",
+      "opening": "Saldo inicial",
+      "income": "Receitas",
+      "expenses": "Despesas",
+      "net": "Resultado",
+      "transfers_in": "Transferências recebidas",
+      "transfers_out": "Transferências enviadas",
+      "other": "Outros movimentos",
+      "fx_adjustment": "Ajuste de câmbio",
+      "closing": "Saldo no fim do mês"
+    },
+    "categories": {
+      "title": "Por categoria",
+      "hint": "Receitas ou despesas por categoria, confirmadas e previstas",
+      "income": "Receitas",
+      "expenses": "Despesas",
+      "total": "Confirmado {{confirmed}}, previsto {{projected}}",
+      "uncategorized": "Sem categoria",
+      "none": {
+        "income": "Nenhuma receita neste mês.",
+        "expenses": "Nenhuma despesa neste mês."
+      }
+    }
   }
 }
