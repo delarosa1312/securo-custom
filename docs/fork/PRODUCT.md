@@ -102,8 +102,10 @@ for a mistake. Ending a series on a last date cancels every occurrence after it;
 moves the whole series to Deleted, where it generates, projects and matches nothing and can be restored as it
 was (occurrences that fell while it was deleted are recorded as skipped); its recorded rows stay. Delete
 permanently, only from Deleted, erases it with its skips and edits and keeps its rows without the link. Overdue
-occurrences (dated today or earlier, never recorded, counted nowhere) are listed with Record, Skip and Link (to a
-row typed by hand). Every action works for transfer schedules, both legs together (Link excepted), and has REST
+occurrences (dated today or earlier, never recorded) are listed with Record, Skip and Link (to a row typed by
+hand); until then every projection counts them from tomorrow (#95): the calendar lists each on its due date as
+"overdue since", the Cash Flow shows them as Overdue Scheduled Income and Expenses, and the predictive forecast
+names the due date. Every action works for transfer schedules, both legs together (Link excepted), and has REST
 routes under `/api/recurring-transactions/{id}/` (`occurrences`, `occurrences/{date}/skip|record|link`,
 `change-from`, `end`, `trash`, `restore`, `purge`; `GET /api/recurring-transactions/overdue`; `?status=` on the
 list) and MCP tools (`list_recurring_occurrences`, `list_overdue_occurrences`, `propose_skip_occurrence`,

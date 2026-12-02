@@ -68,7 +68,7 @@ test('Recurring lifecycle: occurrences, change from a date, end, delete, restore
     await rest(token, 'POST', `/api/recurring-transactions/${gym.id}/occurrences/${day}/record`, {})
   }
 
-  // Q12: the rent's 10ths behind today are overdue and nowhere in this month's projections.
+  // The rent's 10ths behind today are overdue: listed here, counted by the projections from tomorrow (#95), not in Upcoming.
   const overdue = await rest<Overdue[]>(token, 'GET', '/api/recurring-transactions/overdue')
   expect(overdue.filter((o) => o.recurring_id === rent.id).map((o) => o.nominal_date)).toEqual([monthDay(-1, 10), monthDay(0, 10)])
   const thisMonth = await rest<Projected[]>(token, 'GET', `/api/dashboard/projected-transactions?month=${monthDay(0, 1)}`)
