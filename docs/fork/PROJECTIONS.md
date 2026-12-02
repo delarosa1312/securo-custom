@@ -13,7 +13,7 @@ comparison: what every view counts, the differences kept on purpose and why, and
 | Cash Flow report | Reports; `GET /api/reports/cash-flow`; MCP `get_cash_flow` | every open account, or the filter's | user's primary | past months walked back from today, future months walked forward |
 | Calendar | Transactions calendar; `GET /api/transactions/calendar` | every open account, or the filter's | user's primary | the month's grid |
 | Predictive forecast | MCP `get_cashflow_forecast` only (no screen) | included checking, savings and wallet accounts, plus open cards | workspace currency | today plus the horizon |
-| Budgets | Budgets page; `GET /api/budgets/vs-actual`, `/forecast` | every account | user's primary | per month |
+| Budgets | Budgets page (with an account collection its spending is the dashboard's spending by category); `GET /api/budgets/comparison`, `/forecast`; MCP `get_budget_vs_actual` | every account | user's primary | per month |
 | Upcoming | Dashboard widget; `GET /api/dashboard/projected-transactions` | every open account | item's own, plus primary | from the workspace's today for 30 days, `to` inclusive |
 
 ## What every balance view counts the same way
@@ -29,7 +29,7 @@ where "Kept differences" below says otherwise.
 | Rules treated as transfers ("Investments", one account only) | move the balance on their date; never in income and expense bars |
 | Rules on a closed account, rules in an ignored category, ignored rows | never |
 | Open invoices (claims) | on the due date, all accounts only (a claim has no account until it is paid); the calendar lists each one as "Invoice <number> (expected)" (Q13; "Invoice (expected)" for an agreement period not invoiced yet) |
-| Connected accounts | the provider's balance is taken as it is; our own recurring placeholder rows always count; the provider's own pending rows dated today or earlier never count (the provider figure may already hold them), later ones count on their date |
+| Connected accounts | the provider's balance is taken as it is; a pending row dated today or earlier never counts, whether the provider's own (its figure may already hold it) or a placeholder or transfer leg generated from a schedule (#39: by then the bank's own row for it is usually in the figure, often beside it, since a bank row with another amount or wording is not matched to it); later pending rows count on their date. Trade-off: a charge the bank has not made yet by its date is not projected; the placeholder stays a pending row in Transactions for the user to delete. Budgets still count the placeholder as the month's scheduled spending, so the bank's row is not counted twice there either |
 | Foreign currency | into the viewer's currency by one rule (#20, D-019, "Exchange rates" below): a day before today at that day's rate, today and every later day at today's rate |
 
 Shared code: `dashboard_service._get_recurring_projections` (with `on_open_account`),
@@ -205,6 +205,11 @@ recurring 100, remaining 460.
 - `test_discretionary_estimate_reconciliation.py`: the same harness with an F-003 method chosen (fixed, median):
   views without the estimate unchanged; with it, the Cash Flow and predictive move by exactly the estimate their
   explanation reports.
+- `test_bank_synced.py` (#39): a synthetic Pluggy bank through the real provider parser and sync (no live
+  provider): connected balances, pending rows, a schedule and a recurring transfer beside the bank's rows, synced
+  parcels, a later sync and an idempotent one, a switched-off account, the calendar's past days, a card schedule in
+  accrual mode, a stale pending read, a pending row the bank re-dates, a Mercado Pago parcel posting; the gaps found
+  (B1 to B3) are fixed, each with its case.
 - `test_predictive_scheduled.py` (detected pattern against a pending row, switched-off account, overdue rows, card
   spending, refunds and bill payments, detector scope), `test_projection_rate_lookups.py`,
   `test_projection_reconciliation_postgres.py` (the harness on PostgreSQL),
@@ -213,4 +218,12 @@ recurring 100, remaining 460.
   `test_calendar_invoice_items.py` (invoice rows), `test_net_worth_order.py`,
   `frontend/src/fork/projection-consistency/upcoming-widget.test.tsx` (workspace date),
   `calendar-item-description.test.ts` (invoice row in English and pt-BR).
+- `test_forecast_accounting.py` (#38): one workspace with a split purchase, a shared expense, reimbursements into the
+  same and another category, refunds in the same and a later month, an over-budget category, a card purchase billed
+  next month, a transfer, a category group, a recurring payment and one USD row, checked in cash and accrual mode
+  against figures worked out by hand (the budget explanation, balances, the comparison API, the dashboard, MCP and
+  the estimate with budgets). Built through the REST API (`_accounting_data.py`).
+- `test_estimate_shares.py` (#38): the estimate's split rows at the user's share (a rule's split bill still
+  recognised whole, another member's shared expense, a share of nothing, a settlement credit) and its rows ahead at
+  today's rate only in their account's currency, worked out by hand.
 - `test_projection_table.py` prints the full view-by-date table when `FORK_F006_TABLE` is set (diagnostic only).
