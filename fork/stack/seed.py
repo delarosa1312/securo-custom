@@ -53,6 +53,8 @@ def month_day(today: date, months_back: int, day: int) -> date:
     y, m = today.year, today.month - months_back
     while m <= 0:
         y, m = y - 1, m + 12
+    while m > 12:
+        y, m = y + 1, m - 12
     return date(y, m, day)
 
 
