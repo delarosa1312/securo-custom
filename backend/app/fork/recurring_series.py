@@ -174,11 +174,13 @@ def _successor_payload(
         day_of_month = changes.get("day_of_month") or kept
     moved = [key for key in NOMINAL_FIELDS if key in changes and changes[key] != getattr(rec, key)]
     if moved == ["interval"]:
-        # #88: same rule, another spacing: the successor starts on the rule's next date (a yearly rule keeps
-        # its month), then repeats every new interval from there.
+        # #88: same rule, another spacing counted from the part's start: every 2 years from 2024 changed to
+        # every 3 from mid-2024 continues in 2027, a yearly rule keeps its month.
         from app.services.recurring_transaction_service import _first_occurrence_on_or_after
 
-        start = _first_occurrence_on_or_after(rec.start_date, rec.frequency, intended_day(rec), from_date)
+        start = _first_occurrence_on_or_after(
+            rec.start_date, rec.frequency, intended_day(rec), from_date, interval=changes["interval"]
+        )
         if rec.end_date and start > rec.end_date:
             raise ValueError(NO_OCCURRENCE_LEFT)
     elif moved:
@@ -392,7 +394,9 @@ async def change_from(
         rec.is_active = False
     successor = await _create_successor(session, rec, payload, active=was_active)
     today = current_day(rec)
-    floor = max(successor.start_date, pointer_floor(rec, impact, old_pointer, today) if remove else old_pointer)
+    # New dates (#88: a smaller interval) can fall before the old pointer and are still to come.
+    lower = remove or nominal_move
+    floor = max(successor.start_date, pointer_floor(rec, impact, old_pointer, today) if lower else old_pointer)
     upcoming = nominal_dates(successor, floor, floor + timedelta(days=800 * successor.interval), limit=1)
     successor.next_occurrence = upcoming[0] if upcoming else floor
     if successor.end_date and successor.next_occurrence > successor.end_date:
@@ -466,7 +470,7 @@ async def correct_whole_series(
     impact.history = 0
     await delete_units(session, remove)
     await follow_change(session, follow, rec)
-    if remove:
+    if remove or dates_change:  # #88: new dates can fall before the pointer upstream's update kept
         move_pointer_back(rec, pointer_floor(rec, impact, rec.next_occurrence, current_day(rec)))
         await session.flush()
         await advance_past_handled(session, rec)

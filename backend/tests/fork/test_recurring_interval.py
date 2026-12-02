@@ -211,3 +211,90 @@ async def test_change_from_a_date_carries_and_changes_the_interval(session, test
     )
     assert again.schedule is not None
     assert (again.schedule.interval, again.schedule.start_date) == (1, date(2030, 3, 15))
+
+
+async def _every(session, test_user, test_workspace, interval, pointer):
+    acc = await account(session, test_user, test_workspace, f"Checking {uuid.uuid4().hex[:6]}")
+    rec = RecurringTransaction(
+        id=uuid.uuid4(), user_id=test_user.id, workspace_id=test_workspace.id, account_id=acc.id,
+        description=LICENCE, amount=Decimal("300.00"), currency=acc.currency, type="debit", frequency="yearly",
+        interval=interval, weekend_adjustment="none", day_of_month=15, start_date=date(2024, 3, 15),
+        is_active=True, auto_generate=True, next_occurrence=pointer,
+    )
+    session.add(rec)
+    await session.commit()
+    return rec
+
+
+@pytest.mark.asyncio
+async def test_a_smaller_interval_from_a_date_keeps_its_first_dates(session, test_user, test_workspace, monkeypatch):
+    # Every 3 years from 2024-03-15 (2024 done), every year from 2025-06-01: 2026-03-15 is still to come.
+    pin_today(monkeypatch, date(2025, 6, 1))
+    rec = await _every(session, test_user, test_workspace, 3, date(2027, 3, 15))
+    result = await series.change_from(
+        session, test_workspace.id, rec.id, date(2025, 6, 1),
+        RecurringTransactionUpdate.model_validate({"interval": 1}), preview=False,
+    )
+    assert result.schedule is not None
+    assert (result.schedule.start_date, result.schedule.next_occurrence) == (date(2026, 3, 15), date(2026, 3, 15))
+
+
+@pytest.mark.asyncio
+async def test_another_interval_from_a_date_counts_from_the_series_start(session, test_user, test_workspace, monkeypatch):
+    # Every 2 years from 2024, every 3 from mid-2024: 2027, 2030 (the 2024 rhythm, never 2025 or 2028).
+    pin_today(monkeypatch, date(2024, 6, 1))
+    rec = await _every(session, test_user, test_workspace, 2, date(2026, 3, 15))
+    result = await series.change_from(
+        session, test_workspace.id, rec.id, date(2024, 6, 1),
+        RecurringTransactionUpdate.model_validate({"interval": 3}), preview=False,
+    )
+    assert result.schedule is not None
+    assert (result.schedule.start_date, result.schedule.next_occurrence) == (date(2027, 3, 15), date(2027, 3, 15))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("route", ["whole_series", "patch"])
+async def test_a_smaller_interval_for_the_whole_series_keeps_its_first_dates(
+    client, auth_headers, session, test_user, test_workspace, monkeypatch, route
+):
+    pin_today(monkeypatch, date(2025, 6, 1))
+    rec = await _every(session, test_user, test_workspace, 3, date(2027, 3, 15))
+    if route == "whole_series":
+        fixed, _ = await series.correct_whole_series(
+            session, test_workspace.id, rec.id, RecurringTransactionUpdate.model_validate({"interval": 1})
+        )
+        pointer = fixed.next_occurrence
+    else:
+        r = await client.patch(f"/api/recurring-transactions/{rec.id}", json={"interval": 1}, headers=auth_headers)
+        assert r.status_code == 200, r.text
+        pointer = date.fromisoformat(r.json()["next_occurrence"])
+    assert pointer == date(2026, 3, 15)
+
+
+@pytest.mark.asyncio
+async def test_a_smaller_interval_never_lists_a_recorded_date_again(
+    client, auth_headers, session, test_user, test_workspace, monkeypatch
+):
+    # A date the lower floor reaches again (2026-03-15, skipped while the rule ran every 2 years) is passed.
+    pin_today(monkeypatch, date(2025, 6, 1))
+    rec = await _every(session, test_user, test_workspace, 1, date(2025, 3, 15))
+    r = await client.patch(f"/api/recurring-transactions/{rec.id}", json={"interval": 2}, headers=auth_headers)
+    assert r.status_code == 200, r.text
+    assert r.json()["next_occurrence"] == "2026-03-15"
+    await recurring_lifecycle.skip(session, test_workspace.id, rec.id, date(2026, 3, 15))
+    r = await client.patch(f"/api/recurring-transactions/{rec.id}", json={"interval": 1}, headers=auth_headers)
+    assert r.status_code == 200, r.text
+    assert r.json()["next_occurrence"] == "2027-03-15"  # 2025-03-15 is past; 2026-03-15 skipped
+
+
+@pytest.mark.asyncio
+async def test_the_occurrences_list_reaches_the_next_one(client, auth_headers, session, test_user, test_workspace, monkeypatch):
+    # Every 2 years from 2024 seen on 2026-06-01: the next one, 2028-03-15, is beyond a year ahead.
+    pin_today(monkeypatch, date(2026, 6, 1))
+    rec = await _every(session, test_user, test_workspace, 2, date(2028, 3, 15))
+    r = await client.get(f"/api/recurring-transactions/{rec.id}/occurrences", headers=auth_headers)
+    assert r.status_code == 200, r.text
+    assert "2028-03-15" in [o["nominal_date"] for o in r.json()]
+    ctx = CallContext(user_id=test_user.id, conversation_id=uuid.uuid4(), external=True)
+    listed = await REGISTRY["list_recurring_occurrences"].handler(session=session, ctx=ctx, recurring_id=str(rec.id))
+    assert "2028-03-15" in [o["nominal_date"] for o in listed["items"]]

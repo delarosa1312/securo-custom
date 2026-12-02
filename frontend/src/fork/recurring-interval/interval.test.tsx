@@ -90,5 +90,6 @@ describe('Repeat every (#88)', () => {
     expect(frequencyText(tf, 'monthly', 3, 'Monthly')).toBe('Every 3 months')
     expect(frequencyText(tf, 'yearly', 1, 'Yearly')).toBe('Yearly')
     expect(frequencyText(tf, 'yearly', undefined, 'Yearly')).toBe('Yearly')
+    expect(frequencyText(tf, 'yearly', 2, 'yearly', true)).toBe('every 2 years')
   })
 })

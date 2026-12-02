@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.app_clock import app_today
 from app.core.money import bounded_money
+from app.fork import recurring_interval as fork_interval
 from app.fork import recurring_lifecycle as lifecycle
 from app.fork import recurring_series as series
 from app.fork.api.recurring_lifecycle import impact_read
@@ -134,7 +135,7 @@ async def list_recurring_occurrences(
         return {"error": lifecycle.NOT_FOUND}
     today = app_today()
     start = _date(from_date) or today - timedelta(days=92)
-    end = (_date(to_date) or today + timedelta(days=366)) + timedelta(days=1)
+    end = (_date(to_date) or fork_interval.listing_end(rec.next_occurrence, today)) + timedelta(days=1)  # #88
     parts, items = await series.series_occurrences(session, rec, start, end, today)
     listed: dict[str, Any] = {"recurring": _target(rec), "items": [_occurrence(item) for item in items]}
     if len(parts) > 1:

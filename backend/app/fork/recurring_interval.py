@@ -7,6 +7,7 @@ clamps in a short month and comes back when the month has it.
 
 from __future__ import annotations
 
+from datetime import date, timedelta
 from typing import Annotated, Callable, Optional
 
 from pydantic import Field
@@ -38,3 +39,15 @@ def cadence(frequency: str, interval: int, by_frequency: dict):
         if span == months:
             return by_frequency.get(name)
     return None
+
+
+def pointer_floor(previous: date, today: date) -> date:
+    """Where the next occurrence is searched from after the interval changes: a smaller interval can put
+    a date before the old pointer (every 3 years to every year), and it is still to come."""
+    return min(previous, today + timedelta(days=1))
+
+
+def listing_end(next_occurrence: date, today: date) -> date:
+    """Default last day of an occurrences list: a year ahead, or the next occurrence when a long interval
+    puts it further (every 2 years: the one to skip or record ahead is listed)."""
+    return max(today + timedelta(days=366), next_occurrence)

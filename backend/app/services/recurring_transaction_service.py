@@ -317,6 +317,7 @@ async def update_recurring_transaction(
         for key in _SCHEDULE_FIELDS
     )
     previous_next_occurrence = recurring.next_occurrence
+    interval_moved = update_data.get("interval", recurring.interval) != recurring.interval  # fork #88
 
     if unsplitting:
         await category_line_service.replace_template_lines(session, recurring, lines_payload)
@@ -339,9 +340,14 @@ async def update_recurring_transaction(
             recurring.start_date,
             recurring.frequency,
             intended_day=recurring.day_of_month or recurring.start_date.day,
-            floor=previous_next_occurrence,
+            floor=fork_interval.pointer_floor(previous_next_occurrence, app_today())  # fork #88
+            if interval_moved else previous_next_occurrence,
             interval=recurring.interval,  # fork #88
         )
+        if interval_moved:  # fork #88: a date the lower floor reaches may already be recorded or skipped
+            from app.fork.recurring_lifecycle import advance_past_handled
+
+            await advance_past_handled(session, recurring)
 
     if (recurring.amount, recurring.currency) != (old_amount, old_currency):
         # Converted again as on creation, so it follows the edit and one past

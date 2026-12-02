@@ -450,6 +450,7 @@
   "recurringInterval": {
     "label": "Repetir a cada",
     "every": "A cada {{count}} {{unit}}",
+    "everyInline": "a cada {{count}} {{unit}}",
     "unit": {
       "week_one": "semana",
       "week_other": "semanas",

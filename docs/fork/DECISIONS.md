@@ -626,13 +626,21 @@ Decision:
   quarterly; every 6 months: semiannual; every 12 months: yearly). A longer span has none, so no detected item is
   taken as that rule's twin.
 - **Editing**: the interval is a value of the schedule, like the frequency. A change of interval asks "from when?"
-  as any other value change (F-005); the new part starts on the rule's next date from that day, counted from the
-  series' own start, so every-two-years stays on the same years. "Correct the whole series" recomputes the next
-  occurrence from the start date.
+  as any other value change (F-005); the new part starts on the first date of the new spacing counted from the
+  part's own start (every 2 years from 2024 changed to every 3 from mid-2024 continues in 2027). "Correct the whole
+  series" and a plain edit recompute the next occurrence from the start date.
+- **Pointer after a change**: a smaller interval can put a date before the old next occurrence (every 3 years to
+  every year). The next occurrence is then searched from the earlier of the old one and tomorrow, never before kept
+  history, and moves past dates already recorded or skipped; past dates the new rule has are not made overdue. The
+  same holds for a change of frequency or day from a date or for the whole series (F-005 code), where a date could
+  be lost the same way; upstream's plain edit of frequency or day keeps its own rule.
+- **Occurrences list**: without a range it reaches at least the next occurrence, so a date two years ahead can be
+  skipped or recorded early; a part change line reads "every 2 years".
 - **Screen**: "Repeat every [N] years" under the frequency (unit follows the frequency, en and pt-BR); the list and
   the price history read "Every 2 years" when N is more than 1 and upstream's label otherwise.
 - **MCP**: `interval` on the create and update tools for plain and transfer schedules and on change from a date,
-  shown in the preview; upstream's list already reports it.
+  shown in the preview; upstream's list already reports it. The in-app card applies the interval it previewed and
+  says "Every 2 years".
 
 Consequence: one rule projects and generates exactly the occurrences that happen; nothing stored before changes.
 

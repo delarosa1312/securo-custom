@@ -11,10 +11,12 @@ export function unitKey(frequency: string): string {
   return UNITS[frequency] ?? 'month'
 }
 
-/** The list's frequency label: upstream's for every period, "Every 2 years" otherwise. */
-export function frequencyText(t: TFunction, frequency: string, interval: number | undefined, base: string): string {
+/** The list's frequency label: upstream's for every period, "Every 2 years" otherwise ("every 2 years" inline). */
+export function frequencyText(
+  t: TFunction, frequency: string, interval: number | undefined, base: string, inline = false,
+): string {
   if (!interval || interval <= 1) return base
-  return t('fork.recurringInterval.every', {
+  return t(inline ? 'fork.recurringInterval.everyInline' : 'fork.recurringInterval.every', {
     count: interval,
     unit: t(`fork.recurringInterval.unit.${unitKey(frequency)}`, { count: interval }),
   })
