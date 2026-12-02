@@ -38,7 +38,14 @@ function warningTexts(row: DeletionRow, { t, i18n }: ReturnType<typeof useTransl
   })
 }
 
-export function DeletionSection({ title, rows, muted, withAccount }: { title: string; rows: DeletionRow[]; muted?: boolean; withAccount?: boolean }) {
+export function DeletionSection({ title, rows, muted, withAccount, heldKey = `${KEY}.held` }: {
+  title: string
+  rows: DeletionRow[]
+  muted?: boolean
+  withAccount?: boolean
+  /** Where the reasons a row stays are worded (#27 words them for a payoff). */
+  heldKey?: string
+}) {
   const translation = useTranslation()
   const { t } = translation
   const locale = useDisplayLocale()
@@ -64,7 +71,7 @@ export function DeletionSection({ title, rows, muted, withAccount }: { title: st
               {row.note && (
                 <div className="text-[11px]">
                   {row.note_code
-                    ? t(`${KEY}.held.${row.note_code}`, { date: showDate(row.date, dateLocale, true) })
+                    ? t(`${heldKey}.${row.note_code}`, { date: showDate(row.date, dateLocale, true) })
                     : row.note}
                 </div>
               )}

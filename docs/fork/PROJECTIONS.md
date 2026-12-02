@@ -25,6 +25,7 @@ where "Kept differences" below says otherwise.
 | --- | --- |
 | Posted rows | on their date, at the full amount, including transfer legs and rows excluded from P&L (they move a balance even when they stay out of income and expense bars) |
 | Pending rows and future-dated posted rows (installments, rows generated ahead) | on their own date, even when a bill date or a reporting date lists them later; one dated today or earlier is not in the balance yet and counts tomorrow, the first projected day |
+| An installment purchase paid off (#27) | the payment is a posted row on the day paid, at the amount paid (a discount is simply a smaller row); the parcels removed count nowhere. On a card it joins the bill open on that day, so in accrual mode it is due with that bill, even when the bill holding the earlier parcels has closed and is not due yet |
 | Recurring occurrences | on their date while the rule is active, from the day after today; one dated today or earlier counts only once it is a row (Q12), in balances, month totals and budgets alike; an occurrence that already exists as a row counts once, as that row. F-005: a skipped occurrence never counts; one edited on its own counts as its row (its amount, its date); a series changed from a date on counts each part on its own dates; a deleted series counts nowhere |
 | Rules treated as transfers ("Investments", one account only) | move the balance on their date; never in income and expense bars |
 | Rules on a closed account, rules in an ignored category, ignored rows | never |
@@ -191,7 +192,7 @@ recurring 100, remaining 460.
 
 - `backend/tests/fork/test_projection_reconciliation.py`: one synthetic base plus one component at a time; every
   view read at the same seven dates, all accounts and checking only, cash and accrual mode (F-005 adds skipped,
-  edited, split and deleted series). `MOVES` lists what each
+  edited, split and deleted series; #27 adds a payoff with a discount and one on a card whose bill has closed). `MOVES` lists what each
   component should do; `LEFT_OUT` and `CASH_FLOW_BILL_DATE` list the kept differences above. `_projection_data.py` builds the components,
   `_projection_views.py` reads the views.
 - Exchange rates (#20): `test_fx_reconciliation.py` (three currencies with moving rates, a cross-currency transfer

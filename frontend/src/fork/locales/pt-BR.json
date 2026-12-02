@@ -359,5 +359,36 @@
     "title_other": "{{description}}: {{count}} parcelas",
     "recorded_one": "{{count}} de {{total}} parcelas registrada no Securo.",
     "recorded_other": "{{count}} de {{total}} parcelas registradas no Securo."
+  },
+  "installmentPayoff": {
+    "action": "Quitar parcelas restantes",
+    "title": "Quitar parcelas restantes",
+    "paidOn": "Pago em",
+    "amount": "Valor pago",
+    "invalidAmount": "Informe um valor maior que zero, com até duas casas decimais.",
+    "hint_one": "A parcela {{parcels}} é de {{total}}. Informe menos se teve desconto.",
+    "hint_other": "As parcelas {{parcels}} somam {{total}}. Informe menos se teve desconto.",
+    "range": "{{from}} a {{to}}",
+    "removed": "Removidas",
+    "after_one": "Depois: {{description}} {{parcel}}, {{count}} cobrança totalizando {{total}}.",
+    "after_other": "Depois: {{description}} {{parcel}}, {{count}} cobranças totalizando {{total}}.",
+    "before_one": "A parcela {{parcels}} não muda.",
+    "before_other": "As parcelas {{parcels}} não mudam.",
+    "confirm": "Quitar",
+    "done": "Parcelas quitadas",
+    "paymentWarning": {
+      "group_split": "Dividida com um grupo: as partes acompanham o valor pago."
+    },
+    "lead": "{{description}} em {{account}}.",
+    "leadNoAccount": "{{description}}.",
+    "body": "A parcela {{parcel}} é lançada com o valor pago; as parcelas depois dela que ainda estão por vir são removidas.",
+    "bodyNothingRemoved": "A parcela {{parcel}} é lançada com o valor pago. Nenhuma parcela depois dela ainda está por vir.",
+    "futureDate": "A data do pagamento não pode ser depois de hoje.",
+    "beforePurchase": "A data do pagamento não pode ser antes da data da compra.",
+    "held": {
+      "posted": "Lançada, então fica.",
+      "paid": "Marcada como paga, então fica. Exclua-a sozinha se a quitação também a cobre.",
+      "past_dated": "Data {{date}}, hoje ou antes: pode já estar numa fatura, então fica. Exclua-a sozinha se a quitação também a cobre."
+    }
   }
 }
