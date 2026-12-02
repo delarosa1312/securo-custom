@@ -23,6 +23,7 @@ from app.schemas.forecast import (
 from app.core.config import get_settings
 from app.fork.available_balance import counts_as_available, left_out_account_ids
 from app.fork import predictive_scheduled as fork_scheduled
+from app.fork import predictive_commitments as fork_commitments
 from app.fork.recurring_transfers import predictive_view
 from app.fork.discretionary_estimate_hooks import PredictiveEstimate
 from app.fork.discretionary_estimate_service import running_installment_series
@@ -149,6 +150,8 @@ async def generate_cashflow_forecast(
     include_discretionary_burn: bool = True,
     reference_date: Optional[date] = None,
     user_id: Optional[uuid.UUID] = None,  # fork F-003: the budgets estimate reads the user's budgets
+    include_detected: bool = True,  # fork #84
+    explain: bool = False,  # fork #84
 ) -> CashflowForecastResponse:
     """Generate day-by-day predictive cashflow simulation and liquidity runway metrics."""
     # The workspace's own calendar, like the account balances and dashboard,
@@ -240,8 +243,8 @@ async def generate_cashflow_forecast(
 
     # Manual recurrings follow the same schedule the dashboard projects:
     # frequency, end date, intended day and weekend adjustment all apply.
-    # {date: [(name, direction, amount)]}
-    manual_events: dict[date, list[tuple[str, FlowDirectionEnum, Decimal]]] = {}
+    # {date: [(name, direction, amount, source)]}
+    manual_events: dict[date, list[tuple[str, FlowDirectionEnum, Decimal, str]]] = {}
     # What each manual rule looks like to the detector, to drop detected
     # patterns that are the same bill under another payee name.
     manual_rules: list[dict] = []
@@ -288,7 +291,7 @@ async def generate_cashflow_forecast(
             if (r.id, occ_date) in materialized:  # fork F-006
                 continue
             manual_events.setdefault(occ_date, []).append(
-                (r.description or "Scheduled Recurring", direction, amount)
+                (r.description or "Scheduled Recurring", direction, amount, fork_commitments.rule_source(r))
             )
 
     # Detected items: [(name, direction, amount, next_date, cadence)]
@@ -298,7 +301,7 @@ async def generate_cashflow_forecast(
     # labelled pending. Pending inflows are left out, so a late paycheck
     # cannot hide a shortfall. Lapsed items have stopped and stay out.
     schedule_items = []
-    for item in detected_res.items:
+    for item in detected_res.items if include_detected else ():  # fork #84
         if any(_matches_manual_rule(item, rule) for rule in manual_rules):
             continue
         if item.status == SubscriptionStatusEnum.PENDING:
@@ -317,6 +320,7 @@ async def generate_cashflow_forecast(
                 item.next_expected_date,
                 item.cadence,
                 item.normalized_key.lower(),
+                fork_commitments.detected_source(item.status == SubscriptionStatusEnum.PENDING),
             )
         )
 
@@ -391,6 +395,7 @@ async def generate_cashflow_forecast(
     unconverted_currencies.update(fork_burn.unconverted_currencies)
 
     # 5. Day-by-day simulation loop
+    explanation = fork_commitments.Explanation(explain, include_detected)
     daily_points: list[DailyForecastPoint] = []
     current_balance = starting_liquid_balance
     lowest_balance = starting_liquid_balance
@@ -412,12 +417,13 @@ async def generate_cashflow_forecast(
 
         # Find recurring items matching today
         day_items = list(manual_events.get(sim_date, []))
-        for name, direction, amount, anchor, cadence, name_key in schedule_items:
+        for name, direction, amount, anchor, cadence, name_key, source in schedule_items:
             if _date_matches_cadence(sim_date, anchor, cadence) and not scheduled.covers(
                 name_key, direction, sim_date, cadence, _names_match,  # fork F-006
             ):
-                day_items.append((name, direction, amount))
-        for name, direction, amount in day_items:
+                day_items.append((name, direction, amount, source))
+        explanation.day([(src, way == FlowDirectionEnum.INFLOW, amt) for _, way, amt, src in day_items])
+        for name, direction, amount, _source in day_items:
             if direction == FlowDirectionEnum.INFLOW:
                 day_inflow += amount
                 day_events.append(f"+{amount:.2f} {name}")
@@ -480,8 +486,13 @@ async def generate_cashflow_forecast(
         unconverted_currencies=sorted(unconverted_currencies),
     )
 
-    return fork_burn.attach(CashflowForecastResponse(
-        workspace_id=workspace_id,
-        summary=summary,
-        daily_trajectory=daily_points,
-    ))
+    return await explanation.attach(  # fork #84
+        session, workspace_id, today, accounts,
+        lambda rule: fork_scheduled.rule_counts(rule, covered, ignored_categories, cards),
+        base_currency, convert_or_none,
+        fork_burn.attach(CashflowForecastResponse(
+            workspace_id=workspace_id,
+            summary=summary,
+            daily_trajectory=daily_points,
+        )),
+    )
