@@ -24,6 +24,7 @@ from app.fork.recurring_amounts import bounded_destination_amount
 from app.models.recurring_transaction import RecurringTransaction
 from app.schemas.recurring_transaction import RecurringTransactionUpdate
 from app.services.recurring_transaction_service import RecurringConflictError
+from mcp_server.tools.fork_recurring_fields import INTERVAL_FIELD
 from mcp_server.auth import CallContext
 from mcp_server.registry import tool
 from mcp_server.tools._helpers import num, parse_date, parse_uuid, resolve_workspace_id
@@ -78,6 +79,7 @@ def _target(rec: RecurringTransaction) -> dict[str, Any]:
         "currency": rec.currency,
         "type": rec.type,
         "frequency": rec.frequency,
+        "interval": rec.interval,
         "next_occurrence": rec.next_occurrence.isoformat(),
         "end_date": rec.end_date.isoformat() if rec.end_date else None,
         "is_active": bool(rec.is_active),
@@ -366,6 +368,7 @@ _CHANGE_FIELDS = {
     "destination_amount": {"type": "number", "exclusiveMinimum": 0},
     "category_id": _ID,
     "frequency": {"type": "string", "enum": ["weekly", "biweekly", "monthly", "quarterly", "semiannual", "yearly"]},
+    "interval": INTERVAL_FIELD,  # #88
     "day_of_month": {"type": "integer", "minimum": 1, "maximum": 31},
     "weekend_adjustment": {"type": "string", "enum": ["none", "previous_friday", "next_monday"]},
 }

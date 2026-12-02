@@ -446,5 +446,23 @@
     "twin": "Another purchase in this list has the same parcels at the same amounts: the file may have been imported twice. Apply only one of them.",
     "duplicateRefused": "A parcel of this purchase is already in Securo, so it was not applied. The list is up to date now.",
     "recognizedEstimate": "{{count}} of {{total}} parcels in Securo, {{amount}} total (estimated)"
+  },
+  "recurringInterval": {
+    "label": "Repeat every",
+    "every": "Every {{count}} {{unit}}",
+    "unit": {
+      "week_one": "week",
+      "week_other": "weeks",
+      "twoWeeks_one": "two weeks",
+      "twoWeeks_other": "periods of two weeks",
+      "month_one": "month",
+      "month_other": "months",
+      "quarter_one": "quarter",
+      "quarter_other": "quarters",
+      "halfYear_one": "half year",
+      "halfYear_other": "half years",
+      "year_one": "year",
+      "year_other": "years"
+    }
   }
 }

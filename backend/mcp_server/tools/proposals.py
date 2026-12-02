@@ -83,6 +83,7 @@ from mcp_server.auth import CallContext
 from mcp_server.registry import tool
 from mcp_server.tools.fork_end_date import CLEAR_END_DATE_FIELD, refuse_end_date_and_clear  # fork #36
 from mcp_server.tools.fork_recurring_fields import AUTO_GENERATE_FIELD, catch_up_preview  # fork #87
+from mcp_server.tools.fork_recurring_fields import INTERVAL_FIELD, interval_refusal  # fork #88
 from mcp_server.tools._helpers import (
     like_literal,
     num,
@@ -1149,6 +1150,7 @@ async def propose_create_transaction(
             "amount": {"type": "number", "exclusiveMinimum": 0},
             "type": {"type": "string", "enum": ["debit", "credit"]},
             "frequency": {"type": "string", "enum": ["weekly", "biweekly", "monthly", "quarterly", "semiannual", "yearly"]},
+            "interval": INTERVAL_FIELD,  # fork #88
             "weekend_adjustment": {
                 "type": "string",
                 "enum": ["none", "previous_friday", "next_monday"],
@@ -1187,10 +1189,13 @@ async def propose_create_recurring_transaction(
     currency: str | None = None,
     category_lines: dict[str, Any] | None = None,
     auto_generate: bool = True,  # fork #87
+    interval: int = 1,  # fork #88
     apply: bool = False,
 ) -> dict[str, Any]:
     if frequency not in get_args(RecurringFrequency):  # fork #87: REST refuses it too
         return {"error": f"unknown frequency: {frequency!r}"}
+    if refused := interval_refusal(interval):  # fork #88
+        return refused
     if frequency in ("monthly", "quarterly", "semiannual") and not day_of_month:
         return {"error": "day_of_month is required for monthly, quarterly, or semiannual frequency"}
     ws_id = await resolve_workspace_id(session, ctx)
@@ -1238,6 +1243,7 @@ async def propose_create_recurring_transaction(
             "currency": resolved_currency,
             "type": type,
             "frequency": frequency,
+            "interval": int(interval),  # fork #88
             "weekend_adjustment": weekend_adjustment,
             "day_of_month": int(day_of_month) if day_of_month else None,
             "start_date": target_start.isoformat(),
@@ -1267,6 +1273,7 @@ async def propose_create_recurring_transaction(
                 currency=resolved_currency,
                 type=type,
                 frequency=frequency,
+                interval=int(interval),  # fork #88
                 weekend_adjustment=weekend_adjustment,
                 day_of_month=int(day_of_month) if day_of_month else None,
                 start_date=target_start,
@@ -1299,6 +1306,7 @@ async def propose_create_recurring_transaction(
             "description": {"type": "string", "minLength": 1, "maxLength": 500},
             "amount": {"type": "number", "exclusiveMinimum": 0},
             "frequency": {"type": "string", "enum": ["weekly", "biweekly", "monthly", "quarterly", "semiannual", "yearly"]},
+            "interval": INTERVAL_FIELD,  # fork #88
             "weekend_adjustment": {
                 "type": "string",
                 "enum": ["none", "previous_friday", "next_monday"],
@@ -1332,9 +1340,12 @@ async def propose_update_recurring_transaction(
     category_id: str | None = None,
     is_active: bool | None = None,
     auto_generate: bool | None = None,  # fork #87
+    interval: int | None = None,  # fork #88
     apply: bool = False,
 ) -> dict[str, Any]:
     if refused := refuse_end_date_and_clear(end_date, clear_end_date):  # fork #36
+        return refused
+    if refused := interval_refusal(interval):  # fork #88
         return refused
     ws_id = await resolve_workspace_id(session, ctx)
     rid = parse_uuid(recurring_id)
@@ -1367,6 +1378,8 @@ async def propose_update_recurring_transaction(
         changes["amount"] = float(amount)
     if frequency is not None:
         changes["frequency"] = frequency
+    if interval is not None:  # fork #88
+        changes["interval"] = int(interval)
     if weekend_adjustment is not None:
         changes["weekend_adjustment"] = weekend_adjustment
     if day_of_month is not None:
@@ -1396,6 +1409,7 @@ async def propose_update_recurring_transaction(
             "amount": num(rt.amount),
             "currency": rt.currency,
             "frequency": rt.frequency,
+            "interval": rt.interval,  # fork #88
             "weekend_adjustment": rt.weekend_adjustment,
             "day_of_month": rt.day_of_month,
             "end_date": rt.end_date.isoformat() if rt.end_date else None,  # fork #36
@@ -1415,6 +1429,8 @@ async def propose_update_recurring_transaction(
             update_data["amount"] = Decimal(str(changes["amount"]))
         if "frequency" in changes:
             update_data["frequency"] = changes["frequency"]
+        if "interval" in changes:  # fork #88
+            update_data["interval"] = changes["interval"]
         if "weekend_adjustment" in changes:
             update_data["weekend_adjustment"] = changes["weekend_adjustment"]
         if "day_of_month" in changes:

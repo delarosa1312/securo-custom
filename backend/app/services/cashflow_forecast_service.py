@@ -23,6 +23,7 @@ from app.schemas.forecast import (
 from app.core.config import get_settings
 from app.fork.available_balance import counts_as_available, left_out_account_ids
 from app.fork import predictive_scheduled as fork_scheduled
+from app.fork import recurring_interval as fork_interval  # fork #88
 from app.fork.recurring_transfers import predictive_view
 from app.fork.discretionary_estimate_hooks import PredictiveEstimate
 from app.services import account_service, recurring_detector_service
@@ -263,7 +264,7 @@ async def generate_cashflow_forecast(
                 else "",
                 "direction": direction,
                 "amount": amount,
-                "cadence": _FREQUENCY_TO_CADENCE.get(r.frequency),
+                "cadence": fork_interval.cadence(r.frequency, r.interval, _FREQUENCY_TO_CADENCE),  # fork #88
                 "account_id": r.account_id,
                 "category_id": r.category_id,
             }
@@ -281,6 +282,7 @@ async def generate_cashflow_forecast(
             range_end=end_date + timedelta(days=1),
             intended_day=r.day_of_month or r.start_date.day,
             weekend_adjustment=r.weekend_adjustment,
+            interval=r.interval,  # fork #88
         )
         for occ_date in occurrences:
             if (r.id, occ_date) in materialized:  # fork F-006

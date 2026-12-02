@@ -91,7 +91,7 @@ def nominal_dates(rec: RecurringTransaction, start: date, end: date, limit: int 
             found.append(current)
             if len(found) >= limit:
                 break
-        current = _advance_date(current, rec.frequency, intended_day=day)
+        current = _advance_date(current, rec.frequency, intended_day=day, interval=rec.interval)
     return found
 
 

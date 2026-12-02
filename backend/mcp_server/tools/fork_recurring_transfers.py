@@ -25,7 +25,7 @@ from mcp_server.auth import CallContext
 from mcp_server.registry import tool
 from mcp_server.tools._helpers import num, parse_date, parse_uuid, resolve_workspace_id
 from mcp_server.tools.fork_end_date import CLEAR_END_DATE_FIELD, refuse_end_date_and_clear
-from mcp_server.tools.fork_recurring_fields import AUTO_GENERATE_FIELD, catch_up_preview
+from mcp_server.tools.fork_recurring_fields import AUTO_GENERATE_FIELD, INTERVAL_FIELD, catch_up_preview, interval_refusal
 from mcp_server.tools.proposals import _APPLY_FIELD, _PROPOSAL_PREFACE, _can_apply
 
 _FREQUENCY = {"type": "string", "enum": ["weekly", "biweekly", "monthly", "quarterly", "semiannual", "yearly"]}
@@ -78,6 +78,7 @@ def _amount(value: Any) -> Decimal:
             "to_account_id": {"type": "string", "format": "uuid"},
             "destination_amount": {"type": "number", "exclusiveMinimum": 0},
             "frequency": _FREQUENCY,
+            "interval": INTERVAL_FIELD,
             "weekend_adjustment": {**_WEEKEND, "default": "none"},
             "day_of_month": {
                 "type": "integer", "minimum": 1, "maximum": 31,
@@ -109,8 +110,11 @@ async def propose_create_recurring_transfer(
     start_date: str | None = None,
     end_date: str | None = None,
     auto_generate: bool = True,
+    interval: int = 1,
     apply: bool = False,
 ) -> dict[str, Any]:
+    if refused := interval_refusal(interval):
+        return refused
     if frequency in ("monthly", "quarterly", "semiannual") and not day_of_month:
         return {"error": "day_of_month is required for monthly, quarterly, or semiannual frequency"}
     ws_id = await resolve_workspace_id(session, ctx)
@@ -129,6 +133,7 @@ async def propose_create_recurring_transfer(
                 "currency": source.currency,
                 "type": "debit",
                 "frequency": frequency,
+                "interval": int(interval),
                 "weekend_adjustment": weekend_adjustment,
                 "day_of_month": int(day_of_month) if day_of_month else None,
                 "start_date": start,
@@ -155,6 +160,7 @@ async def propose_create_recurring_transfer(
             "destination_amount": num(data.destination_amount),
             "destination_currency": destination.currency,
             "frequency": data.frequency,
+            "interval": data.interval,
             "weekend_adjustment": data.weekend_adjustment,
             "day_of_month": data.day_of_month,
             "start_date": data.start_date.isoformat(),
@@ -194,6 +200,7 @@ async def propose_create_recurring_transfer(
             "to_account_id": {"type": "string", "format": "uuid"},
             "destination_amount": {"type": "number", "exclusiveMinimum": 0},
             "frequency": _FREQUENCY,
+            "interval": INTERVAL_FIELD,
             "weekend_adjustment": _WEEKEND,
             "day_of_month": {"type": "integer", "minimum": 1, "maximum": 31},
             "end_date": {"type": "string", "format": "date"},
@@ -225,9 +232,10 @@ async def propose_update_recurring_transfer(
     clear_end_date: bool = False,
     is_active: bool | None = None,
     auto_generate: bool | None = None,
+    interval: int | None = None,
     apply: bool = False,
 ) -> dict[str, Any]:
-    if refused := refuse_end_date_and_clear(end_date, clear_end_date):
+    if refused := refuse_end_date_and_clear(end_date, clear_end_date) or interval_refusal(interval):
         return refused
     ws_id = await resolve_workspace_id(session, ctx)
     rec_uuid = _uuid_or_none(recurring_id)
@@ -263,7 +271,7 @@ async def propose_update_recurring_transfer(
         changes["destination_amount"] = float(destination_amount)
         update["destination_amount"] = _amount(destination_amount)
     for key, value in (
-        ("frequency", frequency), ("weekend_adjustment", weekend_adjustment),
+        ("frequency", frequency), ("interval", interval), ("weekend_adjustment", weekend_adjustment),
         ("day_of_month", day_of_month), ("is_active", is_active), ("auto_generate", auto_generate),
     ):
         if value is not None:
@@ -296,6 +304,7 @@ async def propose_update_recurring_transfer(
             "to_account_id": str(rec.destination_account_id),
             "destination_amount": num(rec.destination_amount),
             "frequency": rec.frequency,
+            "interval": rec.interval,
             "weekend_adjustment": rec.weekend_adjustment,
             "day_of_month": rec.day_of_month,
             "end_date": rec.end_date.isoformat() if rec.end_date else None,

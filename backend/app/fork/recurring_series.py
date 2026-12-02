@@ -55,8 +55,8 @@ from app.schemas.recurring_transaction import RecurringTransactionCreate, Recurr
 
 # Fields whose change moves the rows' dates; only the first two move the nominal dates (skips,
 # the ledger and the split's first occurrence are nominal).
-DATE_FIELDS = ("frequency", "day_of_month", "weekend_adjustment")
-NOMINAL_FIELDS = ("frequency", "day_of_month")
+DATE_FIELDS = ("frequency", "interval", "day_of_month", "weekend_adjustment")
+NOMINAL_FIELDS = ("frequency", "interval", "day_of_month")
 # Fields a split may change (the rest belongs to the series: start, end, activity).
 CHANGEABLE = (
     "description", "amount", "currency", "type", "account_id", "destination_account_id",
@@ -103,7 +103,7 @@ def pointer_floor(rec: RecurringTransaction, impact: Impact, pointer: date, toda
 
 
 def move_pointer_back(rec: RecurringTransaction, floor: date) -> None:
-    upcoming = nominal_dates(rec, floor, floor + timedelta(days=800), limit=1)
+    upcoming = nominal_dates(rec, floor, floor + timedelta(days=800 * rec.interval), limit=1)
     if upcoming and upcoming[0] < rec.next_occurrence:
         rec.next_occurrence = upcoming[0]
 
@@ -172,12 +172,21 @@ def _successor_payload(
         # Keep the intended day (a 31st stays a 31st after a short month).
         kept = intended_day(rec) if rec.frequency not in ("weekly", "biweekly") else from_date.day
         day_of_month = changes.get("day_of_month") or kept
-    if any(key in changes and changes[key] != getattr(rec, key) for key in NOMINAL_FIELDS):
+    moved = [key for key in NOMINAL_FIELDS if key in changes and changes[key] != getattr(rec, key)]
+    if moved == ["interval"]:
+        # #88: same rule, another spacing: the successor starts on the rule's next date (a yearly rule keeps
+        # its month), then repeats every new interval from there.
+        from app.services.recurring_transaction_service import _first_occurrence_on_or_after
+
+        start = _first_occurrence_on_or_after(rec.start_date, rec.frequency, intended_day(rec), from_date)
+        if rec.end_date and start > rec.end_date:
+            raise ValueError(NO_OCCURRENCE_LEFT)
+    elif moved:
         start = first_on_rule(frequency, day_of_month or from_date.day, from_date)
         if rec.end_date and start > rec.end_date:
             raise ValueError(NO_OCCURRENCE_LEFT)
     else:
-        upcoming = nominal_dates(rec, from_date, from_date + timedelta(days=400), limit=1)
+        upcoming = nominal_dates(rec, from_date, from_date + timedelta(days=400 * rec.interval), limit=1)
         if not upcoming:
             raise ValueError(NO_OCCURRENCE_LEFT)
         start = upcoming[0]
@@ -205,7 +214,7 @@ def _successor_payload(
     values = {
         key: changes.get(key, getattr(rec, key))
         for key in (
-            "description", "amount", "currency", "type", "frequency", "weekend_adjustment",
+            "description", "amount", "currency", "type", "frequency", "interval", "weekend_adjustment",
             "account_id", "destination_account_id", "destination_amount", "category_id",
             "auto_generate",
         )
@@ -263,6 +272,7 @@ async def _create_successor(
         currency=data.currency,
         type=data.type,
         frequency=data.frequency,
+        interval=data.interval,
         weekend_adjustment=data.weekend_adjustment,
         day_of_month=data.day_of_month,
         start_date=data.start_date,
@@ -383,7 +393,7 @@ async def change_from(
     successor = await _create_successor(session, rec, payload, active=was_active)
     today = current_day(rec)
     floor = max(successor.start_date, pointer_floor(rec, impact, old_pointer, today) if remove else old_pointer)
-    upcoming = nominal_dates(successor, floor, floor + timedelta(days=800), limit=1)
+    upcoming = nominal_dates(successor, floor, floor + timedelta(days=800 * successor.interval), limit=1)
     successor.next_occurrence = upcoming[0] if upcoming else floor
     if successor.end_date and successor.next_occurrence > successor.end_date:
         successor.is_active = False
@@ -599,7 +609,7 @@ async def restore(
             missed[part.id] = await _missed_while_deleted(session, part, today)
     skipped = sorted(day for days in missed.values() for day in days)
     if preview:
-        upcoming = nominal_dates(head, today + timedelta(days=1), today + timedelta(days=800), limit=1)
+        upcoming = nominal_dates(head, today + timedelta(days=1), today + timedelta(days=800 * head.interval), limit=1)
         nxt = upcoming[0] if upcoming and head.active_before_delete else None
         await session.commit()  # nothing was written: ends the transaction, releasing the row locks
         return RestorePlan([], skipped, nxt)
