@@ -7,6 +7,7 @@ from typing import Annotated, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.core.money import bounded_money
+from app.fork.recurring_amounts import DestinationAmount  # fork #43
 from app.schemas.transaction_category_line import (
     TransactionCategoryLineRead,
     TransactionCategoryLinesInput,
@@ -30,7 +31,7 @@ class RecurringTransactionCreate(BaseModel):
     account_id: uuid.UUID
     # Fork F-004: a transfer schedule from account_id to this account.
     destination_account_id: Optional[uuid.UUID] = None
-    destination_amount: Optional[Decimal] = Field(default=None, gt=0)
+    destination_amount: DestinationAmount = None  # fork #43: upstream's amount bounds
     category_id: Optional[uuid.UUID] = None
     skip_first: bool = False  # Set true when first occurrence already created as a transaction
     auto_generate: bool = True  # Materialize occurrences; when false, wait for the real charge
@@ -60,7 +61,7 @@ class RecurringTransactionUpdate(BaseModel):
     account_id: Optional[uuid.UUID] = None
     # Fork F-004: an explicit null turns a transfer schedule back into a plain one.
     destination_account_id: Optional[uuid.UUID] = None
-    destination_amount: Optional[Decimal] = Field(default=None, gt=0)
+    destination_amount: DestinationAmount = None  # fork #43: upstream's amount bounds
     category_id: Optional[uuid.UUID] = None
     is_active: Optional[bool] = None
     auto_generate: Optional[bool] = None
