@@ -8,6 +8,7 @@ from app.services import cashflow_forecast_service, recurring_detector_service
 from mcp_server.auth import CallContext
 from mcp_server.registry import tool
 from mcp_server.tools._helpers import resolve_workspace_id
+from app.fork.predictive_commitments_schemas import INCLUDE_DETECTED_HELP, MCP_FORECAST_NOTE, SOURCE_HELP  # fork #84
 
 
 def _serialize_forecast(r: Any) -> dict[str, Any]:
@@ -22,13 +23,16 @@ def _serialize_forecast(r: Any) -> dict[str, Any]:
         "Simulates day-by-day predictive cashflow and calculates liquidity runway and shortfall risk over 30, 60, or 90 days. "
         # Fork F-006: what it covers, unlike get_cash_flow (docs/fork/PROJECTIONS.md).
         "Covers only accounts included in the available balance plus credit card spending (not card debt already "
-        "owed), in the workspace currency, without open invoices, so it can differ from get_cash_flow."
+        "owed), in the workspace currency, without open invoices, so it can differ from get_cash_flow. "
+        + MCP_FORECAST_NOTE  # fork #84
     ),
     parameters={
         "type": "object",
         "properties": {
-            "horizon_days": {"type": "integer", "minimum": 7, "maximum": 365, "default": 90, "description": "Forecast horizon in days (e.g. 30, 60, 90)"},
+            "horizon_days": {"type": "integer", "minimum": 7, "maximum": 730, "default": 90, "description": "Forecast horizon in days (e.g. 30, 60, 90; 365 is 12 months, 730 is 24 months)"},  # fork #84
             "include_discretionary": {"type": "boolean", "default": True, "description": "Whether to include 90-day average baseline discretionary burn"},
+            "include_detected": {"type": "boolean", "default": True, "description": INCLUDE_DETECTED_HELP},  # fork #84
+            "explain": {"type": "boolean", "default": False, "description": "Add each event's source: " + SOURCE_HELP},  # fork #84
         },
         "additionalProperties": False,
     },
@@ -40,6 +44,8 @@ async def get_cashflow_forecast(
     ctx: CallContext,
     horizon_days: int = 90,
     include_discretionary: bool = True,
+    include_detected: bool = True,  # fork #84
+    explain: bool = False,  # fork #84
 ) -> dict[str, Any]:
     ws_id = await resolve_workspace_id(session, ctx)
     forecast = await cashflow_forecast_service.generate_cashflow_forecast(
@@ -48,6 +54,8 @@ async def get_cashflow_forecast(
         horizon_days=int(horizon_days),
         include_discretionary_burn=include_discretionary,
         user_id=ctx.user_id,  # fork F-003
+        include_detected=bool(include_detected),  # fork #84
+        explain=bool(explain),  # fork #84
     )
     return _serialize_forecast(forecast)
 

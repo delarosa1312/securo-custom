@@ -33,7 +33,13 @@ _METHOD_HELP = (
     "up to 12 months; predictive: debits of the last 90 days / 90); mean, median (of monthly totals), "
     "trimmed_mean (without the highest and lowest 20% of months) = estimates of spending no schedule or "
     "budget covers, from the last lookback_months complete months, added as spending on top of the "
-    "scheduled rows; fixed = fixed_amount per month; budgets = the remaining budgets only."
+    "scheduled rows; fixed = fixed_amount per month; budgets = the remaining budgets only. "
+    # #84: what a chosen method's monthly amount covers (D-016).
+    "A chosen method's amount covers every category not excluded, not one envelope: in the current month, "
+    "spending already posted and pending or future-dated one-off rows in those categories come off it (never "
+    "below zero); recurring rules and parcels of an installment series with parcels still to come as rows do not (other parcels do). To scope it, exclude the categories it should "
+    "not cover (for example taxes or appliances) or mark a row 'Leave out of forecasts'. Pause a provision rule "
+    "the estimate already covers, or it counts twice."
 )
 
 
@@ -81,7 +87,7 @@ async def get_forecast_settings(*, session: AsyncSession, ctx: CallContext) -> d
         "properties": {
             "view": {"type": "string", "enum": ["cash_flow", "predictive"], "default": "cash_flow"},
             "months": {"type": "integer", "minimum": 1, "maximum": 24, "default": 6},
-            "horizon_days": {"type": "integer", "minimum": 7, "maximum": 365, "default": 90},
+            "horizon_days": {"type": "integer", "minimum": 7, "maximum": 730, "default": 90},
             "budget_forecast": {"type": "boolean", "default": False},
             "method": {"type": "string", "enum": list(METHODS)},
             "lookback_months": {"type": "integer", "minimum": MIN_LOOKBACK_MONTHS, "maximum": MAX_LOOKBACK_MONTHS},
