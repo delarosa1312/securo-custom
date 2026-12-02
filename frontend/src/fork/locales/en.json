@@ -446,5 +446,118 @@
     "twin": "Another purchase in this list has the same parcels at the same amounts: the file may have been imported twice. Apply only one of them.",
     "duplicateRefused": "A parcel of this purchase is already in Securo, so it was not applied. The list is up to date now.",
     "recognizedEstimate": "{{count}} of {{total}} parcels in Securo, {{amount}} total (estimated)"
+  },
+  "ledger": {
+    "summary": {
+      "title": "Summary",
+      "confirmed": "Confirmed",
+      "projected": "Projected",
+      "account": "Account",
+      "invoices": "Invoices (no account yet)",
+      "figure": "Figure",
+      "none": "None"
+    },
+    "figures": {
+      "opening": "Opening balance",
+      "income": "Income",
+      "expense": "Expenses",
+      "transfers_in": "Transfers in",
+      "transfers_out": "Transfers out",
+      "transfers_internal": "Transfers between selected accounts",
+      "other": "Kept out of reports",
+      "adjustment": "Exchange-rate and bank adjustment",
+      "net": "Net",
+      "closing": "Closing balance"
+    },
+    "columns": {
+      "date": "Date",
+      "description": "Description",
+      "account": "Account",
+      "category": "Category",
+      "amount": "Amount",
+      "balance": "Balance",
+      "actions": "Actions"
+    },
+    "opening": "Opening balance on {{date}} (day before)",
+    "due": "due {{date}}",
+    "adjustment": "Exchange-rate and bank adjustment",
+    "adjustmentHelp": "The part of this day's balance no row explains: money in another currency valued at this day's rate, or a bank's own balance.",
+    "empty": "Nothing in this period for these accounts.",
+    "more": "Show more",
+    "hiddenNote_one": "{{count}} row hidden by the filters; balances still count it",
+    "hiddenNote_other": "{{count}} rows hidden by the filters; balances still count them",
+    "refundOf": "Refund: {{description}}",
+    "unskipped": "Occurrence back in the schedule",
+    "badges": {
+      "overdue": "Overdue, counts from tomorrow",
+      "countsFrom": "Overdue, counts from {{date}}",
+      "pending": "Pending",
+      "projected": "Scheduled",
+      "skipped": "Skipped",
+      "invoice": "Expected",
+      "adjustment": "Adjustment",
+      "recurring": "Recurring",
+      "transfer_in": "From {{account}}",
+      "transfer_out": "To {{account}}",
+      "transfer_internal": "Between selected: {{account}}"
+    },
+    "options": {
+      "show": "Show",
+      "shows": {
+        "all": "All rows",
+        "confirmed": "Confirmed",
+        "pending": "Pending",
+        "projected": "Scheduled",
+        "overdue": "Overdue"
+      },
+      "recurring": "Recurring",
+      "recurringValues": {
+        "any": "Recurring: any",
+        "yes": "Recurring only",
+        "no": "Not recurring"
+      },
+      "installments": "Installments",
+      "installmentValues": {
+        "any": "Installments: any",
+        "yes": "Installments only",
+        "no": "No installments"
+      },
+      "transfers": "Transfers",
+      "transferValues": {
+        "any": "Transfers: any",
+        "in": "Transfers in",
+        "out": "Transfers out",
+        "internal": "Between selected"
+      }
+    },
+    "menu": {
+      "label": "Actions for {{description}}",
+      "confirm": "Confirm...",
+      "open": "Open",
+      "installments": "Installments...",
+      "refund": "Record refund",
+      "counterpart": "Open the other side",
+      "delete": "Delete...",
+      "record": "Record...",
+      "link": "Link to a transaction...",
+      "skip": "Skip",
+      "unskip": "Undo skip",
+      "changeFrom": "Change from here...",
+      "end": "End..."
+    },
+    "confirm": {
+      "title": "Confirm transaction",
+      "body": "{{description}}, {{amount}}, becomes posted on the day it was paid.",
+      "expected": "Expected on",
+      "paidOn": "Paid on",
+      "submit": "Confirm",
+      "done": "Transaction confirmed"
+    },
+    "delete": {
+      "title": "Delete transaction?",
+      "body": "{{description}} on {{date}}, {{amount}}. Posted history of other rows stays as it is.",
+      "submit": "Delete"
+    },
+    "view": "Ledger"
   }
 }
