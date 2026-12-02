@@ -526,6 +526,43 @@ Consequence: recognition writes only the installment fields of rows the user pic
 they were. Not done: an import-time column mapping for installment fields (the issue's optional idea); the badge's
 tooltip shows the stored total without saying it is estimated (an upstream component).
 
+## D-029 Predictive forecast: an installment purchase projects only the parcels it has left; detected patterns optional, each event labelled (2026-12-02, #84)
+
+The 2026-12-02 functional review found the predictive forecast (`GET /api/forecast/cashflow`, MCP
+`get_cashflow_forecast`) projecting finished installment purchases as monthly bills, and no way to tell an explicit
+commitment from an inference. Example (synthetic): checking 1,000, 4 x 100 paid 15 Aug to 15 Nov, today 20 Nov,
+90 days: -100 on 15 Dec, 15 Jan and 15 Feb (700 instead of 1,000).
+
+- **A detected installment purchase projects only the parcels it has left.** When every sampled row of a detected
+  pattern (the detector keeps the latest five) is a parcel of one purchase, in sequence (one count, one series id,
+  numbers rising by one; from the parcel fields, or from the marker when #28 has not recognized it: D-026's
+  markers), the pattern projects count minus number occurrences and stops. The number is the purchase's latest
+  parcel dated today or earlier, a pending one included (the detector reads posted rows only; the forecast counts
+  that row tomorrow). A name shared by two purchases, or by a purchase and a bill, keeps upstream's pattern. Every occurrence the walk
+  reaches uses one, also one a pending or future-dated parcel row stands for (that row is the parcel and counts
+  once, as itself). Paid 4 of 4: nothing. 3 of 10 synced and 7 not reported by the bank yet: one a month, seven
+  times. A 1/1 count is a one-off charge (some connectors tag every card charge so), not a parcel.
+- **Upstream's detector and burn are unchanged.** The first build dropped parcels from detection; the deep review
+  showed that put a running bank purchase's history into the burn beside its pending rows (counted twice: a bank
+  parcel has no series id) and lost the parcels a bank had not reported yet. Capping keeps the subscriptions list
+  (`GET /api/forecast/recurring`, `get_recurring_subscriptions`), the burn and the F-003 predictive estimate as
+  they were.
+- **Detected patterns stay in by default** (upstream; coordinator decision B2). `include_detected=false` leaves them
+  out and nothing else changes.
+- **`explain=true`** adds a source to each event (`event_sources` beside `events`; `detected_installment` for a
+  parcel inferred from history) and totals per source (the burn as `estimate`). Without either parameter the body is upstream's. The overdue unrecorded occurrences (count,
+  amounts, oldest date; reported, never counted, Q12) join it in a follow-up on this issue through #85's
+  `overdue_occurrences.summarize_listed`, so the Cash Flow and the forecast report them with one helper.
+- **Horizon up to 730 days** (24 months) in REST and MCP, and in the predictive explanation of the estimate.
+- **A standalone transfer between two included accounts** whose legs cancel on the same day adds nothing to gross
+  inflow and outflow, as a recurring transfer between them already did. Its legs still stand for a detected
+  occurrence of the same name, so the balance never moves.
+
+Consequence: a 4 x 100 purchase fully paid projects nothing; with its last parcel pending on 15 Dec, exactly that
+-100; 3 of 10 synced, 7 more 50s. Known limit, as upstream's `covers()`: a row of the same name within half a
+period (a one-off at the same store) stands for an occurrence, so it also uses up a parcel. Not done: a workspace default for `include_detected` (would need a migration);
+MCP does not enforce the horizon bounds it advertises (upstream's registry passes arguments unchecked; REST does).
+
 ## D-030 Cash Flow summary: overdue pending rows get their own figures (2026-12-02, #85)
 
 Context: upstream seeds the Cash Flow's forward walk with pending rows dated today or earlier but shows them in no
@@ -621,3 +658,37 @@ Decision:
 
 Consequence: an assistant records a bill due later, a transfer and a schedule that waits for the real charge in one
 confirmed call each, with the same results as the screen and REST.
+
+## D-033 A series changed from a date pauses, resumes and ends as one (2026-12-02, #70)
+
+F-005 (D-015) splits a series into parts; #58 refuses the activity and end date of an earlier part, so the row
+menu's Pause (upstream's `PATCH is_active` on the current part) left the earlier part generating and projecting
+while the series read "paused". Coordinator decision for the Personal Workflow Acceptance milestone: build
+whole-series pause and resume, and End before the change date.
+
+- **The series runs while any part runs.** Pause of the current part pauses every part, in upstream's update and
+  commit (one fork hook after the #58 guard). Resume reactivates each part, the current one included, only while it
+  has an occurrence left (`end_date` empty or the pointer at or before it), so a part generation finished, or an End
+  cancelled, stays inactive and bank matching never expects it; no state column. Occurrences that fell while paused
+  are generated on resume, as upstream's resume of a plain series does. Only a change of the series' activity acts
+  (the edit form sends it back with every save). REST, the row menu and MCP behave alike; the MCP update, transfer
+  update, cancel and end previews list the parts in `series_parts`. The earlier part on its own stays refused (#58).
+  A series never split takes upstream's path unchanged.
+- **End** on a date inside an earlier part (refused before as `END_BEFORE_PART`) ends that part on that date (never
+  later than it already ended: the date may fall in a gap before a later part's start) and every later part on that
+  date; a later part then has an end before its start, so it keeps no occurrence and is inactive. Its scheduled
+  rows after the date are offered for deletion like the rest; posted rows stay. Only a date before the first part's
+  start is refused. The End dialog accepts dates from the series' first start, still opens on the current part's
+  start or today (its default never cancels a change to come), and names the first values a date cancels.
+- **The list row** of a split series stays its current part (every action goes there) but reads as the series:
+  Active while any part runs, the earliest next occurrence of a running part, and after an End before a change date
+  the values of the part that still runs. Edit opens the stored current part with the series' activity (the form
+  sends it back on every save). After an End before a change, Edit still opens the current part, whose values no
+  longer run (a known limit: the running part's values are corrected before ending).
+- **Not done:** an End cannot be undone on a split series (the earlier part's shortened end is refused by #58, as an
+  End of a plain series is undone only by editing its end date); "change from a date" recreates the later values.
+
+Options weighed: pausing only the earlier part through a second request from the screen (MCP and REST clients would
+still leave it running), a "paused" column per series (a migration for state the parts already hold), deleting the
+later parts on End (a deletion of a schedule the user did not ask for). Existing series paused before this keep their
+rows as they are: nothing is repaired automatically; such a series now reads Active and Pause stops every part.

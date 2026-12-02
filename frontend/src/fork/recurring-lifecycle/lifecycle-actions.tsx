@@ -13,6 +13,7 @@ import { useRefreshAfterLifecycle } from './format'
 import type { RowAction } from './list-parts'
 import { LinkOccurrenceDialog, OccurrencesDialog, RecordOccurrenceDialog, type OccurrenceTarget } from './occurrence-dialogs'
 import { SeriesActionDialog, type SeriesAction } from './series-dialogs'
+import { seriesParts } from './tabs'
 
 /**
  * Fork F-005: what the Recurring page's row menu opens. The page keeps its own edit form and price
@@ -48,7 +49,12 @@ export function useLifecycleActions({
   })
 
   const handle = (rt: LifecycleRecurring, action: RowAction) => {
-    if (action === 'edit') onEdit(rt)
+    // The row shows the series' state (#70): the form edits the stored part, with the series' activity, which
+    // it sends back on every save (the part's own could pause the series).
+    if (action === 'edit') {
+      const stored = schedules.find((other) => other.id === rt.id)
+      onEdit(stored ? { ...stored, is_active: rt.is_active } : rt)
+    }
     else if (action === 'occurrences') setOccurrencesOf(rt)
     else if (action === 'pause' || action === 'resume') setActive.mutate({ rt, active: action === 'resume' })
     else setSeries({ rt, action })
@@ -74,7 +80,12 @@ export function useLifecycleActions({
       />
       <RecordOccurrenceDialog target={recording?.target ?? null} edit={recording?.edit ?? false} onClose={() => setRecording(null)} />
       <LinkOccurrenceDialog target={linking} onClose={() => setLinking(null)} />
-      <SeriesActionDialog schedule={series?.rt ?? null} action={series?.action ?? null} onClose={() => setSeries(null)} />
+      <SeriesActionDialog
+        schedule={series?.rt ?? null}
+        action={series?.action ?? null}
+        partStarts={series ? seriesParts(series.rt, schedules).map((part) => part.start_date) : undefined}
+        onClose={() => setSeries(null)}
+      />
       <ChangeFromDialog
         schedule={scope?.rt ?? null}
         plan={scope?.plan ?? null}
