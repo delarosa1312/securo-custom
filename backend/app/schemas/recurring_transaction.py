@@ -23,7 +23,7 @@ class RecurringTransactionCreate(BaseModel):
     amount: Decimal
     currency: str = "USD"
     type: str  # debit, credit
-    frequency: str  # weekly, biweekly, monthly, quarterly, semiannual, yearly
+    frequency: RecurringFrequency  # fork #87: an unknown value ran monthly
     weekend_adjustment: WeekendAdjustment = "none"
     day_of_month: Optional[DayOfMonth] = None
     start_date: _Date
