@@ -41,10 +41,37 @@ def cadence(frequency: str, interval: int, by_frequency: dict):
     return None
 
 
-def pointer_floor(previous: date, today: date) -> date:
-    """Where the next occurrence is searched from after the interval changes: a smaller interval can put
-    a date before the old pointer (every 3 years to every year), and it is still to come."""
-    return min(previous, today + timedelta(days=1))
+Rule = tuple  # (start_date, frequency, intended day, interval)
+
+
+def pointer_floor(previous: date, today: date, old: Rule, new: Rule) -> date:
+    """Where the next occurrence is searched from after the dates change: a smaller interval can put a
+    date before the old pointer (every 3 years to every year), and it is still to come. Never inside the
+    period of the old rule's last date before its pointer: that one is covered, even when a bank charge
+    matched it early and left no ledger row."""
+    floor = min(previous, today + timedelta(days=1))
+    covered = last_before(old, previous)
+    if covered is None:
+        return floor
+    from app.services.recurring_transaction_service import _advance_date
+
+    return max(floor, _advance_date(covered, new[1], intended_day=new[2], interval=new[3]))
+
+
+def last_before(rule: Rule, pointer: date) -> Optional[date]:
+    from app.services.recurring_transaction_service import get_occurrences_in_range
+
+    start, frequency, day, interval = rule
+    if pointer <= start:
+        return None
+    dates = get_occurrences_in_range(start, frequency, None, start, pointer, intended_day=day, interval=interval)
+    before = [d for d in dates if d < pointer]
+    return before[-1] if before else None
+
+
+def rule_of(rec) -> Rule:
+    weekly = rec.frequency in ("weekly", "biweekly")
+    return (rec.start_date, rec.frequency, None if weekly else (rec.day_of_month or rec.start_date.day), rec.interval)
 
 
 def listing_end(next_occurrence: date, today: date) -> date:

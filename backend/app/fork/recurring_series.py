@@ -27,6 +27,7 @@ from sqlalchemy import delete, or_, select
 from sqlalchemy import update as sql_update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.fork import recurring_interval as fork_interval
 from app.fork.models import RecurringOccurrence
 from app.fork.recurring_part_guard import refuse_overlap
 from app.fork.recurring_lifecycle import (
@@ -395,9 +396,16 @@ async def change_from(
         rec.is_active = False
     successor = await _create_successor(session, rec, payload, active=was_active)
     today = current_day(rec)
-    # New dates (#88: a smaller interval) can fall before the old pointer and are still to come.
-    lower = remove or nominal_move
-    floor = max(successor.start_date, pointer_floor(rec, impact, old_pointer, today) if lower else old_pointer)
+    if remove:
+        floor = pointer_floor(rec, impact, old_pointer, today)
+    elif nominal_move:  # #88: new dates (a smaller interval) can fall before the old pointer, still to come
+        floor = max(
+            pointer_floor(rec, impact, old_pointer, today),
+            fork_interval.pointer_floor(old_pointer, today, fork_interval.rule_of(rec), fork_interval.rule_of(successor)),
+        )
+    else:
+        floor = old_pointer
+    floor = max(successor.start_date, floor)
     upcoming = nominal_dates(successor, floor, floor + timedelta(days=800 * successor.interval), limit=1)
     successor.next_occurrence = upcoming[0] if upcoming else floor
     if successor.end_date and successor.next_occurrence > successor.end_date:
@@ -458,6 +466,7 @@ async def correct_whole_series(
     changes = update.model_dump(exclude_unset=True)
     dates_change = any(key in changes and changes[key] != getattr(before, key) for key in DATE_FIELDS)
     shape_change = becomes_other_shape(before, changes)
+    old_rule, old_pointer = fork_interval.rule_of(before), before.next_occurrence  # before upstream's update
     updated = await recurring_transaction_service.update_recurring_transaction(
         session, recurring_id, workspace_id, update
     )
@@ -471,8 +480,13 @@ async def correct_whole_series(
     impact.history = 0
     await delete_units(session, remove)
     await follow_change(session, follow, rec)
-    if remove or dates_change:  # #88: new dates can fall before the pointer upstream's update kept
+    if remove:
         move_pointer_back(rec, pointer_floor(rec, impact, rec.next_occurrence, current_day(rec)))
+    elif dates_change:  # #88: new dates can fall before the pointer upstream's update kept
+        today = current_day(rec)
+        lowest = fork_interval.pointer_floor(old_pointer, today, old_rule, fork_interval.rule_of(rec))
+        move_pointer_back(rec, max(pointer_floor(rec, impact, rec.next_occurrence, today), lowest))
+    if remove or dates_change:
         await session.flush()
         await advance_past_handled(session, rec)
     await session.commit()

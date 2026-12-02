@@ -665,7 +665,9 @@ Decision:
   series" and a plain edit recompute the next occurrence from the start date.
 - **Pointer after a change**: a smaller interval can put a date before the old next occurrence (every 3 years to
   every year). The next occurrence is then searched from the earlier of the old one and tomorrow, never before kept
-  history, and moves past dates already recorded or skipped; past dates the new rule has are not made overdue. The
+  history and never inside the period of the old rule's last date before its pointer (that date is covered, even
+  when a bank charge matched it early and left no occurrence row), and moves past dates already recorded or
+  skipped; past dates the new rule has are not made overdue. The
   same holds for a change of frequency or day from a date or for the whole series (F-005 code), where a date could
   be lost the same way; upstream's plain edit of frequency or day keeps its own rule.
 - **Occurrences list**: without a range it reaches at least the next occurrence, so a date two years ahead can be

@@ -298,3 +298,48 @@ async def test_the_occurrences_list_reaches_the_next_one(client, auth_headers, s
     ctx = CallContext(user_id=test_user.id, conversation_id=uuid.uuid4(), external=True)
     listed = await REGISTRY["list_recurring_occurrences"].handler(session=session, ctx=ctx, recurring_id=str(rec.id))
     assert "2028-03-15" in [o["nominal_date"] for o in listed["items"]]
+
+
+async def _paid_early(session, test_user, test_workspace):
+    """Every 3 years from 2024; the 2027-03-15 charge came from the bank on 2027-03-08 and matched early
+    (upstream moves the pointer to 2030 and writes no occurrence row)."""
+    from app.models.transaction import Transaction
+    from app.services import recurring_match_service
+
+    rec = await _every(session, test_user, test_workspace, 3, date(2027, 3, 15))
+    session.add(Transaction(
+        user_id=test_user.id, workspace_id=test_workspace.id, account_id=rec.account_id, description="SYNTHETIC LICENCE",
+        amount=Decimal("300.00"), currency=rec.currency, date=date(2027, 3, 8), type="debit", source="csv",
+        status="posted", recurring_transaction_id=rec.id,
+    ))
+    recurring_match_service.advance_past(rec, date(2027, 3, 8))
+    assert rec.next_occurrence == date(2030, 3, 15)
+    await session.commit()
+    return rec
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("route", ["patch", "whole_series_day", "change_from"])
+async def test_a_date_paid_early_is_never_due_again(
+    client, auth_headers, session, test_user, test_workspace, monkeypatch, route
+):
+    pin_today(monkeypatch, date(2027, 3, 10))
+    rec = await _paid_early(session, test_user, test_workspace)
+    if route == "patch":
+        r = await client.patch(f"/api/recurring-transactions/{rec.id}", json={"interval": 1}, headers=auth_headers)
+        assert r.status_code == 200, r.text
+        assert r.json()["next_occurrence"] == "2028-03-15"
+        written = await service.generate_pending(session, test_user.id, up_to=date(2027, 3, 15), workspace_id=test_workspace.id)
+        assert written == 0
+    elif route == "whole_series_day":
+        fixed, _ = await series.correct_whole_series(
+            session, test_workspace.id, rec.id, RecurringTransactionUpdate.model_validate({"day_of_month": 20})
+        )
+        assert fixed.next_occurrence == date(2030, 3, 20)
+    else:
+        result = await series.change_from(
+            session, test_workspace.id, rec.id, date(2026, 1, 1),
+            RecurringTransactionUpdate.model_validate({"interval": 1}), preview=False,
+        )
+        assert result.schedule is not None
+        assert result.schedule.next_occurrence == date(2028, 3, 15)
