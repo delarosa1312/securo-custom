@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.fork.cash_flow_summary_schemas import CashFlowMeta, CashFlowReportResponse
 from app.fork.overdue_occurrences import summarize
 from app.schemas.report import ReportBreakdown, ReportCompositionItem, ReportResponse
+from app.services._query_filters import user_pnl_parts
 
 OVERDUE_EXPENSES_KEY = "overdueExpenses"
 OVERDUE_INCOME_KEY = "overdueIncome"
@@ -52,19 +53,22 @@ class OverduePending:
             return
         key = OVERDUE_INCOME_KEY if tx.type == "credit" else OVERDUE_EXPENSES_KEY
         self.totals[key] += part
-        category = tx.category
-        cat_id, label, color = (
-            (str(category.id), category.name, category.color or _UNCATEGORIZED[2]) if category else _UNCATEGORIZED
-        )
-        _, _, so_far = self.by_category.get((key, cat_id), (label, color, ZERO))
-        self.by_category[(key, cat_id)] = (label, color, so_far + part)
+        parts = user_pnl_parts(tx) or [(tx.category_id, tx.category, Decimal("1"))]
+        weight = sum((ratio for _, _, ratio in parts), ZERO) or Decimal("1")
+        for _, category, ratio in parts:
+            cat_id, label, color = (
+                (str(category.id), category.name, category.color or _UNCATEGORIZED[2]) if category else _UNCATEGORIZED
+            )
+            _, _, so_far = self.by_category.get((key, cat_id), (label, color, ZERO))
+            self.by_category[(key, cat_id)] = (label, color, so_far + part * ratio / weight)
 
     def composition(self) -> list[ReportCompositionItem]:
         """One item per category under its figure's key, so the Composition donut splits it."""
         ranked = sorted(self.by_category.items(), key=lambda item: (item[0][0], -item[1][2], item[1][0]))
         return [
             ReportCompositionItem(
-                key=f"overdue:{key}:{cat_id}", label=label, value=round(float(amount), 2), color=color, group=key,
+                # Upstream's screen translates the key "uncategorized"; the group keeps the two figures apart.
+                key="uncategorized" if cat_id == _UNCATEGORIZED[0] else f"overdue:{key}:{cat_id}", label=label, value=round(float(amount), 2), color=color, group=key,
             )
             for (key, cat_id), (label, color, amount) in ranked
             if amount > ZERO

@@ -280,6 +280,7 @@ async def test_split_row_dated_before_today_shows_whole(session, test_user, test
     row = await data.split_txn(session, test_user, test_workspace, acct, date(2026, 11, 12), [(food, "60"), (home, "40")])
     row.status = "pending"
     await session.commit()
+    await session.refresh(row, ["category_lines"])  # as a fresh read loads it
     body = await _report(session, test_workspace, test_user, months=1, interval="daily")
 
     f = _figures(body["summary"])
@@ -287,7 +288,7 @@ async def test_split_row_dated_before_today_shows_whole(session, test_user, test
     assert _adds_up(f)
     # The donut splits the figure by the row's category.
     assert [(c["label"], c["value"], c["group"]) for c in body["composition"] if c["group"] == "overdueExpenses"] == [
-        ("Synthetic Food", 100.0, "overdueExpenses"),
+        ("Synthetic Food", 60.0, "overdueExpenses"), ("Synthetic Home", 40.0, "overdueExpenses"),
     ]
 
 
@@ -297,7 +298,9 @@ async def test_estimate_on_keeps_the_figures_and_meta(session, test_user, test_w
 
     await ex.example(session, test_user, test_workspace)
     await ex.settings(session, test_workspace, method="median")
-    acct = (await session.execute(select(Account))).scalars().first()
+    acct = (await session.execute(
+        select(Account).where(Account.workspace_id == test_workspace.id).order_by(Account.name)
+    )).scalars().first()
     await data.txn(session, test_user, test_workspace, acct, "30", date(2026, 11, 10), status="pending")
     rep = await report_service.get_cash_flow_report(
         session, test_workspace.id, test_user.id, months=1, currency="BRL", baseline=True,

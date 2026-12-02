@@ -210,7 +210,7 @@ The summary figures add up to the Ending Balance:
   the budget is shown apart and moves no balance.
 - **Where it cannot add up, by design:** a split row's bar after today counts the user's share while the balance
   moves by the whole row; future transfers, transfer-like rules, transfer schedules and rows kept out of P&L move
-  the balance with no figure; a row reported on the other side of today from its own date (a posted row dated
+  the balance with no figure; some rows reported on the other side of today from their own date (a posted row dated
   before today with a later reporting date is in Projected Expenses although Starting Balance holds it; a future
   row reported after the horizon is in no figure); a future row in another currency than its account's moves the
   balance by its saved conversion while its bar uses today's rate (#20; in accrual mode also a posted foreign card

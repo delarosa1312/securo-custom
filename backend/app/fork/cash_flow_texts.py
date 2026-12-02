@@ -14,8 +14,10 @@ MCP_DESCRIPTION = (
     "Summary: Starting Balance + Projected Income - Projected Expenses + overdueIncome - overdueExpenses "
     "(- budgetExpenses with budget_forecast) = Ending Balance. The overdue figures are pending rows dated today or "
     "earlier that no projected figure shows, shown only when not zero; a pending transfer dated in the past shows "
-    "in both. Future transfers, the part of a split row that is not the user's, and a row reported on the other "
-    "side of today from its own date move the balance without a matching figure. "
+    "in both. Exceptions: future transfers, rows kept out of P&L and the part of a future split row that is not "
+    "the user's move the balance with no figure; a future row reported after the horizon is in no figure; a "
+    "posted row dated before today and reported after it is in Projected Expenses although Starting Balance holds "
+    "it; a future foreign-currency row's figure is at today's rate while the balance uses its saved conversion. "
     "meta.overdue_occurrences lists schedule occurrences dated today or earlier that are not rows yet: they "
     "count nowhere until recorded (list_overdue_occurrences)."
 )
