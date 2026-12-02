@@ -59,13 +59,16 @@
     "budget_outflow": "Budgeted spending",
     "range24m": "24M",
     "overdueIncome": "Overdue Pending Income",
-    "overdueExpenses": "Overdue Pending Expenses"
+    "overdueExpenses": "Overdue Pending Expenses",
+    "overdueScheduledIncome": "Overdue Scheduled Income",
+    "overdueScheduledExpenses": "Overdue Scheduled Expenses"
   },
   "projections": {
     "invoiceExpected": "Invoice {{number}} (expected)",
     "invoiceExpectedNoNumber": "Invoice (expected)",
     "fxRule": "{{currencies}} after today at today's rate: {{rates}} ({{date}}). Past balances use each day's rate.",
-    "fxChange": "Exchange-rate change"
+    "fxChange": "Exchange-rate change",
+    "overdueSince": "{{description}} (overdue since {{date}}, counted tomorrow)"
   },
   "recurringLifecycle": {
     "tabs": {
@@ -93,8 +96,8 @@
     "since": "since {{date}}: {{amount}} (was {{previous}})",
     "deletedOn": "Deleted {{date}}",
     "overdue": {
-      "title_one": "{{count}} overdue occurrence (dated today or earlier, not recorded yet; it counts nowhere until recorded)",
-      "title_other": "{{count}} overdue occurrences (dated today or earlier, not recorded yet; they count nowhere until recorded)",
+      "title_one": "{{count}} overdue occurrence (dated today or earlier, not recorded yet; projections count it from tomorrow until it is recorded or skipped)",
+      "title_other": "{{count}} overdue occurrences (dated today or earlier, not recorded yet; projections count them from tomorrow until they are recorded or skipped)",
       "record": "Record",
       "link": "Link a transaction",
       "skip": "Skip",

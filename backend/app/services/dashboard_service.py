@@ -229,7 +229,6 @@ async def _get_recurring_projections(
     )
 
     projections = []
-    today = app_today()
     for rec in recurring_list:
         # Compute occurrences from the nominal pointer; linked rows are
         # filtered explicitly below because the pointer can lag materialization.
@@ -251,8 +250,6 @@ async def _get_recurring_projections(
         )
         for occ_date, report_date in occurrences:
             if (rec.id, occ_date) in materialized_occurrences:
-                continue
-            if occ_date <= today:  # fork F-006 (Q12): counts only once it is a row
                 continue
             for part_category_id, part_amount in parts:
                 projections.append({
@@ -415,6 +412,11 @@ async def get_summary(
             month_end,
             account_ids,
             include_transfer_like=True,
+        )
+        # Fork #95 (Q52): occurrences dated today or earlier that are not rows yet count, like pending rows.
+        from app.fork.projection_consistency import overdue_occurrences
+        balance_projections += await overdue_occurrences(
+            session, workspace_id, today, account_ids, before=projection_start,
         )
         for proj in balance_projections:
             signed = proj["amount"] if proj["type"] == "credit" else -proj["amount"]

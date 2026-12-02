@@ -1,7 +1,7 @@
-"""How much is overdue and not yet a row (issue #85, finding F): reported, never counted (Q12, D-015).
+"""How much is overdue and not yet a row (issue #85, finding F; #95, D-034).
 
-A projection reads this beside its numbers so the user and the assistant see that obligations exist
-which the balance does not hold. ``recurring_lifecycle.overdue`` decides what is overdue; this only
+Since #95 (Q52) every projection counts these occurrences from tomorrow; this summary says how many
+there are, their amount and the oldest due date, so the user and the assistant see what to record. ``recurring_lifecycle.overdue`` decides what is overdue; this only
 totals it for one view.
 """
 from __future__ import annotations

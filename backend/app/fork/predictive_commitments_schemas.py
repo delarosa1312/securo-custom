@@ -12,7 +12,8 @@ from app.schemas.forecast import CashflowForecastResponse, DailyForecastPoint
 SOURCE_HELP = (
     "schedule (a recurring rule), transfer_schedule (a recurring transfer crossing the edge of available money), "
     "installment (a parcel row), pending_row, overdue_row (a pending row dated today or earlier, counted "
-    "tomorrow), future_row (a posted row dated after today), detected (a pattern inferred from history), "
+    "tomorrow), overdue_schedule (a recurring occurrence dated today or earlier that is not a row yet, counted "
+    "tomorrow; its event names the due date), future_row (a posted row dated after today), detected (a pattern inferred from history), "
     "detected_late (a detected outflow past its expected date), detected_installment (a parcel left of an "
     "installment purchase seen in history), estimate (the daily spending estimate)"
 )

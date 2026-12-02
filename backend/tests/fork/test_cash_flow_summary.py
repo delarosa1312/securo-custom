@@ -36,6 +36,7 @@ def _adds_up(f: dict[str, Decimal]) -> bool:
     return f["endingBalance"] == (
         f["startingBalance"] + f["projectedIncome"] - f["projectedExpenses"]
         + f.get("overdueIncome", Decimal("0")) - f.get("overdueExpenses", Decimal("0"))
+        + f.get("overdueScheduledIncome", Decimal("0")) - f.get("overdueScheduledExpenses", Decimal("0"))
     )
 
 
@@ -145,13 +146,22 @@ async def _rent(session, user, ws, acct, amount="120"):
 
 
 @pytest.mark.asyncio
-async def test_overdue_occurrence_is_reported_not_counted(session, test_user, test_workspace, today):
+async def test_overdue_occurrence_counts_from_tomorrow(session, test_user, test_workspace, today):
+    """#95 (Q52), the issue's example: rent 120.00 on the 10th, 11-10 not recorded, ends at 760.00."""
     acct = await _checking(session, test_user, test_workspace)
     rule = await _rent(session, test_user, test_workspace, acct)
     body = await _report(session, test_workspace, test_user, months=1, interval="daily")
 
-    assert _figures(body["summary"])["endingBalance"] == Decimal("880")  # Q12: only December's counts
-    assert [b["key"] for b in body["summary"]["breakdowns"]] == UPSTREAM_KEYS
+    f = _figures(body["summary"])
+    assert f["endingBalance"] == Decimal("760") and f["overdueScheduledExpenses"] == Decimal("120")
+    assert f["projectedExpenses"] == Decimal("120") and _adds_up(f)
+    assert [b["key"] for b in body["summary"]["breakdowns"]] == [
+        "startingBalance", "projectedIncome", "projectedExpenses", "overdueScheduledExpenses", "endingBalance",
+    ]
+    trend = {p["date"]: Decimal(str(p["value"])) for p in body["trend"]}
+    assert (trend["2026-11-20"], trend["2026-11-21"], trend["2026-12-10"]) == (
+        Decimal("1000"), Decimal("880"), Decimal("760"),
+    )
     assert body["meta"]["overdue_occurrences"] == {
         "count": 1, "outflow": "120.00", "inflow": "0", "transfer": "0", "oldest_date": "2026-11-10",
         "unconverted_currencies": [],
@@ -160,7 +170,8 @@ async def test_overdue_occurrence_is_reported_not_counted(session, test_user, te
     await recurring_lifecycle.skip(session, test_workspace.id, rule.id, date(2026, 11, 10))
     after = await _report(session, test_workspace, test_user, months=1, interval="daily")
     assert after["meta"]["overdue_occurrences"] is None
-    assert _figures(after["summary"])["endingBalance"] == Decimal("880")
+    assert _figures(after["summary"])["endingBalance"] == Decimal("880")  # skipped: only December's
+    assert [b["key"] for b in after["summary"]["breakdowns"]] == UPSTREAM_KEYS
 
 
 @pytest.mark.asyncio
@@ -224,7 +235,9 @@ async def test_rest_and_mcp_agree(client, auth_headers, session, test_user, test
         mcp = await mcp_get_cash_flow(session=session, ctx=ctx, **params)
         assert rest == mcp
         f = _figures(rest["summary"])
-        assert f["overdueExpenses"] == Decimal("30") and f["endingBalance"] == Decimal("2750")  # 1,400 + 2,000 - 500 - 30 - December rent 120
+        # 1,400 + 2,000 - 500 - 30 - December rent 120 - November rent 120 (overdue, counted tomorrow, #95)
+        assert f["overdueExpenses"] == Decimal("30") and f["endingBalance"] == Decimal("2630")
+        assert f["overdueScheduledExpenses"] == Decimal("120")
         assert _adds_up(f)
         assert rest["meta"]["overdue_occurrences"]["count"] == 1
         assert (rest["meta"]["start_date"], rest["meta"]["end_date"]) == ("2026-10-01", "2026-12-31")

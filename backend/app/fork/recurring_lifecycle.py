@@ -218,7 +218,7 @@ class Occurrence:
 
     ``state``: ``recorded`` (a row), ``edited`` (recorded ahead with its own values), ``skipped``,
     ``removed`` (recorded, then its row was deleted: never generated again), ``scheduled`` (still
-    to come), ``overdue`` (dated today or earlier, no row: counts nowhere until recorded, Q12),
+    to come), ``overdue`` (dated today or earlier, no row: projections count it tomorrow, Q52),
     ``past`` (behind the schedule from before the ledger existed).
     """
 
@@ -280,7 +280,7 @@ class Overdue:
 
 
 async def overdue(session: AsyncSession, workspace_id: uuid.UUID, today: date) -> list[Overdue]:
-    """Occurrences dated today or earlier that are not rows (Q12), oldest first.
+    """Occurrences dated today or earlier that are not rows (counted from tomorrow, Q52), oldest first.
 
     Active schedules on an open account only, from each schedule's pointer (what is behind it was
     dealt with), less what the ledger or a linked row on that date already covers.

@@ -1866,6 +1866,8 @@ async def get_cash_flow_report(
             if today < proj["date"] <= end:
                 amount_primary = await _to_primary(Decimal(str(proj["amount"])), proj["currency"])
                 _add_balance_flow(proj["date"], amount_primary, proj["type"] == "credit")
+        # Fork #95 (Q52): occurrences dated today or earlier that are not rows join the seed, in their own figures.
+        pending_current_delta += await fork_overdue.add_occurrences(session, workspace_id, today, account_ids, _to_primary)
 
     for proj in projections:
         d = proj["date"]

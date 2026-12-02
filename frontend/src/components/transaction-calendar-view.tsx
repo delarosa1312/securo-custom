@@ -852,7 +852,7 @@ function DayPreviewRow({
 }) {
   const { t } = useTranslation()
   const amount = signedAmount(item)
-  const description = calendarItemDescription(item, t)
+  const description = calendarItemDescription(item, t, locale)
   const label = [description, item.category_name].filter(Boolean).join(' · ')
   return (
     <div

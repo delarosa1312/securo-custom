@@ -266,6 +266,38 @@ async def _transfer_schedule_skipped(b: Base):
     await _ledger(b, rule, date(2026, 12, 27), "skipped")
 
 
+async def _overdue_skipped(b: Base):
+    """#95: November's overdue occurrence skipped: only December's counts."""
+    rule = await b.rule(b.checking, "30", date(2026, 11, 15), auto_generate=False)
+    await _ledger(b, rule, date(2026, 11, 15), "skipped")
+
+
+async def _overdue_recorded(b: Base):
+    """#95: recorded on its date (a posted row linked to the schedule and the ledger): counted once, as that row."""
+    rule = await b.rule(b.checking, "30", date(2026, 11, 15), auto_generate=False)
+    row = await b.txn(b.checking, "30", date(2026, 11, 15), source="recurring")
+    row.recurring_transaction_id = rule.id
+    await _ledger(b, rule, date(2026, 11, 15), "generated", row.id)
+
+
+async def _overdue_linked(b: Base):
+    """#95: paid by a row typed by hand a day late and linked to the occurrence: counted once, on the row's date."""
+    rule = await b.rule(b.checking, "30", date(2026, 11, 15), auto_generate=False)
+    row = await b.txn(b.checking, "30", date(2026, 11, 16))
+    await _ledger(b, rule, date(2026, 11, 15), "generated", row.id)
+
+
+async def _overdue_since_last_month(b: Base):
+    """#95: October's and November's occurrences both overdue: both count tomorrow."""
+    await b.rule(b.checking, "30", date(2026, 10, 15), auto_generate=False)
+
+
+async def _overdue_ignored(b: Base):
+    """#95: an overdue occurrence in an ignored category counts nowhere, like the rule's later ones."""
+    ignored = await b.category("Ignored", is_ignored=True)
+    await b.rule(b.checking, "70", date(2026, 11, 15), cat=ignored, auto_generate=False)
+
+
 async def _installment_payoff(b: Base, start: date, close_day: int, due_day: int, amount: str | None = None):
     """#27: a card purchase in 5 x 100.00 paid off at 2/5 today through the payoff's own code."""
     from app.fork import installment_payoff
@@ -327,6 +359,11 @@ COMPONENTS = {
     "recurring_split": _recurring_split,
     "recurring_deleted": _recurring_deleted,
     "transfer_schedule_skipped": _transfer_schedule_skipped,
+    "overdue_skipped": _overdue_skipped,
+    "overdue_recorded": _overdue_recorded,
+    "overdue_linked": _overdue_linked,
+    "overdue_since_last_month": _overdue_since_last_month,
+    "overdue_ignored": _overdue_ignored,
     "installment_payoff_discount": _installment_payoff_discount,
     "installment_payoff_closed_bill": _installment_payoff_closed_bill,
 }

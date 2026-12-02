@@ -650,11 +650,16 @@ async def _project_recurring_items(
             parts = [(is_transfer, 1.0)]
         if not is_ignored:
             skip = frozenset(day for rec_id, day in materialized if rec_id == rec.id)
-            # Fork F-006 (Q12): an occurrence dated today or earlier counts only once it is a row.
-            carried = _count_occurrences_before(rec, start, skip) - _count_occurrences_before(rec, tomorrow, skip)
-            carried_delta += max(carried, 0) * signed_delta
+            # Fork #95 (Q52): an occurrence dated today or earlier that is not a row moves the balance
+            # tomorrow, like an overdue pending row: in the seed when tomorrow is before the grid.
+            if start > tomorrow:
+                carried_delta += _count_occurrences_before(rec, start, skip) * signed_delta
+            elif tomorrow < end:
+                overdue = _count_occurrences_before(rec, tomorrow, skip)
+                if overdue:
+                    deltas[tomorrow] = deltas.get(tomorrow, 0.0) + overdue * signed_delta
         for occ_date in occurrences:
-            if (rec.id, occ_date) in materialized or occ_date < tomorrow:
+            if (rec.id, occ_date) in materialized:
                 continue
             item = TransactionCalendarItem(
                 kind="projected",
@@ -675,12 +680,14 @@ async def _project_recurring_items(
                 is_transfer=is_transfer,
                 is_ignored=is_ignored,
                 has_category_lines=bool(rec.has_category_lines),
+                # Fork #95: listed on its due date, its balance move is tomorrow's (above).
+                status="overdue" if occ_date < tomorrow else None,
             )
             items.append((item, signed_delta, parts))
             # The row is still listed, but an ignored occurrence never moves the
             # projected balance: _daily_balance_deltas_by_date already leaves the
             # posted version out, so counting the projection here would promise a
             # balance that reverts the day the recurring actually posts.
-            if not is_ignored:
+            if not is_ignored and occ_date >= tomorrow:
                 deltas[occ_date] = deltas.get(occ_date, 0.0) + signed_delta
     return items, deltas, carried_delta

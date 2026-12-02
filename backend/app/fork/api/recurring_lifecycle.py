@@ -95,7 +95,7 @@ async def list_overdue(
     ctx: WorkspaceContext = Depends(current_workspace),
     session: AsyncSession = Depends(get_async_session),
 ):
-    """Occurrences dated today or earlier that are not transactions yet (they count nowhere)."""
+    """Occurrences dated today or earlier that are not transactions yet (projections count them from tomorrow)."""
     found = await lifecycle.overdue(session, ctx.workspace.id, app_today())
     return [
         OverdueRead(

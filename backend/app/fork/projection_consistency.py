@@ -6,6 +6,7 @@ for what each view counts and which differences are intended.
 from __future__ import annotations
 
 from collections import Counter
+from datetime import date
 from dataclasses import dataclass, field
 from typing import Iterable
 
@@ -49,6 +50,32 @@ def on_open_account(stmt):
     )
 
 
+# Before any schedule's first occurrence: the overdue walk starts at each schedule's pointer.
+_EPOCH = date(1900, 1, 1)
+
+
+async def overdue_occurrences(
+    session, workspace_id, today, account_ids, *, before=None, include_transfer_like: bool = True,
+) -> list[dict]:
+    """Occurrences dated today or earlier that are not rows yet (#95, Q52), as `_get_recurring_projections` rows.
+
+    The same set as `recurring_lifecycle.overdue` (from each schedule's pointer, less what the ledger or a
+    linked row covers), so Record, Skip and Link take one out. Each row keeps its own (due) date; a balance
+    view moves it tomorrow, the first projected day, like an overdue pending row (D-012). ``before`` (at
+    most tomorrow) leaves out the days a caller already projects on their own date.
+    """
+    from datetime import timedelta
+
+    from app.services.dashboard_service import _get_recurring_projections
+
+    end = today + timedelta(days=1)
+    if before is not None:
+        end = min(end, before)
+    return await _get_recurring_projections(
+        session, workspace_id, _EPOCH, end, account_ids, include_transfer_like=include_transfer_like,
+    )
+
+
 async def scheduled_balance_moves(
     session,
     workspace_id,
@@ -73,8 +100,10 @@ async def scheduled_balance_moves(
     rules and transfer legs stay on their own date. Upstream moves a transfer-like card debit's row to the
     due date; its scheduled occurrence stays here (a known limit, PROJECTIONS.md).
     """
+    from datetime import timedelta
     from decimal import Decimal
 
+    from app.core.app_clock import app_today
     from app.services.dashboard_service import _get_recurring_projections
     from app.services.fx_rate_service import RateBook
 
@@ -85,14 +114,28 @@ async def scheduled_balance_moves(
         return moves
     # A rule repeats the same amount: convert each (amount, currency) once, not per occurrence.
     converted_by_key: dict = {}
-    projections = await _get_recurring_projections(
-        session, workspace_id, start, end, account_ids, include_transfer_like=True,
-    )
-    if accounting_mode == "accrual":
-        spending = await _get_recurring_projections(session, workspace_id, start, end, account_ids)
-        projections = only_in(projections, spending) + await _get_recurring_projections(
-            session, workspace_id, start, end, account_ids, accounting_mode="accrual",
+
+    async def scheduled(range_start, range_end) -> list[dict]:
+        projections = await _get_recurring_projections(
+            session, workspace_id, range_start, range_end, account_ids, include_transfer_like=True,
         )
+        if accounting_mode == "accrual":
+            spending = await _get_recurring_projections(session, workspace_id, range_start, range_end, account_ids)
+            projections = only_in(projections, spending) + await _get_recurring_projections(
+                session, workspace_id, range_start, range_end, account_ids, accounting_mode="accrual",
+            )
+        return projections
+
+    projections = await scheduled(start, end)
+    # Fork #95 (Q52): what is overdue and not a row moves tomorrow, the first projected day. In accrual a card
+    # purchase reported after today is already above, on its due date.
+    today = app_today()
+    tomorrow = today + timedelta(days=1)
+    if start <= tomorrow < end:
+        projections += [
+            {**proj, "date": tomorrow}
+            for proj in await scheduled(_EPOCH, tomorrow) if proj["date"] <= today
+        ]
     for proj in projections:
         if proj["account_id"] in skip_account_ids:
             continue

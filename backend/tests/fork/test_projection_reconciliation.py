@@ -33,8 +33,9 @@ MOVES: dict[str, list[tuple[date, str, str]]] = {
     "recurring": [(D(2026, 11, 28), "-30", "checking"), (D(2026, 12, 28), "-30", "checking")],
     "recurring_materialized": [(D(2026, 11, 28), "-30", "checking"), (D(2026, 12, 28), "-30", "checking")],
     # Q12: an occurrence dated today or earlier counts only once it is a row; the next one counts on its date.
-    "recurring_overdue": [(D(2026, 12, 15), "-30", "checking")],
-    "recurring_due_today": [(D(2026, 12, 20), "-30", "checking")],
+    # #95 (Q52): an occurrence dated today or earlier that is not a row counts tomorrow.
+    "recurring_overdue": [(D(2026, 11, 21), "-30", "checking"), (D(2026, 12, 15), "-30", "checking")],
+    "recurring_due_today": [(D(2026, 11, 21), "-30", "checking"), (D(2026, 12, 20), "-30", "checking")],
     "transfer_future": [(D(2026, 12, 3), "-200", "checking"), (D(2026, 12, 3), "200", "savings")],
     "transfer_past": [(D(2026, 11, 5), "-300", "checking"), (D(2026, 11, 5), "300", "savings")],
     "recurring_transfer_like": [(D(2026, 11, 25), "-500", "checking"), (D(2026, 12, 25), "-500", "checking")],
@@ -68,7 +69,10 @@ MOVES: dict[str, list[tuple[date, str, str]]] = {
         (D(2026, 11, 27), "-200", "checking"), (D(2026, 11, 27), "200", "savings"),
         (D(2026, 12, 27), "-200", "checking"), (D(2026, 12, 27), "200", "savings"),
     ],
-    "transfer_schedule_overdue": [(D(2026, 12, 15), "-200", "checking"), (D(2026, 12, 15), "200", "savings")],
+    "transfer_schedule_overdue": [
+        (D(2026, 11, 21), "-200", "checking"), (D(2026, 11, 21), "200", "savings"),
+        (D(2026, 12, 15), "-200", "checking"), (D(2026, 12, 15), "200", "savings"),
+    ],
     "transfer_schedule_materialized": [
         (D(2026, 11, 27), "-200", "checking"), (D(2026, 11, 27), "200", "savings"),
         (D(2026, 12, 27), "-200", "checking"), (D(2026, 12, 27), "200", "savings"),
@@ -80,6 +84,12 @@ MOVES: dict[str, list[tuple[date, str, str]]] = {
     "recurring_split": [(D(2026, 11, 28), "-30", "checking"), (D(2026, 12, 28), "-45", "checking")],
     "recurring_deleted": [],
     "transfer_schedule_skipped": [(D(2026, 11, 27), "-200", "checking"), (D(2026, 11, 27), "200", "savings")],
+    # #95 (Q52): Skip, Record and Link take an overdue occurrence out; two overdue ones both count tomorrow.
+    "overdue_skipped": [(D(2026, 12, 15), "-30", "checking")],
+    "overdue_recorded": [(D(2026, 11, 15), "-30", "checking"), (D(2026, 12, 15), "-30", "checking")],
+    "overdue_linked": [(D(2026, 11, 16), "-30", "checking"), (D(2026, 12, 15), "-30", "checking")],
+    "overdue_since_last_month": [(D(2026, 11, 21), "-60", "checking"), (D(2026, 12, 15), "-30", "checking")],
+    "overdue_ignored": [],
     # #27: parcel 1 on its date, the payoff on the day paid; the parcels removed move nothing.
     "installment_payoff_discount": [(D(2026, 10, 25), "-100", "card"), (D(2026, 11, 20), "-350", "card")],
     "installment_payoff_closed_bill": [(D(2026, 10, 28), "-100", "card"), (D(2026, 11, 20), "-400", "card")],
@@ -188,6 +198,7 @@ def _summary_adds_up(summary) -> Optional[str]:
     parts = (
         f["startingBalance"] + f["projectedIncome"] - f["projectedExpenses"]
         + f.get("overdueIncome", Decimal("0")) - f.get("overdueExpenses", Decimal("0"))
+        + f.get("overdueScheduledIncome", Decimal("0")) - f.get("overdueScheduledExpenses", Decimal("0"))  # #95
     )
     return None if parts == f["endingBalance"] else f"{f} adds up to {parts}"
 
