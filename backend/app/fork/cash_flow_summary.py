@@ -7,22 +7,23 @@ get their own figures, debits and credits apart, only when not zero:
     Starting Balance + Projected Income - Projected Expenses + Overdue pending income
         - Overdue pending expenses = Ending Balance
 
-for views without category splits, transfers or budgets (a split row's bar counts the user's share
-while the balance moves by the whole row; transfers and the budget move the balance only).
-Projected figures stay future-dated; Starting Balance stays the current balance. The response also
-gets explicit ISO dates and the overdue schedule occurrences that count nowhere (Q12).
+The exceptions (splits, transfers, reporting dates across today, saved conversions) are listed in
+docs/fork/PROJECTIONS.md. Projected figures stay future-dated; Starting Balance stays the current
+balance. The response also gets explicit ISO dates and the overdue schedule occurrences that count
+nowhere (Q12).
 """
 from __future__ import annotations
 
 import uuid
 from datetime import date
-from typing import Optional
+from decimal import Decimal
+from typing import Any, Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.fork.cash_flow_summary_schemas import CashFlowMeta, CashFlowReportResponse
 from app.fork.overdue_occurrences import summarize
-from app.schemas.report import ReportBreakdown, ReportResponse
+from app.schemas.report import ReportBreakdown, ReportCompositionItem, ReportResponse
 
 OVERDUE_EXPENSES_KEY = "overdueExpenses"
 OVERDUE_INCOME_KEY = "overdueIncome"
@@ -30,20 +31,44 @@ _FIGURES = (
     (OVERDUE_INCOME_KEY, "Overdue pending income", "#14B8A6"),
     (OVERDUE_EXPENSES_KEY, "Overdue pending expenses", "#FB923C"),
 )
+_UNCATEGORIZED = ("none", "Uncategorized", "#6B7280")
+ZERO = Decimal("0")
 
 
 class OverduePending:
-    """The pending rows the walk starts with, as they were added to its seed."""
+    """The part of the walk's seed that no bar shows: pending rows dated today or earlier.
+
+    A row whose bar is reported after today (a reporting date, a later bill) is already in Projected
+    Income or Expenses for its P&L share; only the rest of it belongs here.
+    """
 
     def __init__(self) -> None:
-        self.income = 0.0
-        self.expenses = 0.0
+        self.totals = {OVERDUE_INCOME_KEY: ZERO, OVERDUE_EXPENSES_KEY: ZERO}
+        self.by_category: dict[tuple[str, str], tuple[str, str, Decimal]] = {}
 
-    def add(self, is_credit: bool, amount: float) -> None:
-        if is_credit:
-            self.income += amount
-        else:
-            self.expenses += amount
+    def add(self, tx: Any, amount: float, in_bars_share: Decimal | int = 0) -> None:
+        part = Decimal(str(amount)) * (Decimal("1") - Decimal(in_bars_share))
+        if not part:
+            return
+        key = OVERDUE_INCOME_KEY if tx.type == "credit" else OVERDUE_EXPENSES_KEY
+        self.totals[key] += part
+        category = tx.category
+        cat_id, label, color = (
+            (str(category.id), category.name, category.color or _UNCATEGORIZED[2]) if category else _UNCATEGORIZED
+        )
+        _, _, so_far = self.by_category.get((key, cat_id), (label, color, ZERO))
+        self.by_category[(key, cat_id)] = (label, color, so_far + part)
+
+    def composition(self) -> list[ReportCompositionItem]:
+        """One item per category under its figure's key, so the Composition donut splits it."""
+        ranked = sorted(self.by_category.items(), key=lambda item: (item[0][0], -item[1][2], item[1][0]))
+        return [
+            ReportCompositionItem(
+                key=f"overdue:{key}:{cat_id}", label=label, value=round(float(amount), 2), color=color, group=key,
+            )
+            for (key, cat_id), (label, color, amount) in ranked
+            if amount > ZERO
+        ]
 
 
 async def attach_cash_flow_summary(
@@ -57,16 +82,12 @@ async def attach_cash_flow_summary(
     end: date,
     account_ids: Optional[list[uuid.UUID]],
 ) -> CashFlowReportResponse:
-    figures = {
-        OVERDUE_INCOME_KEY: round(overdue_pending.income, 2),
-        OVERDUE_EXPENSES_KEY: round(overdue_pending.expenses, 2),
-    }
     breakdowns = list(response.summary.breakdowns)
     ending = next((i for i, b in enumerate(breakdowns) if b.key == "endingBalance"), len(breakdowns))
     added = [
-        ReportBreakdown(key=key, label=label, value=figures[key], color=color)
+        ReportBreakdown(key=key, label=label, value=round(float(overdue_pending.totals[key]), 2), color=color)
         for key, label, color in _FIGURES
-        if figures[key]
+        if round(overdue_pending.totals[key], 2)
     ]
     breakdowns[ending:ending] = added
 
@@ -78,7 +99,8 @@ async def attach_cash_flow_summary(
         overdue_occurrences=await summarize(session, workspace_id, today, response.meta.currency, account_ids),
     )
     return CashFlowReportResponse(
-        **response.model_dump(exclude={"summary", "meta"}),
+        **response.model_dump(exclude={"summary", "meta", "composition"}),
         summary=response.summary.model_copy(update={"breakdowns": breakdowns}),
+        composition=list(response.composition) + overdue_pending.composition(),
         meta=meta,
     )

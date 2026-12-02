@@ -200,14 +200,21 @@ The summary figures add up to the Ending Balance:
 - **Projected Income and Expenses** are the bars after today, as upstream: future-dated only.
 - **Overdue Pending Income / Expenses** (`overdueIncome`, `overdueExpenses`, shown only when not zero) are the
   pending rows dated today or earlier that the projection counts from today (they are not in the posted balance
-  yet). Connected accounts' pending rows are left out, as everywhere (their provider balance may hold them).
-  Upstream counted them in the Ending Balance and in no figure. Example: checking 1,000.00, income rule 2,000.00
-  on 12-05, pending 500.00 on 12-10, pending 30.00 dated 11-10, today 11-20: 1,000 + 2,000 - 500 - 30 = 2,470.00.
-- **Where it cannot add up, by design:** a split row's bar counts the user's share while the balance moves by the
-  whole row (the overdue figures are whole rows); transfers, transfer-like rules and transfer schedules move the
-  balance with no figure; "Include budgets" adds its own figure (Budgeted Spending, it adds up with it) or, in a
-  filtered view, shows the budget apart; a reporting override after the horizon moves the balance inside it while
-  its bar falls outside.
+  yet), less the share a bar after today already shows (a row reported after today is in Projected Expenses for
+  the user's share). Connected accounts' pending rows are left out, as everywhere (their provider balance may hold
+  them). Upstream counted them in the Ending Balance and in no figure. Example: checking 1,000.00, income rule
+  2,000.00 on 12-05, pending 500.00 on 12-10, pending 30.00 dated 11-10, today 11-20: 1,000 + 2,000 - 500 - 30 =
+  2,470.00. A pending transfer dated in the past is in both figures (with all accounts, 300.00 in each). The
+  Composition donut splits each figure by the rows' categories.
+- **With "Include budgets"** (all accounts) Budgeted Spending is one more figure in the sum; in a filtered view
+  the budget is shown apart and moves no balance.
+- **Where it cannot add up, by design:** a split row's bar after today counts the user's share while the balance
+  moves by the whole row; future transfers, transfer-like rules, transfer schedules and rows kept out of P&L move
+  the balance with no figure; a row reported on the other side of today from its own date (a posted row dated
+  before today with a later reporting date is in Projected Expenses although Starting Balance holds it; a future
+  row reported after the horizon is in no figure); a future row in another currency than its account's moves the
+  balance by its saved conversion while its bar uses today's rate (#20; in accrual mode also a posted foreign card
+  purchase billed after today).
 - **Lowest balance** (`meta.lowest_balance`) counts the overdue rows from today, so it can be below today's point
   on the chart, which is the current balance.
 
@@ -230,7 +237,8 @@ Code: `app/fork/cash_flow_summary.py`, schemas in `cash_flow_summary_schemas.py`
   edited, split and deleted series; #27 adds a payoff with a discount and one on a card whose bill has closed). `MOVES` lists what each
   component should do; `LEFT_OUT` and `CASH_FLOW_BILL_DATE` list the kept differences above. `_projection_data.py` builds the components,
   `_projection_views.py` reads the views. `test_cash_flow_summary_adds_up` checks the Cash Flow summary identity (#85) for every
-  component without transfers, daily, weekly and monthly, both scopes; `test_cash_flow_summary.py` covers the
+  component except `SUMMARY_LEFT_OUT` (future transfers, transfer schedules, transfer-like rules, a reporting date
+  after the horizon), daily, weekly and monthly, both scopes in cash mode and all accounts in accrual mode; `test_cash_flow_summary.py` covers the
   figures, dates, overdue occurrences and REST and MCP.
 - Exchange rates (#20): `test_fx_reconciliation.py` (three currencies with moving rates, a cross-currency transfer
   and pending transfer, a future installment, an unstamped row: every view gives the same balance at the seven

@@ -9,7 +9,10 @@ from decimal import Decimal
 
 import pytest
 
+from sqlalchemy import select
+
 from app.fork import recurring_lifecycle
+from app.models.account import Account
 from app.services import report_service
 from mcp_server.auth import CallContext
 from mcp_server.registry import REGISTRY
@@ -253,3 +256,66 @@ async def test_budget_mode_keeps_both_figures(session, test_user, test_workspace
     f = _figures(body["summary"])
     assert f["endingBalance"] == f["startingBalance"] + f["projectedIncome"] - f["projectedExpenses"] - f[
         "overdueExpenses"] - f["budgetExpenses"]
+
+
+@pytest.mark.asyncio
+async def test_row_reported_after_today_is_counted_once(session, test_user, test_workspace, today):
+    acct = await _checking(session, test_user, test_workspace)
+    row = await data.txn(session, test_user, test_workspace, acct, "100", date(2026, 11, 10), status="pending")
+    row.reporting_date_override = date(2026, 12, 5)
+    await session.commit()
+    body = await _report(session, test_workspace, test_user, months=1, interval="daily")
+
+    assert _figures(body["summary"]) == {
+        "startingBalance": Decimal("1000"), "projectedIncome": Decimal("0"), "projectedExpenses": Decimal("100"),
+        "endingBalance": Decimal("900"),
+    }
+
+
+@pytest.mark.asyncio
+async def test_split_row_dated_before_today_shows_whole(session, test_user, test_workspace, today):
+    acct = await _checking(session, test_user, test_workspace)
+    food = await data.category(session, test_user, test_workspace, "Synthetic Food")
+    home = await data.category(session, test_user, test_workspace, "Synthetic Home")
+    row = await data.split_txn(session, test_user, test_workspace, acct, date(2026, 11, 12), [(food, "60"), (home, "40")])
+    row.status = "pending"
+    await session.commit()
+    body = await _report(session, test_workspace, test_user, months=1, interval="daily")
+
+    f = _figures(body["summary"])
+    assert (f["overdueExpenses"], f["endingBalance"]) == (Decimal("100"), Decimal("900"))
+    assert _adds_up(f)
+    # The donut splits the figure by the row's category.
+    assert [(c["label"], c["value"], c["group"]) for c in body["composition"] if c["group"] == "overdueExpenses"] == [
+        ("Synthetic Food", 100.0, "overdueExpenses"),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_estimate_on_keeps_the_figures_and_meta(session, test_user, test_workspace, today):
+    from tests.fork import _estimate_data as ex
+
+    await ex.example(session, test_user, test_workspace)
+    await ex.settings(session, test_workspace, method="median")
+    acct = (await session.execute(select(Account))).scalars().first()
+    await data.txn(session, test_user, test_workspace, acct, "30", date(2026, 11, 10), status="pending")
+    rep = await report_service.get_cash_flow_report(
+        session, test_workspace.id, test_user.id, months=1, currency="BRL", baseline=True,
+    )
+    body = rep.model_dump(mode="json")
+
+    assert "discretionary_estimate" in body
+    assert _figures(body["summary"])["overdueExpenses"] == Decimal("30")
+    assert body["meta"]["start_date"] == "2026-10-01" and body["meta"]["end_date"] == "2026-12-31"
+
+
+@pytest.mark.asyncio
+async def test_overdue_occurrence_in_an_ignored_category_is_not_reported(session, test_user, test_workspace, today):
+    acct = await _checking(session, test_user, test_workspace)
+    ignored = await data.category(session, test_user, test_workspace, "Synthetic Ignored", is_ignored=True)
+    rule = await _rent(session, test_user, test_workspace, acct)
+    rule.category_id = ignored.id
+    await session.commit()
+    body = await _report(session, test_workspace, test_user, months=1)
+
+    assert body["meta"]["overdue_occurrences"] is None

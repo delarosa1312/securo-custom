@@ -19,6 +19,7 @@ from app.fork.fx_projection_hooks import TodayRates, code
 from app.fork.recurring_lifecycle import Overdue, overdue
 from app.fork.recurring_transfers import is_transfer_schedule
 from app.models.account import Account
+from app.models.category import Category
 
 ZERO = Decimal("0")
 
@@ -33,23 +34,31 @@ async def summarize(
 ) -> Optional[OverdueOccurrencesSummary]:
     """The overdue occurrences touching the accounts in view, or None when there are none."""
     listed = await overdue(session, workspace_id, today)
-    return await summarize_listed(session, listed, currency, account_ids, rates)
+    return await summarize_listed(session, workspace_id, listed, currency, account_ids, rates)
 
 
 async def summarize_listed(
     session: AsyncSession,
+    workspace_id: uuid.UUID,
     listed: list[Overdue],
     currency: str,
     account_ids: Optional[Iterable[uuid.UUID]] = None,
     rates: Optional[TodayRates] = None,
 ) -> Optional[OverdueOccurrencesSummary]:
     in_view = None if account_ids is None else set(account_ids)
+    # A schedule in an ignored category moves no projection, so recording it would change nothing.
+    ignored = set((await session.execute(select(Category.id).where(
+        Category.workspace_id == workspace_id, Category.is_ignored.is_(True),
+    ))).scalars().all())
+    listed = [item for item in listed if item.schedule.category_id not in ignored]
     destinations = {
         item.schedule.destination_account_id for item in listed if is_transfer_schedule(item.schedule)
     }
     dest_currency: dict[uuid.UUID, str] = {}
     if destinations:
-        rows = await session.execute(select(Account.id, Account.currency).where(Account.id.in_(destinations)))
+        rows = await session.execute(select(Account.id, Account.currency).where(
+            Account.workspace_id == workspace_id, Account.id.in_(destinations),
+        ))
         dest_currency = {account_id: ccy for account_id, ccy in rows.all()}
 
     rates = rates or TodayRates(session)

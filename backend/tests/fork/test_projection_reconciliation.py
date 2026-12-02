@@ -52,6 +52,8 @@ MOVES: dict[str, list[tuple[date, str, str]]] = {
     "foreign_rate_moved": [(D(2026, 9, 1), "500", "usd"), (D(2026, 11, 20), "100", "usd"), (D(2026, 11, 25), "-60", "usd")],
     # Not in the balance yet: counted from tomorrow, the first projected day.
     "pending_overdue_and_today": [(D(2026, 11, 21), "-50", "checking"), (D(2026, 11, 21), "-20", "checking")],
+    # #85: dated before today, reported after it; only the accrual chart (reporting dates) moves it in December.
+    "pending_overdue_reported_later": [(D(2026, 11, 21), "-100", "checking")],
     # The provider's 300 holds its own pending 15; our recurring placeholder of 25, dated before today, moves no
     # projection either (#39: the bank's own row for it is usually in that figure).
     "connected_pending": [(D(2026, 9, 1), "300", "bank")],
@@ -102,6 +104,7 @@ PREDICTIVE_SKIPS_PAST = {"card"}
 # reporting override, else its bill date, else its card's due date, and so does a schedule's card purchase;
 # transfers and card payments stay on their own date (docs/fork/PROJECTIONS.md).
 CHART_ACCRUAL_MOVES = {
+    "pending_overdue_reported_later": [(D(2026, 12, 5), "-100", "checking")],
     "card_purchase_and_installment": [
         (D(2026, 12, 10), "-120", "card"), (D(2026, 12, 10), "-70", "card"), (D(2027, 1, 10), "-120", "card"),
     ],
@@ -175,7 +178,7 @@ async def _reconcile(session, test_user, test_workspace, monkeypatch, component,
 # transfer-like rules move the balance with no income or expense figure; a reporting override after the
 # horizon moves the balance inside it while its bar is reported outside.
 SUMMARY_LEFT_OUT = {
-    "bill_date_and_override", "transfer_future", "transfer_past", "recurring_transfer_like", "transfer_schedule", "transfer_schedule_overdue",
+    "bill_date_and_override", "transfer_future", "recurring_transfer_like", "transfer_schedule", "transfer_schedule_overdue",
     "transfer_schedule_materialized", "transfer_schedule_skipped",
 }
 
@@ -190,11 +193,13 @@ def _summary_adds_up(summary) -> Optional[str]:
 
 
 @pytest.mark.parametrize("component", [c for c in MOVES if c not in SUMMARY_LEFT_OUT])
-@pytest.mark.parametrize("scope", ["all", "checking"])
+@pytest.mark.parametrize(("scope", "mode"), [("all", "cash"), ("checking", "cash"), ("all", "accrual")])
 @pytest.mark.asyncio
-async def test_cash_flow_summary_adds_up(session, test_user, test_workspace, monkeypatch, component, scope):
+async def test_cash_flow_summary_adds_up(session, test_user, test_workspace, monkeypatch, component, scope, mode):
     from app.services import report_service
 
+    if mode == "accrual":
+        await admin_service.set_app_setting(session, "credit_card_accounting_mode", "accrual")
     data.pin_today(monkeypatch)
     base = await pdata.build(session, test_user, test_workspace, component)
     account_ids = None if scope == "all" else [base.checking.id]

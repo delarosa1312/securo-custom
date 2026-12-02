@@ -1804,7 +1804,9 @@ async def get_cash_flow_report(
                 pending_current_delta += (
                     full_amount_primary if tx.type == "credit" else -full_amount_primary
                 )
-                fork_overdue.add(tx.type == "credit", full_amount_primary)  # fork #85
+                fork_overdue.add(  # fork #85: less the share a bar after today already shows
+                    tx, full_amount_primary, pnl_ratio if amount_primary and today < report_date <= end else 0,
+                )
         elif balance_date <= end:
             _add_balance_flow(balance_date, full_amount_primary, tx.type == "credit")
 

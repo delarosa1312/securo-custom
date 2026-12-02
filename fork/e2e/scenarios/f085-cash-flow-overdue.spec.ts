@@ -16,7 +16,6 @@ type Report = {
 }
 type Account = { id: string; name: string; currency: string }
 
-const ACCOUNT = 'Synthetic F-085 Checking'
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const cents = (value: number | string) => Math.round(Number(value) * 100)
 const figures = (r: Report) => Object.fromEntries(r.summary.breakdowns.map((b) => [b.key, cents(b.value)]))
@@ -26,7 +25,12 @@ const addsUp = (f: Record<string, number>) =>
 test('#85 Cash Flow: overdue pending figure, explicit dates, overdue occurrences', async ({ page }) => {
   test.setTimeout(180_000)
   const token = await restToken()
-  const today = new Date()
+  // The app's today (workspace timezone), not the runner's clock.
+  const probe = await rest<Report>(token, 'GET', '/api/reports/cash-flow?months=1&interval=monthly')
+  const [y, m, d] = probe.meta.forecast_start.split('-').map(Number)
+  const today = new Date(y, m - 1, d)
+  // One account per day, so a stack kept from an earlier day never mixes dates.
+  const ACCOUNT = `Synthetic F-085 Checking ${probe.meta.forecast_start}`
   const daysAgo = (n: number) => new Date(today.getFullYear(), today.getMonth(), today.getDate() - n)
   const nextMonth = (day: number) => new Date(today.getFullYear(), today.getMonth() + 1, day)
 

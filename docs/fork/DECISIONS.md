@@ -535,8 +535,9 @@ Decision (coordinator, wave 4, C1): two figures, Overdue Pending Income and Over
 when not zero, inserted before Ending Balance. Projected Income and Expenses stay future-dated; Starting Balance
 stays the current balance. Rejected: folding the amount into Projected Expenses ("projected" would include a past
 row and disagree with the bars) or into Starting Balance (it stops being "Saldo Atual"). The figures are whole
-rows, as the walk counts them, so the identity holds to the cent where no split, transfer, budget or estimate is
-involved (`docs/fork/PROJECTIONS.md`). The response also gets ISO `start_date`, `forecast_start` and `end_date`,
+rows as the walk counts them, less the share a bar after today already shows, so the identity holds to the cent
+except in the cases `docs/fork/PROJECTIONS.md` lists (future transfers, split rows' other shares, reporting dates
+across today, saved conversions of foreign rows). The response also gets ISO `start_date`, `forecast_start` and `end_date`,
 and the overdue schedule occurrences as a count and amount only (finding F, Q12 stands: numbers unchanged).
 
 Consequence: with no overdue pending row the summary is upstream's four figures; `meta` always has the new keys.
