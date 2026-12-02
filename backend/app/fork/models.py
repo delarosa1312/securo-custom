@@ -128,7 +128,8 @@ class RecognizedInstallmentSeries(Base):
     """A series the user applied from the "Recognize installments" preview (#28, fork migration f005).
 
     Its rows keep the count and total recognition stored, as a bank series does: the export names the purchase's
-    count, and parcels that were never imported must not shrink it. Removing the row is the undo.
+    count, and parcels that were never imported must not shrink it. An undo sets `undone_at` and keeps the row as the
+    trace (#86); only rows with `undone_at` empty count as recognized.
     """
 
     __tablename__ = "recognized_installment_series"
@@ -140,3 +141,4 @@ class RecognizedInstallmentSeries(Base):
     )
     series_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    undone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

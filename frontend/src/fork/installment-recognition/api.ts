@@ -12,8 +12,10 @@ export async function getRecognition(): Promise<Recognition> {
   return data
 }
 
-export async function applyRecognition({ ids, total }: { ids: string[]; total: string }): Promise<{ series_id: string }> {
-  const { data } = await api.post('/installments/recognition/apply', { transaction_ids: ids, estimated_total: total })
+export async function applyRecognition(
+  { ids, total, combine = false }: { ids: string[]; total: string; combine?: boolean },
+): Promise<{ series_id: string }> {
+  const { data } = await api.post('/installments/recognition/apply', { transaction_ids: ids, estimated_total: total, combine })
   return data
 }
 

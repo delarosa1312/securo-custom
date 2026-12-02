@@ -9,6 +9,12 @@ const { get } = vi.hoisted(() => ({ get: vi.fn() }))
 vi.mock('@/lib/api', () => ({ default: { get }, api: { get } }))
 vi.mock('@/hooks/use-display-locale', () => ({ useDisplayLocale: () => 'en-US', useDateLocale: () => 'en-US' }))
 vi.mock('@/hooks/use-privacy-mode', () => ({ usePrivacyMode: () => ({ mask: (value: string) => value }) }))
+vi.mock('@/hooks/use-timezone', () => ({ useEffectiveTimezone: () => undefined }))
+// Today between parcel 3 (Dec 05) and parcel 4 (Jan 05): one pending parcel is due, two are still to come.
+vi.mock('@/lib/date-utils', async (original) => ({
+  ...(await original<typeof import('@/lib/date-utils')>()),
+  todayInTimezone: () => '2026-12-20',
+}))
 
 import { InstallmentBadge } from './installment-badge'
 import { InstallmentSeriesLink } from './series-link'
@@ -53,7 +59,8 @@ describe('the n/N badge', () => {
     expect(within(dialog).getByText(/Bought Oct 05, 2026 · \$500\.00 in total/)).toBeInTheDocument()
     const summary = within(dialog).getByTestId('installment-series-summary')
     expect(summary).toHaveTextContent('Posted2 · $200.00')
-    expect(summary).toHaveTextContent('Pending3 · $300.00')
+    expect(summary).toHaveTextContent('Due or overdue1 · $100.00')
+    expect(summary).toHaveTextContent('Still to come2 · $200.00')
 
     const rows = within(within(dialog).getByRole('list', { name: 'Installments' })).getAllByRole('button')
     expect(rows.map((row) => row.textContent?.slice(0, 3))).toEqual(['1/5', '2/5', '3/5', '4/5', '5/5'])

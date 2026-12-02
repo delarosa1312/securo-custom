@@ -258,10 +258,17 @@ async def test_an_edit_cannot_bring_back_a_deleted_schedule(session, test_user, 
     assert await service.generate_pending(session, user_id, up_to=app_today(), workspace_id=ws_id) == 0
 
 
-async def test_end_inside_an_earlier_part_names_the_current_start(session, test_user, test_workspace):
+async def test_end_inside_an_earlier_part_ends_every_later_part(session, test_user, test_workspace):
+    """#70 (was refused with END_BEFORE_PART): the later values never start."""
     checking = await account(session, test_user, test_workspace, "Checking")
     rec = await schedule(session, test_user, test_workspace, checking, start=month_day(-3, 10), pointer=month_day(1, 10))
     await session.commit()
     new, impact = await _split(session, test_workspace.id, rec.id, month_day(1, 1), _changes(amount="1600.00"))
-    with pytest.raises(ValueError, match=f"cannot be before {month_day(1, 10).isoformat()}"):
-        await series.end_series(session, test_workspace.id, new.id, month_day(-1, 20), delete_scheduled=False, preview=True)
+    ended, _ = await series.end_series(
+        session, test_workspace.id, new.id, month_day(-1, 20), delete_scheduled=False, preview=False
+    )
+    assert ended is not None and ended.id == new.id
+    assert (ended.end_date, ended.is_active) == (month_day(-1, 20), False)
+    old = await session.get(type(ended), rec.id)
+    await session.refresh(old)
+    assert (old.end_date, old.is_active) == (month_day(-1, 20), False)
