@@ -7,7 +7,8 @@ import { AlertCircle, CalendarIcon, Copy as CopyIcon, Repeat, Sparkles } from 'l
 import { format } from 'date-fns'
 import { useDisplayLocale } from '@/hooks/use-display-locale'
 import { monthLabel, monthRange, shiftMonth } from '@/lib/month-utils'
-import { categories as categoriesApi, categoryGroups as groupsApi, budgets as budgetsApi, dashboard } from '@/lib/api'
+import { categories as categoriesApi, categoryGroups as groupsApi, budgets as budgetsApi } from '@/lib/api'
+import { useBudgetSpending } from '@/fork/budget-spending/use-budget-spending'
 import { extractApiError } from '@/lib/api-errors'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -128,15 +129,7 @@ export default function BudgetsPage() {
     queryKey: ['budgets', selectedMonth],
     queryFn: () => budgetsApi.list(monthParam),
   })
-  const { data: spending, isPending: spendingPending, isError: spendingError, refetch: refetchSpending } = useQuery({
-    queryKey: ['dashboard', 'spending', selectedMonth, activeAccountIds],
-    queryFn: () => dashboard.spendingByCategory(monthParam, activeAccountIds ?? undefined),
-    enabled: !noAccounts,
-  })
-  const spendingAvailable = noAccounts || (!spendingPending && !spendingError)
-  const spendingByCategory = new Map(
-    (noAccounts ? [] : spending ?? []).map((item) => [item.category_id, item.projected_total]),
-  )
+  const { byCategory: spendingByCategory, available: spendingAvailable, isError: spendingError, refetch: refetchSpending } = useBudgetSpending(selectedMonth, monthParam, activeAccountIds)
   const { data: budgetSeries } = useQuery({
     queryKey: ['budgets', 'series'],
     queryFn: () => budgetsApi.list(),
