@@ -16,6 +16,7 @@ unchanged for Securo's own UI.
 from __future__ import annotations
 
 import uuid
+from types import SimpleNamespace  # fork #99
 from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Literal, cast, get_args
@@ -82,7 +83,13 @@ from app.services import (
 from mcp_server.auth import CallContext
 from mcp_server.registry import tool
 from mcp_server.tools.fork_end_date import CLEAR_END_DATE_FIELD, refuse_end_date_and_clear  # fork #36
-from mcp_server.tools.fork_recurring_fields import AUTO_GENERATE_FIELD, catch_up_preview  # fork #87
+from mcp_server.tools.fork_recurring_fields import (  # fork #87, #99
+    AUTO_GENERATE_FIELD,
+    IS_PROVISION_FIELD,
+    catch_up_preview,
+    provision_preview,
+)
+from app.fork.provisions import check as check_provision  # fork #99
 from mcp_server.tools._helpers import (
     like_literal,
     num,
@@ -1162,6 +1169,7 @@ async def propose_create_transaction(
             "currency": {"type": "string"},
             "category_lines": _CATEGORY_LINES_FIELD,
             "auto_generate": AUTO_GENERATE_FIELD,  # fork #87
+            "is_provision": IS_PROVISION_FIELD,  # fork #99
             "apply": _APPLY_FIELD,
         },
         "required": ["description", "amount", "type", "frequency", "account_id"],
@@ -1187,6 +1195,7 @@ async def propose_create_recurring_transaction(
     currency: str | None = None,
     category_lines: dict[str, Any] | None = None,
     auto_generate: bool = True,  # fork #87
+    is_provision: bool = False,  # fork #99
     apply: bool = False,
 ) -> dict[str, Any]:
     if frequency not in get_args(RecurringFrequency):  # fork #87: REST refuses it too
@@ -1230,6 +1239,10 @@ async def propose_create_recurring_transaction(
     target_start = parse_date(start_date) or _today()
     target_end = parse_date(end_date) if end_date else None
     resolved_currency = (currency or acc.currency or "USD").upper()
+    try:  # fork #99: refused before the preview, as REST refuses it
+        check_provision(bool(is_provision), type, cat.id if cat else None, lines_payload is not None, None, frequency)
+    except ValueError as exc:
+        return {"error": str(exc)}
     preview = {
         "kind": "create_recurring_transaction",
         "proposed": {
@@ -1252,8 +1265,13 @@ async def propose_create_recurring_transaction(
                 else None
             ),
             "auto_generate": bool(auto_generate),  # fork #87
+            "is_provision": bool(is_provision),  # fork #99
         },
         "apply_endpoint": "POST /api/recurring-transactions",
+        **await provision_preview(session, ws_id, SimpleNamespace(  # fork #99
+            is_provision=bool(is_provision), category_id=cat.id if cat else None,
+            amount=Decimal(str(amount)), currency=resolved_currency,
+        )),
     }
 
     if _can_apply(ctx, apply):
@@ -1275,6 +1293,7 @@ async def propose_create_recurring_transaction(
                 category_id=cat.id if cat else None,
                 category_lines=lines_payload,
                 auto_generate=bool(auto_generate),  # fork #87
+                is_provision=bool(is_provision),  # fork #99
             ),
         )
         return {**preview, "applied": True, "id": str(created.id)}
@@ -1309,6 +1328,7 @@ async def propose_create_recurring_transaction(
             "category_id": {"type": "string", "format": "uuid"},
             "is_active": {"type": "boolean"},
             "auto_generate": AUTO_GENERATE_FIELD,  # fork #87
+            "is_provision": IS_PROVISION_FIELD,  # fork #99
             "apply": _APPLY_FIELD,
         },
         "required": ["recurring_id"],
@@ -1332,6 +1352,7 @@ async def propose_update_recurring_transaction(
     category_id: str | None = None,
     is_active: bool | None = None,
     auto_generate: bool | None = None,  # fork #87
+    is_provision: bool | None = None,  # fork #99
     apply: bool = False,
 ) -> dict[str, Any]:
     if refused := refuse_end_date_and_clear(end_date, clear_end_date):  # fork #36
@@ -1382,11 +1403,25 @@ async def propose_update_recurring_transaction(
         changes["is_active"] = bool(is_active)
     if auto_generate is not None:  # fork #87
         changes["auto_generate"] = bool(auto_generate)
+    if is_provision is not None and bool(is_provision) != bool(rt.is_provision):  # fork #99
+        changes["is_provision"] = bool(is_provision)
 
     if not changes:
         return {"error": "no changes provided"}
     if refused := await recurring_part_guard.refusal(session, rt, changes):  # fork #58
         return {"error": refused}
+    after = SimpleNamespace(  # fork #99: the schedule as the changes leave it
+        is_provision=changes.get("is_provision", rt.is_provision),
+        category_id=parse_uuid(changes["category_id"]) if "category_id" in changes else rt.category_id,
+        amount=Decimal(str(changes.get("amount", rt.amount))), currency=rt.currency,
+    )
+    try:
+        check_provision(
+            after.is_provision, rt.type, after.category_id, bool(rt.has_category_lines),
+            rt.destination_account_id, changes.get("frequency", rt.frequency),
+        )
+    except ValueError as exc:
+        return {"error": str(exc)}
 
     preview = {
         "kind": "update_recurring_transaction",
@@ -1401,10 +1436,12 @@ async def propose_update_recurring_transaction(
             "end_date": rt.end_date.isoformat() if rt.end_date else None,  # fork #36
             "is_active": bool(getattr(rt, "is_active", True)),
             "auto_generate": bool(rt.auto_generate),  # fork #87
+            "is_provision": bool(rt.is_provision),  # fork #99
         },
         "changes": changes,
         "apply_endpoint": f"PATCH /api/recurring-transactions/{rt.id}",
         **await catch_up_preview(session, rt, auto_generate),  # fork #87
+        **await provision_preview(session, ws_id, after),  # fork #99
     }
 
     if _can_apply(ctx, apply):
@@ -1429,6 +1466,8 @@ async def propose_update_recurring_transaction(
             update_data["is_active"] = changes["is_active"]
         if "auto_generate" in changes:  # fork #87
             update_data["auto_generate"] = changes["auto_generate"]
+        if "is_provision" in changes:  # fork #99
+            update_data["is_provision"] = changes["is_provision"]
         try:
             updated = await recurring_transaction_service.update_recurring_transaction(
                 session, rt.id, ws_id, RecurringTransactionUpdate(**update_data)

@@ -207,7 +207,7 @@ def _successor_payload(
         for key in (
             "description", "amount", "currency", "type", "frequency", "weekend_adjustment",
             "account_id", "destination_account_id", "destination_amount", "category_id",
-            "auto_generate",
+            "auto_generate", "is_provision",
         )
     }
     if values["destination_account_id"] is not None and lines is not None:
@@ -239,6 +239,12 @@ async def _validate_successor(
     await recurring_transfers.check_create(session, rec.workspace_id, data)
     if data.category_id and data.category_lines and data.category_lines.lines:
         raise ValueError("Choose either a category or a split across categories")
+    from app.fork.provisions import check as check_provision
+
+    check_provision(  # #99: the part after the change is still a provision
+        data.is_provision, data.type, data.category_id,
+        bool(data.category_lines and data.category_lines.lines), data.destination_account_id, data.frequency,
+    )
     if await _find_duplicate_recurring(
         session, rec.workspace_id, rec.user_id, data.description, data.frequency, data.start_date
     ) is not None:
@@ -268,6 +274,7 @@ async def _create_successor(
         start_date=data.start_date,
         end_date=data.end_date,
         auto_generate=data.auto_generate,
+        is_provision=data.is_provision,  # #99
         is_active=active,
         next_occurrence=data.start_date,
         predecessor_id=rec.id,

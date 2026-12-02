@@ -74,6 +74,8 @@ class Settings:
     fixed_currency: Optional[str] = None
     excluded_category_ids: set[uuid.UUID] = field(default_factory=set)
     excluded_transaction_ids: set[uuid.UUID] = field(default_factory=set)
+    # #99: categories an active provision covers; a chosen method leaves their spending out as scheduled.
+    provision_category_ids: set[uuid.UUID] = field(default_factory=set)
 
     @property
     def chosen(self) -> bool:
@@ -108,7 +110,20 @@ async def load_settings(session: AsyncSession, workspace_id: uuid.UUID) -> Setti
             )
         )
     ).scalars().all())
-    settings = Settings(excluded_category_ids=categories, excluded_transaction_ids=transactions)
+    provisions = set((
+        await session.execute(
+            select(RecurringTransaction.category_id).where(
+                RecurringTransaction.workspace_id == workspace_id,
+                RecurringTransaction.is_provision.is_(True),
+                RecurringTransaction.is_active.is_(True),
+                RecurringTransaction.deleted_at.is_(None),
+                RecurringTransaction.category_id.is_not(None),
+            )
+        )
+    ).scalars().all())
+    settings = Settings(
+        excluded_category_ids=categories, excluded_transaction_ids=transactions, provision_category_ids=provisions,
+    )
     if row is not None:
         settings.method = row.method
         settings.lookback_months = row.lookback_months
@@ -579,6 +594,8 @@ async def read_history(
                 reason = "scheduled"
             elif series_id is not None and series_id in running_series:
                 reason = "scheduled"
+            elif category_id is not None and category_id in settings.provision_category_ids:
+                reason = "scheduled"  # #99: the provision projects what its month has left
             elif tx_id in settings.excluded_transaction_ids:
                 reason = "transaction"
             elif category_id is not None and category_id in settings.excluded_category_ids:

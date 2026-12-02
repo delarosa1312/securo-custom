@@ -380,6 +380,7 @@ async def load_incoming_pool(
             RecurringTransaction.is_active.is_(True),
             # Fork F-004: a bank row never fulfils a transfer schedule (no counterpart leg).
             RecurringTransaction.destination_account_id.is_(None),
+            RecurringTransaction.is_provision.is_not(True),  # fork #99: no row is a provision's occurrence
         )
     )
     return IncomingMatchPool(
@@ -624,6 +625,7 @@ async def find_bill_for_incoming(
                 RecurringTransaction.type == tx_type,
                 # Fork F-004: a bank row never fulfils a transfer schedule (no counterpart leg).
                 RecurringTransaction.destination_account_id.is_(None),
+                RecurringTransaction.is_provision.is_not(True),  # fork #99
             )
         )
         bills = list(result.scalars())

@@ -295,6 +295,7 @@ async def overdue(session: AsyncSession, workspace_id: uuid.UUID, today: date) -
                 RecurringTransaction.deleted_at.is_(None),
                 RecurringTransaction.next_occurrence <= today + timedelta(days=2),
                 RecurringTransaction.account_id.is_not(None),
+                RecurringTransaction.is_provision.is_not(True),  # #99: nothing to record for a provision
             )
         )
     ).scalars().all()

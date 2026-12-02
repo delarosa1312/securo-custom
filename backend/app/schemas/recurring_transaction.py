@@ -41,6 +41,7 @@ class RecurringTransactionCreate(BaseModel):
     source_transaction_id: Optional[uuid.UUID] = None
     # Split across categories; every occurrence starts with these parts.
     category_lines: Optional[TransactionCategoryLinesInput] = None
+    is_provision: bool = False  # fork #99: counts only what its month has left, never generated
 
     @field_validator("amount")
     @classmethod
@@ -66,6 +67,7 @@ class RecurringTransactionUpdate(BaseModel):
     is_active: Optional[bool] = None
     auto_generate: Optional[bool] = None
     category_lines: Optional[TransactionCategoryLinesInput] = None
+    is_provision: Optional[bool] = None  # fork #99
 
     @field_validator("amount")
     @classmethod
@@ -74,6 +76,14 @@ class RecurringTransactionUpdate(BaseModel):
         if value is None:
             raise ValueError("amount cannot be null")
         return bounded_money(value)
+
+    @field_validator("is_provision")
+    @classmethod
+    def check_is_provision(cls, value: Optional[bool]) -> bool:
+        # Fork #99: the column is NOT NULL; left out, the switch is not changed.
+        if value is None:
+            raise ValueError("is_provision cannot be null")
+        return value
 
 
 class RecurringTransactionRead(BaseModel):
@@ -101,6 +111,7 @@ class RecurringTransactionRead(BaseModel):
     category_lines: list[TransactionCategoryLineRead] = []
     predecessor_id: Optional[uuid.UUID] = None  # fork F-005: the part of the series this one continues
     deleted_at: Optional[datetime] = None  # fork F-005: set while in Deleted
+    is_provision: bool = False  # fork #99
 
     model_config = ConfigDict(from_attributes=True)
 

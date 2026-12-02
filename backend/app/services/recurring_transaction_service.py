@@ -12,6 +12,7 @@ from sqlalchemy.orm import selectinload
 from app.core.app_clock import app_today, get_workspace_timezone, today_in
 from app.fork import recurring_generation as fork_generation
 from app.fork import recurring_lifecycle as fork_lifecycle
+from app.fork import provisions as fork_provisions
 from app.fork import recurring_part_guard as fork_part_guard
 from app.fork import recurring_status as fork_status
 from app.fork import recurring_transfers as fork_transfers
@@ -222,6 +223,11 @@ async def create_recurring_transaction(
         end_date=data.end_date,
         auto_generate=data.auto_generate,
         next_occurrence=next_occ,
+        is_provision=data.is_provision,  # fork #99
+    )
+    fork_provisions.check(  # fork #99
+        data.is_provision, data.type, data.category_id,
+        bool(data.category_lines and data.category_lines.lines), data.destination_account_id, data.frequency,
     )
     session.add(recurring)
     try:
@@ -330,6 +336,11 @@ async def update_recurring_transaction(
         # statement cannot drop.
         await session.flush()
         await category_line_service.validate_template_lines(session, recurring)
+
+    fork_provisions.check(  # fork #99
+        recurring.is_provision, recurring.type, recurring.category_id,
+        bool(recurring.has_category_lines), recurring.destination_account_id, recurring.frequency,
+    )
 
     if schedule_changed:
         recurring.next_occurrence = _first_occurrence_on_or_after(
@@ -714,6 +725,7 @@ async def generate_pending(
     generation_filter = (
         true() if include_manual else RecurringTransaction.auto_generate == True
     )
+    generation_filter = and_(generation_filter, RecurringTransaction.is_provision.is_not(True))  # fork #99
     if workspace_id is not None:
         generation_filter = and_(
             generation_filter, RecurringTransaction.workspace_id == workspace_id
