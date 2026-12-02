@@ -8,10 +8,9 @@ adjustment row.
 
 Rows: real rows of the selected accounts dated in the range (posted, pending, future); the schedules'
 virtual occurrences and transfer legs after today; open invoices on their due date (every account only, as
-the calendar); skipped occurrences and occurrences dated today or earlier that are not rows (moving nothing
-until Q52 lands in the seed, #95). A pending row dated today or earlier counts tomorrow (F-006), so when
-tomorrow is in the range it sits there, with its due date; otherwise it is listed on its date and moves
-nothing in this range.
+the calendar); skipped occurrences. A pending row dated today or earlier counts tomorrow (F-006), and so does an
+occurrence dated today or earlier that is not a row (Q52, #95): when tomorrow is in the range each sits
+there, with its due date; otherwise it is listed on its date and moves nothing in this range.
 """
 from __future__ import annotations
 
@@ -274,9 +273,18 @@ async def _in_primary(rates, amount: Decimal, currency: str, primary: str) -> De
 async def _virtual_entries(
     session, workspace_id, seed, scope: dict, all_accounts: dict, *, start, end, today, primary,
 ) -> list[calc.Entry]:
-    items = [(item, signed) for item, signed, _parts in seed.recurring_items if start <= item.date <= end]
+    tomorrow = today + timedelta(days=1)
+    moves_in_range = start <= tomorrow <= end
+    # Dated today or earlier: listed from `lifecycle.overdue` below, never twice from the calendar's items.
+    items = [
+        (item, signed) for item, signed, _parts in seed.recurring_items
+        if start <= item.date <= end and item.date >= tomorrow
+    ]
     skipped = await lifecycle.skipped_by_schedule(session, workspace_id, start, end + timedelta(days=1))
-    overdue = [o for o in await lifecycle.overdue(session, workspace_id, today) if start <= o.date <= end]
+    overdue = [
+        o for o in await lifecycle.overdue(session, workspace_id, today)
+        if moves_in_range or start <= o.date <= end
+    ]
     schedules = await _schedules(
         session, workspace_id,
         {item.recurring_id for item, _ in items} | set(skipped) | {o.schedule.id for o in overdue},
@@ -317,15 +325,19 @@ async def _virtual_entries(
                     currency=currency, state="skipped", effect=ZERO,
                     amount_primary=await _in_primary(rates, amount, currency, primary),
                 ))
-    # Q12 until #95 lands Q52 in the seed: listed on the due date, moving nothing yet.
+    # Q52 (#95): an overdue occurrence moves the balance tomorrow, like an overdue pending row, so it sits
+    # there with its due date; a range without tomorrow lists it on its due date, moving nothing in it.
     for item in overdue:
         rec = schedules.get(item.schedule.id, item.schedule)
         for account_id, type_, amount, currency in legs(rec):
             amount = abs(Decimal(str(amount)))
+            in_primary = await _in_primary(rates, amount, currency, primary)
+            signed = in_primary if type_ == "credit" else -in_primary
             out.append(_occurrence_entry(
-                rec, all_accounts, day=item.date, account_id=account_id, type_=type_, amount=amount,
-                currency=currency, state="overdue_occurrence", effect=ZERO, nominal=item.nominal_date,
-                amount_primary=await _in_primary(rates, amount, currency, primary),
+                rec, all_accounts, day=tomorrow if moves_in_range else item.date, account_id=account_id,
+                type_=type_, amount=amount, currency=currency, state="overdue_occurrence",
+                effect=signed if moves_in_range else ZERO, due=item.date, nominal=item.nominal_date,
+                counts_from=tomorrow if tomorrow > end else None, amount_primary=in_primary,
             ))
     for due, signed, claim in seed.claims:
         if not (start <= due <= end):

@@ -149,6 +149,11 @@ async def test_ledger_equals_calendar_every_day(session, test_user, test_workspa
     await data.txn(session, test_user, test_workspace, checking, "30", date(2026, 11, 10), status="pending")
     await data.txn(session, test_user, test_workspace, checking, "120", date(2026, 11, 5))
     await _pair(session, test_user, test_workspace, checking, savings, "75", date(2026, 11, 12))
+    # Overdue occurrences that are not rows (Q52): a bill, and a transfer schedule's two legs.
+    await data.recurring(session, test_user, test_workspace, checking, "80", date(2026, 11, 15))
+    move = await data.recurring(session, test_user, test_workspace, checking, "40", date(2026, 11, 8))
+    move.destination_account_id = savings.id
+    await session.commit()
     accounts = {"all": None, "spending": [checking, card], "checking": [checking]}[scope]
     for month, span in ((date(2026, 11, 1), NOV), (date(2026, 12, 1), DEC)):
         ledger = await _ledger(session, test_workspace, accounts, span)
@@ -205,10 +210,21 @@ async def test_overdue_and_skipped_occurrences_are_listed(session, test_user, te
     await recurring_lifecycle.skip(session, test_workspace.id, rule.id, date(2026, 12, 15))
     await session.commit()
 
+    # Q52 (#95): not a row, due 11-15, today 11-20: it moves the balance tomorrow, where its row sits.
     nov = await _ledger(session, test_workspace, span=NOV)
     row = next(r for r in nov.rows if r.state == "overdue_occurrence")
-    assert (row.day, row.nominal_date, row.recurring_id) == (date(2026, 11, 15), date(2026, 11, 15), rule.id)
+    assert (row.day, row.due_date, row.nominal_date, row.recurring_id, row.effect) == (
+        date(2026, 11, 21), date(2026, 11, 15), date(2026, 11, 15), rule.id, D("-80.00"),
+    )
+    assert not [r for r in nov.rows if r.kind == "adjustment"]
+    assert nov.projected["closing"] == D("920.00")
+    # A range that ends before tomorrow lists it on its due date, moving nothing in it.
+    early = await _ledger(session, test_workspace, span=(date(2026, 11, 1), date(2026, 11, 15)))
+    row = next(r for r in early.rows if r.state == "overdue_occurrence")
+    assert (row.day, row.effect, row.counts_from) == (date(2026, 11, 15), D("0"), date(2026, 11, 21))
     dec = await _ledger(session, test_workspace)
+    assert not [r for r in dec.rows if r.state == "overdue_occurrence"]
+    assert dec.projected["opening"] == D("920.00")
     skipped = next(r for r in dec.rows if r.state == "skipped")
     assert (skipped.day, skipped.effect, skipped.nominal_date) == (date(2026, 12, 15), D("0"), date(2026, 12, 15))
     assert dec.projected["closing"] == dec.projected["opening"]

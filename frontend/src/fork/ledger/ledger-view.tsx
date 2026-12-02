@@ -163,6 +163,7 @@ function LedgerTable({ data, rows, canWrite, onAction }: {
               <p className={cn('truncate text-sm', row.state === 'skipped' && 'line-through')}>{row.description}</p>
               <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
                 <span className="tabular-nums">{showDate(row.date, dateLocale)}</span>
+                {row.due_date && <span className="text-amber-700 dark:text-amber-400">{t('fork.ledger.due', { date: showDate(row.due_date, dateLocale) })}</span>}
                 {row.account_name && <span className="truncate">{row.account_name}</span>}
                 <RowBadges row={row} />
               </p>
