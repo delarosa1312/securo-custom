@@ -13,7 +13,8 @@ export default defineConfig({
   testDir: 'scenarios',
   outputDir: `${out}/artifacts`,
   workers: 1,
-  timeout: 60_000,
+  // A login may wait up to a minute for the rate limit (lib/stack.ts) in the combined run.
+  timeout: 180_000,
   reporter: [['list'], ['json', { outputFile: `${out}/report.json` }]],
   use: {
     baseURL: stack.frontend,

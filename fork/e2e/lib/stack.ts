@@ -1,6 +1,6 @@
 // The running synthetic stack (fork/tools/stack.sh) and the three ways a scenario reaches it:
 // the browser (Playwright page), REST (`rest`) and MCP (`mcp`). Same ports as stack.sh.
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import type { Page } from '@playwright/test'
 
@@ -29,14 +29,45 @@ export async function screenshot(page: Page, name: string, fullPage = false): Pr
   await page.screenshot({ path: path.join(evidenceDir, `${name}.png`), fullPage })
 }
 
+// Upstream allows 5 logins a minute per address. All specs run one after the other on one stack (the combined
+// run), so every login waits for a free slot; the log is a file because Playwright starts a new worker after a
+// failure, and the server keeps counting across workers.
+const LOGIN_WINDOW_MS = 61_000
+const LOGINS_PER_WINDOW = 4
+const loginLog = () => path.join(evidenceDir, '.login-times.json')
+
+async function waitForLoginSlot(): Promise<void> {
+  const read = (): number[] => {
+    try {
+      return (JSON.parse(readFileSync(loginLog(), 'utf8')) as number[]).filter((t) => Date.now() - t < LOGIN_WINDOW_MS)
+    } catch {
+      return []
+    }
+  }
+  let times = read()
+  if (times.length >= LOGINS_PER_WINDOW) {
+    await new Promise((resolve) => setTimeout(resolve, LOGIN_WINDOW_MS - (Date.now() - times[0])))
+    times = read()
+  }
+  mkdirSync(evidenceDir, { recursive: true })
+  writeFileSync(loginLog(), JSON.stringify([...times, Date.now()]))
+}
+
 export async function restToken(user = seedUser): Promise<string> {
-  const res = await fetch(`${stack.backend}/api/auth/login`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ username: user.email, password: user.password }),
-  })
-  if (!res.ok) throw new Error(`login failed: ${res.status} ${await res.text()}`)
-  return ((await res.json()) as { access_token: string }).access_token
+  for (let attempt = 0; ; attempt++) {
+    await waitForLoginSlot()
+    const res = await fetch(`${stack.backend}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ username: user.email, password: user.password }),
+    })
+    if (res.status === 429 && attempt === 0) {
+      await new Promise((resolve) => setTimeout(resolve, LOGIN_WINDOW_MS))
+      continue
+    }
+    if (!res.ok) throw new Error(`login failed: ${res.status} ${await res.text()}`)
+    return ((await res.json()) as { access_token: string }).access_token
+  }
 }
 
 export async function rest<T = unknown>(token: string, method: string, apiPath: string, body?: unknown): Promise<T> {
@@ -82,6 +113,7 @@ export async function mcpClient(restAuth: string) {
 
 /** Log in through the real login screen and wait for the app shell. */
 export async function loginInBrowser(page: Page, user = seedUser): Promise<void> {
+  await waitForLoginSlot()
   await page.goto('/login')
   await page.locator('#email').fill(user.email)
   await page.locator('#password').fill(user.password)
