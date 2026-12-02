@@ -135,6 +135,8 @@ async def apply_transfer_conversion(
             session, ctx.workspace.id, ctx.user_id, series_id,
             end_date=data.end_date, open_ended=data.open_ended,
         )
+    except transfer_conversion.SeriesNotFound as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
     except transfer_conversion.ConversionConflict as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
     except ValueError as exc:
