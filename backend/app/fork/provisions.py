@@ -9,7 +9,7 @@ day an occurrence counts on, so all views give the same figure.
 from __future__ import annotations
 
 import uuid
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import Decimal
@@ -180,3 +180,52 @@ async def load(
             signed = -converted if tx_type == "credit" else converted
             ledger.spent[key] = ledger.spent.get(key, ZERO) + signed
     return ledger
+
+
+@dataclass(frozen=True)
+class ProvisionItem:
+    occurrence: date  # the schedule's own date
+    on: date  # the day it counts on (tomorrow for one dated today or earlier this month)
+    amount: Decimal  # what its month has left, in the schedule's currency
+    used: Decimal
+
+    @property
+    def label(self) -> str:
+        return f"Provision, {self.used:.2f} used"
+
+
+def dated(
+    rule: Any,
+    ledger: ProvisionLedger,
+    range_start: date,
+    range_end: date,
+    skip: Collection[tuple[Any, date]] = (),
+) -> list[ProvisionItem]:
+    """A provision's occurrences that count on a day in ``[range_start, range_end)``, with what each has left.
+
+    Expanded from the schedule itself, the current month included (one dated today or earlier counts from
+    tomorrow), so a view whose window starts tomorrow still gets this month's rest. An occurrence already a row
+    (generated before the switch, in ``skip`` as ``(rule id, date)``) counts as that row; nothing left, nothing.
+    """
+    from app.services.recurring_transaction_service import get_occurrences_in_range
+
+    today = ledger.today
+    first = min(range_start, month_start(today))
+    items: list[ProvisionItem] = []
+    for occurrence in get_occurrences_in_range(
+        start=rule.next_occurrence,
+        frequency=rule.frequency,
+        end_date=rule.end_date,
+        range_start=first,
+        range_end=range_end,
+        intended_day=rule.day_of_month or rule.start_date.day,
+        weekend_adjustment=rule.weekend_adjustment,
+    ):
+        if (rule.id, occurrence) in skip:
+            continue
+        count = ledger.count(rule, occurrence)
+        if count is None or not count.counts or count.on is None:
+            continue
+        if range_start <= count.on < range_end:
+            items.append(ProvisionItem(occurrence, count.on, count.amount, count.used))
+    return items

@@ -110,7 +110,7 @@ async def load_settings(session: AsyncSession, workspace_id: uuid.UUID) -> Setti
             )
         )
     ).scalars().all())
-    provisions = set((
+    provisions = {category_id for category_id in (
         await session.execute(
             select(RecurringTransaction.category_id).where(
                 RecurringTransaction.workspace_id == workspace_id,
@@ -120,7 +120,7 @@ async def load_settings(session: AsyncSession, workspace_id: uuid.UUID) -> Setti
                 RecurringTransaction.category_id.is_not(None),
             )
         )
-    ).scalars().all())
+    ).scalars().all() if category_id is not None}
     settings = Settings(
         excluded_category_ids=categories, excluded_transaction_ids=transactions, provision_category_ids=provisions,
     )

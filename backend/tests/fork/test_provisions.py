@@ -177,7 +177,8 @@ async def test_spending_in_another_currency_converts_at_its_days_rate(session, t
     eur = await data.account(session, test_user, test_workspace, "Synthetic EUR", currency="EUR")
     await data.txn(session, test_user, test_workspace, eur, "10", date(2026, 11, 4), cat=leisure)
     ledger = await provisions.load(session, test_workspace.id, [rule], date(2026, 11, 1), date(2026, 12, 1), TODAY)
-    assert ledger.count(rule, date(2026, 11, 1)).used == D("50.00") and ledger.unconverted_currencies == {"EUR"}
+    count = ledger.count(rule, date(2026, 11, 1))
+    assert count is not None and count.used == D("50.00") and ledger.unconverted_currencies == {"EUR"}
 
 
 # ---------------------------------------------------------------------------
@@ -338,6 +339,7 @@ async def test_mcp_create_and_update_preview_what_this_month_counts(session, tes
 
 @pytest.mark.asyncio
 async def test_a_chosen_estimate_leaves_the_provisions_category_out(session, test_user, test_workspace, today):
+    from app.fork.discretionary_estimate_schemas import CashFlowEstimateResponse
     from app.services.report_service import get_cash_flow_report
 
     example = await ex.example(session, test_user, test_workspace)
@@ -345,6 +347,7 @@ async def test_a_chosen_estimate_leaves_the_provisions_category_out(session, tes
 
     async def december():
         report = await get_cash_flow_report(session, test_workspace.id, test_user.id, months=1, baseline=True)
+        assert isinstance(report, CashFlowEstimateResponse)
         return next(m for m in report.discretionary_estimate.months if m.month == "2026-12").estimate
 
     with_living = await december()
@@ -357,3 +360,32 @@ async def test_a_chosen_estimate_leaves_the_provisions_category_out(session, tes
     living.is_provision = False
     await session.commit()
     assert await december() == with_living
+
+
+# ---------------------------------------------------------------------------
+# The occurrences a view counts
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_dated_counts_this_months_rest_from_tomorrow_and_later_months_whole(
+    session, test_user, test_workspace, today,
+):
+    checking, _, leisure, _, rule = await _setup(session, test_user, test_workspace)
+    await data.txn(session, test_user, test_workspace, checking, "120", date(2026, 11, 5), cat=leisure)
+    ledger = await provisions.load(session, test_workspace.id, [rule], date(2026, 11, 21), date(2027, 2, 1), TODAY)
+    items = provisions.dated(rule, ledger, date(2026, 11, 21), date(2027, 2, 1))
+    assert [(i.occurrence, i.on, i.amount) for i in items] == [
+        (date(2026, 11, 1), date(2026, 11, 21), D("180.00")),
+        (date(2026, 12, 1), date(2026, 12, 1), D("300.00")),
+        (date(2027, 1, 1), date(2027, 1, 1), D("300.00")),
+    ]
+    assert items[0].label == "Provision, 120.00 used"
+    # A window that ends before tomorrow (a past month) gets nothing; one that starts in December skips November.
+    assert provisions.dated(rule, ledger, date(2026, 10, 1), date(2026, 11, 21)) == []
+    assert [i.on for i in provisions.dated(rule, ledger, date(2026, 12, 1), date(2027, 1, 1))] == [date(2026, 12, 1)]
+    # Overspent: November counts nothing; an occurrence that is already a row counts as that row.
+    await data.txn(session, test_user, test_workspace, checking, "200", date(2026, 11, 6), cat=leisure)
+    ledger = await provisions.load(session, test_workspace.id, [rule], date(2026, 11, 21), date(2027, 1, 1), TODAY)
+    assert [i.on for i in provisions.dated(rule, ledger, date(2026, 11, 21), date(2027, 1, 1))] == [date(2026, 12, 1)]
+    assert provisions.dated(rule, ledger, date(2026, 11, 21), date(2027, 1, 1), skip={(rule.id, date(2026, 12, 1))}) == []
