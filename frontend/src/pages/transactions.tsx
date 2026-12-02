@@ -85,7 +85,7 @@ import { useCreateTransaction } from '@/hooks/use-create-transaction'
 import { MobileTransactionRow } from '@/components/mobile-transaction-row'
 import { useAuth } from '@/contexts/auth-context'
 import { useWorkspace } from '@/contexts/workspace-context'
-import { useCollectionFilter } from '@/contexts/collection-filter-context'
+import { AccountScopeSelector, useAccountScope, VIEW_IDS } from '@/fork/account-scope' // fork #96
 import { formatCurrency, ltrAmount } from '@/lib/format'
 import { shouldShowPendingBadge } from '@/lib/transaction-status'
 import { isTransferTransaction } from '@/lib/transaction-transfer'
@@ -122,7 +122,8 @@ export default function TransactionsPage() {
   const { mask } = usePrivacyMode()
   const isMobile = useIsMobile()
   const { user } = useAuth()
-  const { activeAccountIds } = useCollectionFilter()
+  // Fork #96: the page's own saved accounts, used while the URL carries no account filter (that filter still wins).
+  const accountScope = useAccountScope(VIEW_IDS.transactions)
   const { current: currentWorkspace, canWrite, hasModule } = useWorkspace()
   const userCurrency = user?.preferences?.currency_display ?? 'USD'
   const queryClient = useQueryClient()
@@ -464,16 +465,15 @@ export default function TransactionsPage() {
   // scope to the active collection's accounts. null collection = all accounts.
   const effectiveAccountIds = filterAccountIds.length > 0
     ? filterAccountIds
-    : (activeAccountIds ?? [])
+    : (accountScope.accountIds ?? [])
   // Wallet-only collection active (zero accounts) and no explicit on-page
   // account filter → there are no matching transactions; show empty rather
   // than falling back to all accounts.
-  const noAccounts = filterAccountIds.length === 0
-    && activeAccountIds !== null && activeAccountIds.length === 0
+  const noAccounts = filterAccountIds.length === 0 && accountScope.isNone
 
   const { data, isLoading, isFetching, isSuccess, isFetchedAfterMount, fetchStatus, refetch } = useQuery({
     queryKey: ['transactions', page, limit, effectiveAccountIds, filterLinkedCardIds, filterCategoryIds, filterUncategorized, filterPayee, filterGroupId, filterType, filterStatus, filterUnpaid, filterFlag, filterFrom, filterTo, filterMinAmount, filterMaxAmount, hideIgnored, onlyUnread, searchQuery, tagFilters, isMobile ? 'date' : grid.sortBy, isMobile ? 'desc' : grid.sortDir],
-    enabled: !noAccounts,
+    enabled: !noAccounts && (filterAccountIds.length > 0 || accountScope.ready),
     queryFn: () =>
       transactions.list({
         page,
@@ -1743,6 +1743,12 @@ export default function TransactionsPage() {
           />
         }
       />
+
+      {viewMode === 'list' && (
+        <div className="mb-2 flex justify-end">
+          <AccountScopeSelector scope={accountScope} onChange={() => { setFilterAccountIds([]); setPage(1) }} />
+        </div>
+      )}
 
       {/* Filters */}
       <TransactionsFilterBar
