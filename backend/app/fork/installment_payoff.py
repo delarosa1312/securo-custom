@@ -27,6 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.app_clock import app_today
 from app.core.money import MoneyOutOfRange, bounded_money
+from app.fork import deferred_files
 from app.fork import installment_lifecycle as installments
 from app.fork import transaction_delete as deletion
 from app.fork.transaction_delete_actions import _account_names, _row
@@ -306,7 +307,7 @@ async def apply_payoff(
     the parcels the preview listed as removed; when given, a different pick under the lock (a parcel paid, removed
     or added meanwhile) is refused. Raises ``PayoffRefused``, ``MoneyOutOfRange`` or upstream's ``ValueError``."""
     try:
-        async with _one_transaction(session):
+        async with deferred_files.deferred() as files, _one_transaction(session):
             plan = await plan_payoff(session, workspace_id, transaction_id, paid_on=paid_on, amount=amount, lock=True)
             if transaction_ids is not None and {row.id for row in plan.removed} != set(transaction_ids):
                 raise PayoffRefused(CHANGED)
@@ -327,6 +328,8 @@ async def apply_payoff(
                 session.expunge_all()
                 await transaction_service.bulk_delete_transactions(session, workspace_id, removed)
         await session.commit()
+        # Only now: until the commit, an abort brings the removed parcels back, and their files with them.
+        await deferred_files.delete_files(files)
     except _Aborted:
         await session.rollback()
         raise PayoffRefused(ABORTED) from None

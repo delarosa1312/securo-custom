@@ -284,3 +284,93 @@ async def test_an_all_installments_rename_keeps_the_payment(client, auth_headers
     assert typed.status_code == 200, typed.text
     left = await series_rows(session, test_workspace, rows[0].installment_series_id)
     assert [r.amount for r in left] == [Decimal("120.00"), Decimal("120.00")]
+
+
+class _Storage:
+    """Records what the payoff deletes from storage."""
+
+    def __init__(self):
+        self.deleted: list[str] = []
+
+    async def delete(self, key: str) -> None:
+        self.deleted.append(key)
+
+
+async def _receipt(session, user, ws, row) -> str:
+    from app.models.transaction_attachment import TransactionAttachment
+
+    key = f"synthetic/{uuid.uuid4()}.pdf"
+    session.add(TransactionAttachment(
+        id=uuid.uuid4(), transaction_id=row.id, user_id=user.id, workspace_id=ws.id, filename="receipt.pdf",
+        storage_key=key, content_type="application/pdf", size=10,
+    ))
+    await session.commit()
+    return key
+
+
+async def _receipts(session, keys) -> list[str]:
+    from sqlalchemy import select
+
+    from app.models.transaction_attachment import TransactionAttachment
+
+    found = await session.execute(
+        select(TransactionAttachment.storage_key).where(TransactionAttachment.storage_key.in_(keys))
+        .execution_options(populate_existing=True)
+    )
+    return list(found.scalars().all())
+
+
+async def test_an_aborted_payoff_keeps_the_removed_parcels_files(
+    client, auth_headers, session, test_user, test_workspace, monkeypatch
+):
+    from app.services import attachment_service
+
+    storage = _Storage()
+    monkeypatch.setattr(attachment_service, "get_storage_provider", lambda: storage)
+    rows = await _desk(session, test_user, test_workspace)
+    key = await _receipt(session, test_user, test_workspace, rows[3])
+    real = transaction_service.bulk_delete_transactions
+
+    async def deadlocked(session_, *args, **kwargs):
+        await real(session_, *args, **kwargs)  # upstream's delete runs its file cleanup in here
+        await session_.rollback()
+
+    monkeypatch.setattr(transaction_service, "bulk_delete_transactions", deadlocked)
+    response = await client.post(
+        _url(rows[1]), headers=auth_headers, json={"transaction_ids": [str(r.id) for r in rows[2:]]}
+    )
+    assert response.status_code == 400
+    assert storage.deleted == []
+    assert await _receipts(session, [key]) == [key]
+
+
+async def test_a_payoff_deletes_the_removed_parcels_files_after_it_commits(
+    client, auth_headers, session, test_user, test_workspace, monkeypatch
+):
+    from app.fork import deferred_files
+    from app.services import attachment_service
+
+    storage = _Storage()
+    monkeypatch.setattr(attachment_service, "get_storage_provider", lambda: storage)
+    rows = await _desk(session, test_user, test_workspace)
+    key = await _receipt(session, test_user, test_workspace, rows[4])
+    committed: list[bool] = []
+    real_delete = deferred_files.delete_files
+
+    async def after_commit(keys):
+        # The parcel is gone (committed) before any file goes. SQLite keeps the attachment row (no cascade).
+        gone = await session.get(Transaction, rows[4].id, populate_existing=True)
+        committed.append(gone is None)
+        await real_delete(keys)
+
+    monkeypatch.setattr(deferred_files, "delete_files", after_commit)
+    response = await client.post(
+        _url(rows[1]), headers=auth_headers, json={"transaction_ids": [str(r.id) for r in rows[2:]]}
+    )
+    assert response.status_code == 200, response.text
+    assert storage.deleted == [key] and committed == [True]
+    # Outside a payoff, upstream's delete cleans files at once, as before.
+    other = await _desk(session, test_user, test_workspace)
+    plain = await _receipt(session, test_user, test_workspace, other[4])
+    await transaction_service.bulk_delete_transactions(session, test_workspace.id, [other[4].id])
+    assert plain in storage.deleted

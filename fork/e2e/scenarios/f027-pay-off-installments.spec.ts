@@ -42,7 +42,8 @@ async function openParcel(page: Page, label: string) {
   await page.goto(WIDE)
   await page.getByPlaceholder('Search transactions...').fill(DESK)
   await expect(page.getByText(DESK)).toHaveCount(5)
-  await page.locator('span', { hasText: new RegExp(`^${label}$`) }).first().click()
+  // The row holding this parcel's n/N, clicked on its description (the n/N itself opens the parcel list with #26).
+  await page.getByRole('row').filter({ hasText: DESK }).filter({ hasText: label }).getByText(DESK).click()
   await expect(page.getByRole('dialog', { name: 'Edit' })).toBeVisible()
 }
 

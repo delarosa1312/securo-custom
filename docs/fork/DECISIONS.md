@@ -452,6 +452,9 @@ action now does both in one database transaction, with a preview first:
 - Q45, upstream's scoped edit: an amount sent back unchanged (the form's echo) is no longer copied to the other
   parcels with "All installments"; a typed new amount still is. Upstream's own test now expects that.
 
+- Upstream's bulk delete removes the attachment files before the rows. Inside a payoff that delete only collects the
+  files (`app/fork/deferred_files.py`, one hook in `bulk_delete_transactions`), and the payoff deletes them after its
+  commit: an aborted payoff keeps the removed parcels and their files. Every other delete cleans files as before.
+
 Consequence: no posted parcel and no parcel on a bill already is removed by a payoff, and history is never
-rewritten. Known limit: attachment files of the removed parcels are deleted from storage by upstream's delete
-before the database commit, so an abort after that point cannot bring them back.
+rewritten.
