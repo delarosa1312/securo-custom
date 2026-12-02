@@ -511,17 +511,20 @@
       "availableTotal": "Available",
       "reservedTotal": "Reserved",
       "total": "Total",
-      "openInvoices": "The total includes open invoices: {{amount}}"
+      "otherTotal": "Other",
+      "assetsTotal": "Assets",
+      "open_invoices": "Open invoices",
+      "unassigned": "Schedules without an account"
     },
     "payables": {
       "title": "To pay",
       "hint": "Bills, installments and transfers still to go out this month, overdue first",
-      "none": "Nothing left to pay this month."
+      "none": "Nothing left to pay in this period."
     },
     "receivables": {
       "title": "To receive",
       "hint": "Income and transfers still to come in this month",
-      "none": "Nothing left to receive this month."
+      "none": "Nothing left to receive in this period."
     },
     "cashFlow": {
       "title": "Cash flow",
@@ -559,6 +562,7 @@
         "income": "No income this month.",
         "expenses": "No expenses this month."
       }
-    }
+    },
+    "unconverted": "Not in the total: no exchange rate for {{currencies}}"
   }
 }

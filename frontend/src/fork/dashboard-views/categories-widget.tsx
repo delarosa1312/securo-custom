@@ -24,7 +24,7 @@ export function CategoriesWidget({ month, currency }: { month: string; currency:
   })
   const f = useFormat(query.data?.currency ?? currency)
   const toggle = (
-    <div role="group" className="flex rounded-md border border-border p-0.5 text-[11px]">
+    <div role="group" aria-label={t('fork.dashboardViews.categories.title')} className="flex rounded-md border border-border p-0.5 text-[11px]">
       {(['income', 'expenses'] as const).map((s) => (
         <button
           key={s}

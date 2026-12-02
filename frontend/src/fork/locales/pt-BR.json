@@ -511,17 +511,20 @@
       "availableTotal": "Disponível",
       "reservedTotal": "Reservado",
       "total": "Total",
-      "openInvoices": "O total inclui faturas em aberto: {{amount}}"
+      "otherTotal": "Outras",
+      "assetsTotal": "Bens",
+      "open_invoices": "Faturas em aberto",
+      "unassigned": "Recorrências sem conta"
     },
     "payables": {
       "title": "A pagar",
       "hint": "Contas, parcelas e transferências que ainda saem neste mês, vencidas primeiro",
-      "none": "Nada a pagar neste mês."
+      "none": "Nada a pagar neste período."
     },
     "receivables": {
       "title": "A receber",
       "hint": "Receitas e transferências que ainda entram neste mês",
-      "none": "Nada a receber neste mês."
+      "none": "Nada a receber neste período."
     },
     "cashFlow": {
       "title": "Fluxo de caixa",
@@ -559,6 +562,7 @@
         "income": "Nenhuma receita neste mês.",
         "expenses": "Nenhuma despesa neste mês."
       }
-    }
+    },
+    "unconverted": "Fora do total: sem cotação para {{currencies}}"
   }
 }

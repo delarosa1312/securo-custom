@@ -2034,13 +2034,15 @@ export default function DashboardPage() {
                     setHeaderCalOpen(false)
                   }}
                 />
+                {/* fork #98 */}
+                <ThisMonthButton month={selectedMonth} onSelect={(m) => { handleMonthChange(m); setHeaderCalOpen(false) }} className="m-2 mt-0 w-[calc(100%-1rem)] sm:hidden" />
               </PopoverContent>
             </Popover>
             <button
               className="h-8 w-8 flex items-center justify-center rounded-lg border border-border bg-card text-muted-foreground hover:border-border hover:text-foreground transition-all text-base"
               onClick={() => handleMonthChange(shiftMonth(selectedMonth, 1))}
             >&#8250;</button>
-            <ThisMonthButton month={selectedMonth} onSelect={handleMonthChange} />{/* fork #98 */}
+            <ThisMonthButton month={selectedMonth} onSelect={handleMonthChange} className="hidden sm:inline-flex" />{/* fork #98 */}
             <PageRefreshButton
               onRefresh={() => queryClient.refetchQueries({ type: 'active' })}
               refreshing={summaryFetching}

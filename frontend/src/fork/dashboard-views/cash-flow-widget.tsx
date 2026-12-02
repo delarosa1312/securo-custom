@@ -53,7 +53,7 @@ export function CashFlowWidget({ month, currency }: { month: string; currency: s
             <div className="h-48 min-h-0 flex-1">
               <ResponsiveContainer width="100%" height="100%">
                 <ComposedChart data={points} margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>
-                  <XAxis dataKey="day" tickLine={false} axisLine={false} tick={{ fontSize: 10 }} interval="preserveStartEnd" />
+                  <XAxis dataKey="day" tickLine={false} axisLine={false} tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }} interval="preserveStartEnd" />
                   <YAxis hide domain={['auto', 'auto']} />
                   <ReferenceLine y={0} stroke="var(--color-border)" />
                   {d.days.some((day) => day.date === d.today) && (

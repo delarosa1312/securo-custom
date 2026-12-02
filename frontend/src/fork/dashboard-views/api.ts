@@ -42,6 +42,7 @@ export interface AccountBalances {
     other: BalanceFigure
     open_invoices: number
     unassigned: number
+    assets: number
     fx_fallback: boolean
   }
 }

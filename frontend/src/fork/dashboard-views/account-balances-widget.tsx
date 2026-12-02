@@ -69,11 +69,27 @@ export function AccountBalancesWidget({ month, currency }: { month: string; curr
             </table>
             <table className="mt-auto w-full border-t border-border tabular-nums" data-testid="fork-account-balances-totals">
               <tbody>
-                {(['available', 'reserved'] as const).map((group) => (
-                  <tr key={group} className="text-muted-foreground">
-                    <td className="pt-1.5">{t(`fork.dashboardViews.accountBalances.${group}Total`)}</td>
-                    <td className="pt-1.5 text-end">{f.money(d.totals[group].confirmed)}</td>
-                    {d.has_projection && <td className="pt-1.5 text-end">{f.money(d.totals[group].projected)}</td>}
+                {(['available', 'reserved', 'other'] as const)
+                  .filter((group) => group !== 'other' || d.totals.other.confirmed !== 0 || d.totals.other.projected !== 0)
+                  .map((group) => (
+                    <tr key={group} className="text-muted-foreground">
+                      <td className="pt-1.5">{t(`fork.dashboardViews.accountBalances.${group}Total`)}</td>
+                      <td className="pt-1.5 text-end">{f.money(d.totals[group].confirmed)}</td>
+                      {d.has_projection && <td className="pt-1.5 text-end">{f.money(d.totals[group].projected)}</td>}
+                    </tr>
+                  ))}
+                {d.totals.assets !== 0 && (
+                  <tr className="text-muted-foreground">
+                    <td className="pt-1.5">{t('fork.dashboardViews.accountBalances.assetsTotal')}</td>
+                    <td className="pt-1.5 text-end">{f.money(d.totals.assets)}</td>
+                    {d.has_projection && <td className="pt-1.5 text-end">{f.money(d.totals.assets)}</td>}
+                  </tr>
+                )}
+                {d.has_projection && (['open_invoices', 'unassigned'] as const).filter((k) => d.totals[k] !== 0).map((k) => (
+                  <tr key={k} className="text-muted-foreground">
+                    <td className="pt-1.5">{t(`fork.dashboardViews.accountBalances.${k}`)}</td>
+                    <td className="pt-1.5 text-end">{f.money(0)}</td>
+                    <td className="pt-1.5 text-end">{f.money(d.totals[k])}</td>
                   </tr>
                 ))}
                 <tr className="font-semibold">
@@ -83,11 +99,6 @@ export function AccountBalancesWidget({ month, currency }: { month: string; curr
                 </tr>
               </tbody>
             </table>
-            {d.totals.open_invoices !== 0 && (
-              <p className="text-[11px] text-muted-foreground">
-                {t('fork.dashboardViews.accountBalances.openInvoices', { amount: f.money(d.totals.open_invoices) })}
-              </p>
-            )}
             {d.totals.fx_fallback && (
               <p className="flex items-start gap-1 text-[11px] text-amber-700 dark:text-amber-400">
                 <AlertCircle size={12} className="mt-0.5 shrink-0" />

@@ -14,7 +14,7 @@ type Upcoming = { payables: { total: number; count: number }; receivables: { tot
 type Flow = { opening: number; closing: number; projected: { income: number; expenses: number; transfers_out: number } }
 type Recurring = { id: string }
 type ScopeItem = { id: string; scope: { mode: string; account_ids?: string[] } }
-type Layouts = { account_scopes?: ScopeItem[] }
+type Layouts = { dashboard?: { id: string; span?: number }[] | null; account_scopes?: ScopeItem[] }
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const VIEWS = ['dashboard:account-balances', 'dashboard:cash-flow', 'dashboard:payables', 'dashboard:receivables', 'dashboard:results']
@@ -33,7 +33,9 @@ test('#98 control center: balances, bills, cash flow and results agree on screen
   const month = `${y + (m === 12 ? 1 : 0)}-${String((m % 12) + 1).padStart(2, '0')}`
   const CHECKING = `Synthetic F-098 Checking ${now.today}`
   const SAVINGS = `Synthetic F-098 Savings ${now.today}`
-  const savedScopes: ScopeItem[] = (await rest<Layouts>(token, 'GET', '/api/ui/layouts')).account_scopes ?? []
+  const saved = await rest<Layouts>(token, 'GET', '/api/ui/layouts')
+  const savedScopes: ScopeItem[] = saved.account_scopes ?? []
+  const savedDashboard = saved.dashboard ?? null
 
   const made: { accounts: string[]; rules: string[] } = { accounts: [], rules: [] }
   const account = async (name: string, balance: string) => {
@@ -91,7 +93,8 @@ test('#98 control center: balances, bills, cash flow and results agree on screen
     const card = await rest<{ projected_balance_primary: number }>(token, 'GET', q('/api/dashboard/summary', [checking.id]))
     expect(Number(card.projected_balance_primary)).toBe(2250)
 
-    // 2. Screen: every control-center widget on checking alone, next month.
+    // 2. Screen: every control-center widget on checking alone, next month, on Securo's default arrangement.
+    await fetch(`${stack.backend}/api/ui/layouts/dashboard`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } })
     await rest(token, 'PUT', '/api/ui/layouts/account_scopes', {
       items: [
         ...savedScopes.filter((item) => !VIEWS.includes(item.id)),
@@ -129,14 +132,22 @@ test('#98 control center: balances, bills, cash flow and results agree on screen
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(`/?month=${month}`)
     await expect(page.getByTestId('fork-payables-total')).toHaveText('$1,250.00')
+    // The header fits: on a phone "This month" sits in the month picker, not beside it.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+    await screenshot(page, '98-4-phone')
+    await page.getByRole('button', { name: /\d{4}/ }).first().click()
+    await expect(page.getByRole('button', { name: 'This month' })).toBeVisible()
+    await screenshot(page, '98-5-phone')
+    await page.keyboard.press('Escape')
     await page.getByTestId('fork-account-balances').scrollIntoViewIfNeeded()
     await settle(page)
-    await screenshot(page, '98-4-phone')
-    await page.getByTestId('fork-cash-flow').scrollIntoViewIfNeeded()
-    await screenshot(page, '98-5-phone')
-    await page.getByTestId('fork-results').scrollIntoViewIfNeeded()
     await screenshot(page, '98-6-phone')
+    await page.getByTestId('fork-cash-flow').scrollIntoViewIfNeeded()
+    await screenshot(page, '98-7-phone')
+    await page.getByTestId('fork-results').scrollIntoViewIfNeeded()
+    await screenshot(page, '98-8-phone')
   } finally {
+    if (savedDashboard) await rest(token, 'PUT', '/api/ui/layouts/dashboard', { items: savedDashboard })
     // The view selections as they were: an empty surface is deleted, as the app does.
     if (savedScopes.length > 0) await rest(token, 'PUT', '/api/ui/layouts/account_scopes', { items: savedScopes })
     else await fetch(`${stack.backend}/api/ui/layouts/account_scopes`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } })

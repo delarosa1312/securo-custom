@@ -22,14 +22,14 @@ export function ViewCard({ title, subtitle, action, children, className, testId 
 }) {
   return (
     <section data-testid={testId} className={cn('@container flex h-full flex-col rounded-xl border border-border bg-card shadow-sm', className)}>
-      <div className="flex items-start justify-between gap-2 border-b border-border px-4 py-3">
+      <div className="flex items-start justify-between gap-2 border-b border-border px-5 py-4">
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold text-foreground">{title}</p>
           {subtitle && <p className="truncate text-[11px] text-muted-foreground">{subtitle}</p>}
         </div>
         {action && <div className="flex shrink-0 items-center gap-2">{action}</div>}
       </div>
-      <div className="flex flex-1 flex-col p-4">{children}</div>
+      <div className="flex flex-1 flex-col p-5">{children}</div>
     </section>
   )
 }
@@ -40,10 +40,6 @@ export function SeeAll({ to, label }: { to: string; label: string }) {
       {label} <span aria-hidden="true" className="rtl-mirror">&rarr;</span>
     </Link>
   )
-}
-
-export function Quiet({ children }: { children: ReactNode }) {
-  return <p className="flex flex-1 items-center justify-center py-6 text-center text-sm text-muted-foreground">{children}</p>
 }
 
 export function LoadFailed({ onRetry }: { onRetry: () => void }) {

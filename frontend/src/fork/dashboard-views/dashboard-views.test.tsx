@@ -57,6 +57,7 @@ const BALANCES: AccountBalances = {
     other: { confirmed: 0, projected: 0 },
     open_invoices: 0,
     unassigned: 0,
+    assets: 0,
     fx_fallback: false,
   },
 }
@@ -138,6 +139,17 @@ describe('AccountBalancesWidget', () => {
     expect(mocks.scope.views).toContain('dashboard:account-balances:all')
   })
 
+  it('shows the other group, assets and schedules without an account so the total reconciles', async () => {
+    mocks.get.mockImplementation(async () => ({ data: { ...BALANCES, totals: {
+      ...BALANCES.totals, projected: 101650, other: { confirmed: -300, projected: -300 }, unassigned: -50, assets: 100000,
+    } } }))
+    renderWithProviders(<AccountBalancesWidget month="2026-11" currency="USD" />)
+    const totals = await screen.findByTestId('fork-account-balances-totals')
+    expect(within(totals).getByText('Other').closest('tr')).toHaveTextContent('-$300.00-$300.00')
+    expect(within(totals).getByText('Assets').closest('tr')).toHaveTextContent('$100,000.00$100,000.00')
+    expect(within(totals).getByText('Schedules without an account').closest('tr')).toHaveTextContent('-$50.00')
+  })
+
   it('fetches nothing and says so when no account is selected', async () => {
     mocks.scope.none = true
     renderWithProviders(<AccountBalancesWidget month="2026-11" currency="USD" />)
@@ -171,6 +183,12 @@ describe('BillsWidget', () => {
     expect(screen.getByText('Synthetic household').closest('a')).toHaveAttribute('href', '/recurring')
   })
 
+  it('says which currencies are left out of the total', async () => {
+    mocks.get.mockImplementation(async () => ({ data: { ...PAYABLES, unconverted_currencies: ['JPY'] } }))
+    renderWithProviders(<BillsWidget direction="payable" month="2026-11" currency="USD" onOpenTransaction={vi.fn()} />)
+    expect(await screen.findByText('Not in the total: no exchange rate for JPY')).toBeInTheDocument()
+  })
+
   it('"See all" opens the month\'s pending rows of that side in Transactions', async () => {
     renderWithProviders(<BillsWidget direction="receivable" month="2026-11" currency="USD" onOpenTransaction={vi.fn()} />)
     expect(await screen.findByText('See all')).toHaveAttribute('href', '/transactions?status=pending&type=credit&from=2026-11-01&to=2026-11-30')
@@ -196,6 +214,16 @@ describe('month flow', () => {
     expect(await screen.findByTestId('fork-results-closing')).toHaveTextContent('Balance at month end$1,000.00$2,250.00')
     expect(screen.getByText('To Nov 20')).toBeInTheDocument()
     expect(screen.getByText('To Nov 30')).toBeInTheDocument()
+  })
+
+  it('a month not started yet shows one column, to its end', async () => {
+    mocks.get.mockImplementation(async () => ({ data: {
+      ...FLOW, month: '2026-12', today: '2026-11-20', confirmed_on: '2026-11-20',
+      days: FLOW.days.map((d, i) => ({ ...d, date: `2026-12-${['01', '15', '31'][i]}`, projected: true })),
+    } }))
+    renderWithProviders(<ResultsWidget month="2026-12" currency="USD" />)
+    expect(await screen.findByTestId('fork-results-closing')).toHaveTextContent('Balance at month end$2,250.00')
+    expect(screen.queryByText('To Nov 20')).not.toBeInTheDocument()
   })
 
   it('the Cash flow widget names the start, the end and the lowest point with their dates', async () => {

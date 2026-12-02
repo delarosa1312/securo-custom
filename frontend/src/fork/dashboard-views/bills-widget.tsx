@@ -1,8 +1,10 @@
 // Fork #98: bills to pay or to receive this month, with totals over every item (not only the rows shown).
+import { useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeftRight } from 'lucide-react'
+import { AlertCircle, ArrowLeftRight } from 'lucide-react'
+import { toast } from 'sonner'
 
 import { transactions as transactionsApi } from '@/lib/api'
 import { CategoryIcon } from '@/components/category-icon'
@@ -35,9 +37,17 @@ export function BillsWidget({ direction, month, currency, onOpenTransaction }: {
   const side = direction === 'payable' ? 'payables' : 'receivables'
   const label = `fork.dashboardViews.${side}`
 
+  // Only the latest click opens its row, and a failed load says so.
+  const latest = useRef<string | null>(null)
   const open = async (item: UpcomingItem) => {
     if (!item.id) return
-    onOpenTransaction(await transactionsApi.get(item.id))
+    latest.current = item.id
+    try {
+      const tx = await transactionsApi.get(item.id)
+      if (latest.current === item.id) onOpenTransaction(tx)
+    } catch {
+      if (latest.current === item.id) toast.error(t('widgets.loadFailed'))
+    }
   }
 
   return (
@@ -50,7 +60,7 @@ export function BillsWidget({ direction, month, currency, onOpenTransaction }: {
       <ViewBody scope={scope} query={query}>
         {(d) => {
           const totals = d[side]
-          const more = totals.count - d.items.filter((i) => i.counts).length
+          const more = d.item_count - d.items.length
           return (
             <div className="flex flex-1 flex-col gap-3">
               <div>
@@ -82,6 +92,12 @@ export function BillsWidget({ direction, month, currency, onOpenTransaction }: {
               {more > 0 && (
                 <p className="text-[11px] text-muted-foreground">{t('fork.dashboardViews.moreItems', { count: more })}</p>
               )}
+              {d.unconverted_currencies.length > 0 && (
+                <p className="flex items-start gap-1 text-[11px] text-amber-700 dark:text-amber-400">
+                  <AlertCircle size={12} className="mt-0.5 shrink-0" />
+                  <span>{t('fork.dashboardViews.unconverted', { currencies: d.unconverted_currencies.join(', ') })}</span>
+                </p>
+              )}
               {d.internal_transfers > 0 && (
                 <p className="text-[11px] text-muted-foreground">
                   {t('fork.dashboardViews.internalTransfers', { amount: f.money(d.internal_transfers) })}
@@ -112,7 +128,7 @@ function BillRow({ item, f, onOpen }: {
   ].filter(Boolean).join(' · ')
   const body = (
     <>
-      <span className={cn('w-12 shrink-0 text-[11px] tabular-nums', item.overdue ? 'font-medium text-rose-600 dark:text-rose-400' : 'text-muted-foreground')}>
+      <span className={cn('w-14 shrink-0 text-[11px] tabular-nums', item.bucket === 'overdue' ? 'font-medium text-rose-600 dark:text-rose-400' : 'text-muted-foreground')}>
         {f.day(item.date)}
       </span>
       {item.transfer
