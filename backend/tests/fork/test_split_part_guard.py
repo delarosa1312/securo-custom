@@ -12,7 +12,7 @@ import pytest_asyncio
 
 import mcp_server.tools  # noqa: F401
 from app.fork import recurring_series as series
-from app.fork.recurring_part_guard import CONTINUED, STARTS_TOO_EARLY, _day
+from app.fork.recurring_part_guard import CONTINUED, ENDS_AFTER, STARTS_TOO_EARLY, _day
 from app.models.recurring_transaction import RecurringTransaction
 from app.schemas.recurring_transaction import RecurringTransactionUpdate
 from mcp_server.auth import CallContext
@@ -466,13 +466,17 @@ async def test_a_part_ending_after_the_split_can_be_pulled_back(client, auth_hea
         f"/api/recurring-transactions/{earlier}", json={"end_date": month_day(4, 9).isoformat()}, headers=auth_headers
     )
     assert still.status_code == 422, still.text
-    assert still.json()["detail"] == CONTINUED.format(
-        name="Synthetic Rent", end=_day(month_day(5, 9)), start=_day(month_day(3, 10))
+    assert still.json()["detail"] == ENDS_AFTER.format(
+        name="Synthetic Rent", end=_day(month_day(5, 9)), start=_day(month_day(3, 10)), last=_day(month_day(3, 9))
     )
     repaired = await client.patch(
         f"/api/recurring-transactions/{earlier}", json={"end_date": month_day(2, 20).isoformat()}, headers=auth_headers
     )
     assert repaired.status_code == 200, repaired.text
+    locked = await client.patch(
+        f"/api/recurring-transactions/{earlier}", json={"end_date": month_day(2, 10).isoformat()}, headers=auth_headers
+    )
+    assert locked.status_code == 422, locked.text
 
 
 @pytest.mark.asyncio
@@ -487,3 +491,41 @@ async def test_mcp_repairs_a_reopened_part(session, ext_ctx, test_user, test_wor
     assert result.get("applied") is True, result
     [row] = await _stored(session, earlier)
     assert row["end_date"] == month_day(3, 9)
+
+
+@pytest.mark.asyncio
+async def test_a_repair_with_a_pause_is_refused_and_the_form_body_passes(
+    client, auth_headers, session, test_user, test_workspace
+):
+    earlier, _, _, _ = await _split(session, test_user, test_workspace)
+    await _reopened(session, earlier, None)
+    [stored] = await _stored(session, earlier)
+    paused = await client.patch(
+        f"/api/recurring-transactions/{earlier}",
+        json={"end_date": month_day(3, 9).isoformat(), "is_active": not stored["is_active"]}, headers=auth_headers,
+    )
+    assert paused.status_code == 422, paused.text
+    form = await client.patch(
+        f"/api/recurring-transactions/{earlier}",
+        json={
+            "description": "Synthetic Rent", "amount": "1500.00", "start_date": stored["start_date"].isoformat(),
+            "end_date": month_day(3, 9).isoformat(), "is_active": stored["is_active"],
+        },
+        headers=auth_headers,
+    )
+    assert form.status_code == 200, form.text
+
+
+@pytest.mark.asyncio
+async def test_correct_whole_series_repairs_a_reopened_part(client, auth_headers, session, test_user, test_workspace):
+    earlier, _, _, _ = await _split(session, test_user, test_workspace)
+    await _reopened(session, earlier, None)
+    for preview in (True, False):
+        response = await client.post(
+            f"/api/recurring-transactions/{earlier}/change-from",
+            json={"from_date": None, "changes": {"end_date": month_day(3, 9).isoformat(), "amount": "1520.00"}, "preview": preview},
+            headers=auth_headers,
+        )
+        assert response.status_code == 200, (preview, response.text)
+    [row] = await _stored(session, earlier)
+    assert (row["end_date"], row["amount"]) == (month_day(3, 9), Decimal("1520.00"))

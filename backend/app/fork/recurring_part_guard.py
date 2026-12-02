@@ -22,6 +22,9 @@ CONTINUED = (
 NO_END = (
     'This part of "{name}" has no end date; the series continues from {start}. End it on {last} or earlier.'
 )
+ENDS_AFTER = (
+    'This part of "{name}" ends on {end}; the series continues from {start}. End it on {last} or earlier.'
+)
 STARTS_TOO_EARLY = 'The earlier part of "{name}" ends on {end}; this part cannot start before {start}.'
 
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
@@ -79,8 +82,12 @@ async def refuse_overlap(session: AsyncSession, rec: RecurringTransaction, chang
                             last=_day(successor.start_date - timedelta(days=1)),
                         )
                     )
+                wording = ENDS_AFTER if overlapping else CONTINUED
                 raise PartOverlap(
-                    CONTINUED.format(name=rec.description, end=_day(rec.end_date), start=_day(successor.start_date))
+                    wording.format(
+                        name=rec.description, end=_day(rec.end_date), start=_day(successor.start_date),
+                        last=_day(successor.start_date - timedelta(days=1)),
+                    )
                 )
     start = changes.get("start_date")
     if start is not None and start != rec.start_date and rec.predecessor_id is not None:
