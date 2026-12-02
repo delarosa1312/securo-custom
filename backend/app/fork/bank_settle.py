@@ -6,8 +6,9 @@ the payload the provider sent last, but only for providers that can read that pa
 balance row to make the ledger meet the bank's balance. No path took the bank's date. Here:
 
 - `parse_pluggy_raw` reads a stored Pluggy payload back, as `PluggyProvider._list_transactions` read it;
-- `take_settled_date` gives a row that settles (pending to posted, same id) the bank's posted date, when the row
-  still holds the date the bank sent last (a date the user changed stays), and its effective date with it.
+- `take_bank_date` gives a pending row the bank sends again under its id (still pending, or posted) the bank's
+  new date, when the row still holds the date the bank sent last (a date the user changed stays), and its effective
+  date with it. Taking a pending re-read's date too keeps that check true when the row posts later.
 """
 from __future__ import annotations
 
@@ -60,16 +61,34 @@ def parse_pluggy_raw(raw: dict, payee_source: str = "auto") -> Optional[Transact
     )
 
 
-def take_settled_date(provider, transaction, txn_data, account, payee_source: str) -> None:
-    """The bank's posted date for a synced row that settles under its own id. Must run before
+def _installment_moved(raw: dict) -> bool:
+    """Whether `_pluggy_date` moved this pending payload off its purchase date (the Mercado Pago rule)."""
+    meta = raw.get("creditCardMetadata") or {}
+    number, purchase = meta.get("installmentNumber"), meta.get("purchaseDate")
+    return (raw.get("status") == "PENDING" and isinstance(number, int) and number > 1 and bool(purchase)
+            and raw.get("date") == purchase)
+
+
+def _back_to_purchase(previous_raw: dict, new_raw) -> bool:
+    """A parcel the listing dated N-1 months on that posts still dated on its purchase: keep the month it was in."""
+    if not _installment_moved(previous_raw) or not isinstance(new_raw, dict):
+        return False
+    purchase = str((previous_raw.get("creditCardMetadata") or {}).get("purchaseDate"))[:10]
+    return str(new_raw.get("date") or "")[:10] == purchase
+
+
+def take_bank_date(provider, transaction, txn_data, account, payee_source: str) -> None:
+    """The bank's new date for a pending synced row it sends again under its own id. Must run before
     `_merge_sync_metadata`, while ``raw_data`` still holds the payload the bank sent last."""
-    if transaction.source != "sync" or transaction.status != "pending" or txn_data.status != "posted":
+    if transaction.source != "sync" or transaction.status != "pending":
         return
     if txn_data.date == transaction.date or not isinstance(transaction.raw_data, dict):
         return
     parse = getattr(provider, "parse_raw_transaction", None)
     previous = parse(transaction.raw_data, payee_source) if parse is not None else None
     if previous is None or previous.date != transaction.date:
+        return
+    if txn_data.status == "posted" and _back_to_purchase(transaction.raw_data, txn_data.raw_data):
         return
     transaction.date = txn_data.date
     if transaction.bill_id is None:

@@ -207,7 +207,9 @@ recurring 100, remaining 460.
   explanation reports.
 - `test_bank_synced.py` (#39): a synthetic Pluggy bank through the real provider parser and sync (no live
   provider): connected balances, pending rows, a schedule and a recurring transfer beside the bank's rows, synced
-  parcels, a later sync and an idempotent one, a switched-off account; the gaps found are strict xfails.
+  parcels, a later sync and an idempotent one, a switched-off account, the calendar's past days, a card schedule in
+  accrual mode, a stale pending read, a pending row the bank re-dates, a Mercado Pago parcel posting; the gaps found
+  (B1 to B3) are fixed, each with its case.
 - `test_predictive_scheduled.py` (detected pattern against a pending row, switched-off account, overdue rows, card
   spending, refunds and bill payments, detector scope), `test_projection_rate_lookups.py`,
   `test_projection_reconciliation_postgres.py` (the harness on PostgreSQL),

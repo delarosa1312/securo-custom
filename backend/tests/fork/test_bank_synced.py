@@ -7,16 +7,18 @@ Groceries 600, Internet 120. Schedules: Internet 99.90 on the 15th, a transfer o
 20 Nov at 82.50; c 19 Nov 30.00 pending (Groceries), gone on the second sync; d 15 Nov 101.20 "INTERNET SINTETICA";
 e the 500.00 move on both accounts; f card parcels 1/3 (10 Oct) and 2/3 (10 Nov) of 3 x 200.00 (Electronics).
 
-Strict xfails are the findings posted on #39: each fails on the finding's own figures.
+The findings posted on #39 (B1 to B3) are fixed; each test below fails on the finding's own figures without its fix.
 """
 import uuid
+from datetime import date
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 import mcp_server.tools  # noqa: F401
 from app.models.transaction import Transaction
+from app.services import admin_service
 from mcp_server.auth import CallContext
 from mcp_server.registry import REGISTRY
 
@@ -252,3 +254,104 @@ async def test_posted_row_takes_the_bank_amount_and_date(scenario):
     assert b.effective_date.isoformat() == "2026-11-20"
     assert money((await s.budget("Groceries"))["posted"]) == money("232.50")
     assert await opening() == before
+
+
+async def _calendar(s, month, account):
+    body = await s.get(f"/api/transactions/calendar?month={month}&account_ids={s.ids[account]}")
+    return {d["date"]: money(d["ending_balance"]) for d in body["days"]}
+
+
+@pytest.mark.asyncio
+async def test_calendar_past_days_follow_the_bank(scenario):
+    # The calendar walks back from the bank's 3,000.00 through Checking's rows since the grid's start. Checking's
+    # ledger starts with the sync's opening balance row on 14 Nov, so it reads 0.00 before. The 15 Nov placeholder
+    # (99.90) and the 18 Nov leg (500.00) are not in the bank's figure, so they move no day: 14 Nov is
+    # 3,000 + 150 + 80 + 30 + 101.20 + 500 = 3,861.20; 15 Nov less d (101.20); 18 Nov less a and e1; 19 Nov less b
+    # and c (the bank's own pending rows keep their move).
+    s = scenario
+    days = await _calendar(s, "2026-11-01", "chk")
+    assert [days[f"2026-11-{d}"] for d in ("01", "13", "14", "15", "17", "18", "19", "20")] == [
+        money(0), money(0), money("3861.20"), money(3760), money(3760), money(3110), money(3000), money(3000)]
+    # A past month's grid walks back through the same rows: October, before the ledger starts, stays at 0.00.
+    assert (await _calendar(s, "2026-10-01", "chk"))["2026-10-31"] == money(0)
+
+
+@pytest.mark.asyncio
+async def test_accrual_card_placeholder_counts_once(scenario):
+    # A card schedule's 15 Nov placeholder beside the bank's posted 55.90: in accrual mode both would fall on the
+    # 12 Dec bill. The placeholder moves nothing, so the Cash Flow is the same as with the placeholder ignored.
+    s = scenario
+    await s.post("/api/recurring-transactions", {
+        "account_id": s.ids["card"], "description": "Synthetic Streaming", "amount": "55.90", "currency": "BRL",
+        "type": "debit", "frequency": "monthly", "day_of_month": 15, "start_date": "2026-11-15",
+        "auto_generate": True})
+    r = await s.client.post("/api/recurring-transactions/generate", headers=s.h)
+    assert r.status_code == 200, r.text
+    s.bank.row("card", "t-s", "2026-11-15", "-55.90", "STREAMING SINTETICO")
+    s.bank.accounts["card"]["balance"] = 655.90
+    await s.sync()
+    await admin_service.set_app_setting(s.session, "credit_card_accounting_mode", "accrual")
+    placeholder = next(t for t in await s.rows() if t.description == "Synthetic Streaming" and t.status == "pending")
+    assert placeholder.date.isoformat() == "2026-11-15"
+    with_placeholder = (await s.get(DAILY))["trend"]
+    await s.session.execute(update(Transaction).where(Transaction.id == placeholder.id).values(is_ignored=True))
+    await s.session.commit()
+    assert (await s.get(DAILY))["trend"] == with_placeholder
+
+
+@pytest.mark.asyncio
+async def test_posted_row_ignores_a_stale_pending_read(scenario):
+    # After b posts at 82.50, the bank sends b again as pending at 80.00 under the same id: the row keeps the posted
+    # figures and the opening balance row is not rewritten.
+    s = scenario
+    await s.second_sync()
+    opening = [(t.date, money(t.amount)) for t in await s.rows() if t.source == "opening_balance"]
+    s.bank.row("chk", "t-b", "2026-11-19", "-80", "PADARIA SINTETICA", pending=True)
+    await s.sync()
+    b = await s.row("t-b")
+    assert (money(b.amount), b.date.isoformat(), b.status) == (money("82.50"), "2026-11-20", "posted")
+    assert [(t.date, money(t.amount)) for t in await s.rows() if t.source == "opening_balance"] == opening
+
+
+@pytest.mark.asyncio
+async def test_pending_row_follows_the_bank_dates(scenario):
+    # g: pending 17 Nov, sent again pending on 18 Nov, posted on 19 Nov: the row follows each date. k: the same
+    # path, but its date was changed on our side to 16 Nov: it stays.
+    s = scenario
+    for key in ("t-g", "t-k"):
+        s.bank.row("chk", key, "2026-11-17", "-40", "LOJA SINTETICA", pending=True)
+    await s.sync()
+    k = await s.row("t-k")
+    await s.session.execute(update(Transaction).where(Transaction.id == k.id).values(
+        date=date(2026, 11, 16), effective_date=date(2026, 11, 16)))
+    await s.session.commit()
+    for key in ("t-g", "t-k"):
+        s.bank.row("chk", key, "2026-11-18", "-40", "LOJA SINTETICA", pending=True)
+    await s.sync()
+    assert (await s.row("t-g")).date.isoformat() == "2026-11-18"
+    for key in ("t-g", "t-k"):
+        s.bank.row("chk", key, "2026-11-19", "-40", "LOJA SINTETICA")
+    await s.sync()
+    g, k = await s.row("t-g"), await s.row("t-k")
+    assert (g.date.isoformat(), g.effective_date.isoformat(), g.status) == ("2026-11-19", "2026-11-19", "posted")
+    assert (k.date.isoformat(), k.status) == ("2026-11-16", "posted")
+
+
+@pytest.mark.asyncio
+async def test_card_parcel_keeps_its_month_when_posted_on_the_purchase_date(scenario):
+    # Mercado Pago dates a pending parcel on its purchase; the listing moves parcel 2/3 to 10 Nov and 3/3 to 10 Dec.
+    # Parcel 2 posts still dated on the purchase (10 Oct): it keeps 10 Nov. Parcel 3 posts on 19 Nov: it takes it.
+    s = scenario
+    purchase = "2026-10-10T12:00:00.000Z"
+    for n in (2, 3):
+        s.bank.row("card", f"t-h{n}", "2026-10-10", "-100", "LOJA PARCELADA SINTETICA", pending=True,
+                   installmentNumber=n, totalInstallments=3, totalAmount=300, purchaseDate=purchase)
+    await s.sync()
+    assert [(await s.row(f"t-h{n}")).date.isoformat() for n in (2, 3)] == ["2026-11-10", "2026-12-10"]
+    s.bank.row("card", "t-h2", "2026-10-10", "-100", "LOJA PARCELADA SINTETICA",
+               installmentNumber=2, totalInstallments=3, totalAmount=300, purchaseDate=purchase)
+    s.bank.row("card", "t-h3", "2026-11-19", "-100", "LOJA PARCELADA SINTETICA",
+               installmentNumber=3, totalInstallments=3, totalAmount=300, purchaseDate=purchase)
+    await s.sync()
+    h2, h3 = await s.row("t-h2"), await s.row("t-h3")
+    assert [(t.date.isoformat(), t.status) for t in (h2, h3)] == [("2026-11-10", "posted"), ("2026-11-19", "posted")]
