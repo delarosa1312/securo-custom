@@ -93,7 +93,7 @@ row, a row dated after today, or a credit card purchase billed in a later month 
 month it falls in, so the same purchase is not counted once as itself and again as estimate. Example: Living 900
 spent and a pending Living row of 200 on 18 November: the rest of November is 1,225 - 900 - 200 = 125.
 
-A row already in the projection in another currency comes off at today's rate, as the Cash Flow shows it (a row in
+A row already in the projection in another currency comes off at today's rate, as the Cash Flow shows it (there, a row in
 a currency other than its account's, or one with no rate known today, keeps the conversion saved with it). A row you
 split with others counts at your share, as on the Budgets page: your half of a 100 dinner is 50, both in the history
 and in what comes off a month as already in the projection, while the balance still moves by the whole 100 your

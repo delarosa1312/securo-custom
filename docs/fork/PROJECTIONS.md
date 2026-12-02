@@ -218,4 +218,7 @@ recurring 100, remaining 460.
   next month, a transfer, a category group, a recurring payment and one USD row, checked in cash and accrual mode
   against figures worked out by hand (the budget explanation, balances, the comparison API, the dashboard, MCP and
   the estimate with budgets). Built through the REST API (`_accounting_data.py`).
+- `test_estimate_shares.py` (#38): the estimate's split rows at the user's share (a rule's split bill still
+  recognised whole, another member's shared expense, a share of nothing, a settlement credit) and its rows ahead at
+  today's rate only in their account's currency, worked out by hand.
 - `test_projection_table.py` prints the full view-by-date table when `FORK_F006_TABLE` is set (diagnostic only).

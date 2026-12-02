@@ -6,14 +6,24 @@ History (method mean, two months, September and October):
   name: the rule projects the bill, so both rows are left out (the rule check compares the whole 1,000).
 - Electronics 300 on 10 Sep, split in halves: counts 150.
 - Hobbies 200 on 12 Oct paid by another workspace member, split 100 / 100 with the user: counts 100, as in budgets.
+- "Synthetic gift" 80 on 15 Oct, all of it the roommate's share: the user's share is nothing, so it is left out
+  (and never listed among the largest expenses).
+- A settlement credit of 50 in Hobbies on 20 Oct (the roommate paying back): left out, as budgets leave it out.
   September 150, October 100: the monthly amount is 125.
 
 Already in December's projection (all Electronics, pending):
 - 10,000 ARS on an ARS account saved as 50.00, no ARS rate known: keeps 50.00 (never a 1:1 stand-in);
 - USD 20 on the BRL card saved as 100.00: a row in another currency than its account keeps its saved conversion,
   as the Cash Flow's balance walk does;
-- USD 10 on a USD account saved as 50.00: today's rate, 5.50, so 55.00.
+- USD 10 on a USD account saved as 50.00: today's rate, 5.50, so 55.00. The account keeps its code as typed,
+  "usd ", and still counts as the row's currency.
   December scheduled 205.00.
+
+The predictive forecast reads the same shares. Its converter reads a row's own amount, never the saved conversion:
+the ARS row has no rate and drops out, the card's USD 20 reads at 20 Nov's 5.50 (110.00), the charger 55.00:
+December scheduled 165.00.
+
+MCP's budget comparison: a budget changed to 0 has no remaining (null), as a category with no budget.
 """
 import uuid
 from datetime import date
@@ -21,6 +31,11 @@ from decimal import Decimal as D
 
 import pytest
 import pytest_asyncio
+from sqlalchemy import update
+
+import mcp_server.tools  # noqa: F401
+from mcp_server.auth import CallContext
+from mcp_server.registry import REGISTRY
 
 from app.models.account import Account
 from app.models.fx_rate import FxRate
@@ -80,6 +95,22 @@ async def ids(client, auth_headers, session, test_user, test_workspace, monkeypa
               amount_primary="100.00")
     await row("USD Account", "10", "2026-12-03", "Electronics", "Synthetic charger", status="pending",
               amount_primary="50.00")
+    gift = await row("Checking", "80", "2026-10-15", "Electronics", "Synthetic gift")
+    await data.add(session, TransactionSplit(id=uuid.uuid4(), transaction_id=uuid.UUID(gift),
+                                             workspace_id=test_workspace.id, group_member_id=uuid.UUID(mate["id"]),
+                                             share_amount=D("80.00"), share_type="exact"))
+    await data.add(session, Transaction(
+        id=uuid.uuid4(), user_id=test_user.id, workspace_id=test_workspace.id, account_id=uuid.UUID(ids["Checking"]),
+        description="Synthetic settle up", amount=D("50"), amount_primary=D("50"), currency="BRL", type="credit",
+        status="posted", date=date(2026, 10, 20), effective_date=date(2026, 10, 20),
+        category_id=uuid.UUID(ids["Hobbies"]), source="settlement",
+    ))
+    await session.execute(update(Account).where(Account.id == uuid.UUID(ids["USD Account"])).values(currency="usd "))
+    await session.commit()
+    budget = await _post(client, h, "/api/budgets", {"category_id": ids["Hobbies"], "amount": "40",
+                                                     "month": "2026-10-01"})
+    r = await client.patch(f"/api/budgets/{budget['id']}", json={"amount": "0"}, headers=h)
+    assert r.status_code == 200, r.text
 
     # Another member of the workspace pays a 200 hobby and splits it with the user.
     partner = User(id=uuid.uuid4(), email="partner@example.invalid", hashed_password="x", is_active=True)
@@ -123,9 +154,29 @@ async def test_estimate_reads_shares_rules_and_rates_by_hand(client, auth_header
     months = {m["month"]: m for m in estimate["months"]}
     assert D(months["2026-12"]["estimate"]) == D("125")
     assert D(months["2026-12"]["scheduled"]) == D("205")
+    assert "Synthetic gift" not in {e["description"] for e in estimate["largest_expenses"]}
 
     # Budgets count the same shares.
     for month, name, amount in (("2026-09-01", "Electronics", "150"), ("2026-10-01", "Hobbies", "100")):
         r = await client.get(f"/api/budgets/comparison?month={month}", headers=auth_headers)
         rows = {row["category_name"]: row for row in r.json()}
         assert D(rows[f"Synthetic {name}"]["actual_amount"]) == D(amount), month
+
+
+@pytest.mark.asyncio
+async def test_predictive_estimate_reads_the_same_shares(client, auth_headers, ids):
+    r = await client.get("/api/forecast/discretionary-estimate?view=predictive", headers=auth_headers)
+    assert r.status_code == 200, r.text
+    estimate = r.json()
+    history = {m["month"]: m for m in estimate["history"]}
+    assert (D(history["2026-09"]["counted"]), D(history["2026-10"]["counted"])) == (D("150"), D("100"))
+    months = {m["month"]: m for m in estimate["months"]}
+    assert D(months["2026-12"]["scheduled"]) == D("165")
+
+
+@pytest.mark.asyncio
+async def test_mcp_zero_budget_has_no_remaining(client, auth_headers, session, test_user, ids):
+    result = await REGISTRY["get_budget_vs_actual"].handler(
+        session=session, ctx=CallContext(user_id=test_user.id, conversation_id=uuid.uuid4()), month="2026-10-01")
+    hobbies = {item["category_name"]: item for item in result["items"]}["Synthetic Hobbies"]
+    assert (hobbies["budget_amount"], hobbies["actual_amount"], hobbies["remaining"]) == (0.0, 100.0, None)
