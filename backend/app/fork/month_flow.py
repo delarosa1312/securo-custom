@@ -20,7 +20,7 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import Decimal
-from typing import Optional
+from typing import Any, Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -96,7 +96,7 @@ def _transfer_key(item):
 
 
 def _classify(items) -> dict[int, str]:
-    """in, out or internal for each counted transfer item (by position): internal when both legs are listed."""
+    """in, out or internal for each transfer item (by position): internal when both legs are in the month's list."""
     sides: dict = {}
     for i, item in enumerate(items):
         key = _transfer_key(item)
@@ -110,6 +110,31 @@ def _classify(items) -> dict[int, str]:
         else:
             found[i] = "in" if item.type == "credit" else "out"
     return found
+
+
+def _counted(item) -> bool:
+    """The calendar puts this item in the day's income, expense or transfer figures."""
+    return not item.is_ignored and not item.exclude_from_pnl
+
+
+async def _moving_item(session, tx, currency: str):
+    """An overdue pending row as a calendar-like item, at the amount it moves the balance by tomorrow."""
+    from types import SimpleNamespace
+
+    from app.services.transaction_calendar_service import (
+        _category_parts,
+        _is_transfer_item,
+        _signed_balance_delta_primary,
+    )
+
+    moved = Decimal(str(await _signed_balance_delta_primary(session, tx, currency)))
+    return SimpleNamespace(
+        id=tx.id, kind="projected", type=tx.type, amount=abs(moved), amount_primary=abs(moved),
+        description=tx.description, is_transfer=_is_transfer_item(tx, _category_parts(tx)), is_ignored=False,
+        exclude_from_pnl=bool(tx.exclude_from_pnl), source=tx.source, transfer_pair_id=tx.transfer_pair_id,
+        recurring_id=tx.recurring_transaction_id, account_name=tx.account.display_name or tx.account.name if tx.account else None,
+        date=tx.date,
+    )
 
 
 async def _silent_placeholders(session, workspace_id, today: date, days) -> set:
@@ -142,6 +167,7 @@ async def month_flow(
     month: Optional[date] = None,
     account_ids: Optional[list[uuid.UUID]] = None,
 ) -> MonthFlow:
+    from app.fork.projection_consistency import overdue_pending
     from app.services.transaction_calendar_service import get_transaction_calendar
 
     today = app_today()
@@ -164,46 +190,93 @@ async def month_flow(
         last = [d for d in previous.days if d.date == month_start - timedelta(days=1)]
         opening = money(last[0].ending_balance) if last else ZERO
 
+    # Overdue pending rows are listed on their own date but move the balance tomorrow (F-006).
+    tomorrow = today + timedelta(days=1)
+    overdue_rows = [tx for tx in await overdue_pending(session, workspace_id, today, account_ids) if tx.id not in silent]
+    overdue = {tx.id for tx in overdue_rows}
+    special = silent | overdue
+    placed: list[tuple[date, Any]] = [  # (the day it moves, item): every listed item that moves the balance
+        (cal_day.date, item) for cal_day in in_month for item in cal_day.items
+        if not item.is_ignored and item.id not in special
+    ]
+    if month_start <= tomorrow < month_end:
+        for tx in overdue_rows:
+            if not (tx.is_ignored or (tx.category and tx.category.is_ignored)):
+                placed.append((tomorrow, await _moving_item(session, tx, calendar.currency)))
+    transfers = [item for _, item in placed if item.is_transfer]
+    sides = {id(item): side for item, side in zip(transfers, _classify(transfers).values())}
+
     confirmed, projected = Figures(), Figures()
-    days: list[Day] = []
+    by_day: dict[date, Day] = {
+        d.date: Day(date=d.date, balance=money(d.ending_balance), projected=d.date > today) for d in in_month
+    }
+    # 1. The calendar's own day figures, less what it counted for an item that moves on another day or not at all.
     for cal_day in in_month:
-        day = Day(date=cal_day.date, balance=money(cal_day.ending_balance), projected=cal_day.date > today)
-        counted = [item for item in cal_day.items if not item.is_ignored and item.id not in silent]
-        quiet_income = sum((abs(_signed(i)) for i in cal_day.items if i.id in silent and i.type == "credit"), ZERO)
-        quiet_expense = sum((abs(_signed(i)) for i in cal_day.items if i.id in silent and i.type == "debit"), ZERO)
-        sides = _classify(counted)
-        for i, item in enumerate(counted):
+        day = by_day[cal_day.date]
+        actual = {"income": money(cal_day.actual_income), "expenses": money(cal_day.actual_expense),
+                  "transfers": money(cal_day.actual_transfer_net)}
+        ahead = {"income": money(cal_day.projected_income), "expenses": money(cal_day.projected_expense),
+                 "transfers": money(cal_day.projected_transfer_net)}
+        for item in cal_day.items:
+            figures = actual if item.kind == "actual" else ahead
             amount = _signed(item)
-            transfer = sides[i] if item.is_transfer else None
-            day.movements.append(Movement(
-                description=item.description, amount=money(amount), kind=item.kind, transfer=transfer,
-                account_name=item.account_name, id=item.id, recurring_id=item.recurring_id,
-            ))
-            buckets = [projected] + ([confirmed] if item.kind == "actual" else [])
-            if transfer is not None:
-                for figures in buckets:
-                    if transfer == "internal":
-                        if item.type == "debit":
-                            figures.internal_transfers += abs(amount)
-                    elif transfer == "in":
-                        figures.transfers_in += abs(amount)
-                    else:
-                        figures.transfers_out += abs(amount)
-                if transfer == "in":
-                    day.transfers_in += abs(amount)
-                elif transfer == "out":
-                    day.transfers_out += abs(amount)
-            elif item.exclude_from_pnl or item.source == "opening_balance":
-                for figures in buckets:
-                    figures.other += amount
-        # Income and expenses as the calendar counts them (a split row part by part).
-        day.income = money(cal_day.actual_income + cal_day.projected_income) - quiet_income
-        day.expenses = money(cal_day.actual_expense + cal_day.projected_expense) - quiet_expense
-        confirmed.income += money(cal_day.actual_income)
-        confirmed.expenses += money(cal_day.actual_expense)
-        projected.income += day.income
-        projected.expenses += day.expenses
-        days.append(day)
+            if item.is_transfer and _counted(item):
+                figures["transfers"] -= amount  # whole transfer rows are added back by side below
+            elif item.id in special and _counted(item) and item.source != "opening_balance":
+                figures["income" if item.type == "credit" else "expenses"] -= abs(amount)
+        # What is left in the transfer net is the transfer-like part of split rows.
+        for figures, buckets in ((actual, [confirmed, projected]), (ahead, [projected])):
+            for bucket in buckets:
+                bucket.income += figures["income"]
+                bucket.expenses += figures["expenses"]
+                if figures["transfers"] > 0:
+                    bucket.transfers_in += figures["transfers"]
+                else:
+                    bucket.transfers_out -= figures["transfers"]
+            day.income += figures["income"]
+            day.expenses += figures["expenses"]
+            if figures["transfers"] > 0:
+                day.transfers_in += figures["transfers"]
+            else:
+                day.transfers_out -= figures["transfers"]
+
+    # 2. Each moving item on the day it moves: transfers by side, rows kept out of P&L, overdue rows tomorrow.
+    for on, item in placed:
+        day = by_day[on]
+        amount = _signed(item)
+        transfer = sides.get(id(item)) if item.is_transfer else None
+        day.movements.append(Movement(
+            description=item.description, amount=money(amount), kind="projected" if item.id in overdue else item.kind,
+            transfer=transfer, account_name=item.account_name, id=item.id, recurring_id=item.recurring_id,
+        ))
+        buckets = [projected] + ([confirmed] if item.kind == "actual" and item.id not in overdue else [])
+        if transfer is not None:
+            for figures in buckets:
+                if transfer == "internal":
+                    if item.type == "debit":
+                        figures.internal_transfers += abs(amount)
+                elif transfer == "in":
+                    figures.transfers_in += abs(amount)
+                else:
+                    figures.transfers_out += abs(amount)
+            if transfer == "in":
+                day.transfers_in += abs(amount)
+            elif transfer == "out":
+                day.transfers_out += abs(amount)
+        elif item.exclude_from_pnl or item.source == "opening_balance":
+            for figures in buckets:
+                figures.other += amount
+        elif item.id in overdue:
+            for figures in buckets:
+                if item.type == "credit":
+                    figures.income += abs(amount)
+                else:
+                    figures.expenses += abs(amount)
+            if item.type == "credit":
+                day.income += abs(amount)
+            else:
+                day.expenses += abs(amount)
+    days = [by_day[d.date] for d in in_month]
 
     closing = days[-1].balance if days else opening
     explained = (

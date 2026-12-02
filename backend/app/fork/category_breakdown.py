@@ -47,12 +47,18 @@ class Breakdown:
         return sum((getattr(line, figure) for line in getattr(self, side)), ZERO)
 
 
+_UNCATEGORIZED_IN, _UNCATEGORIZED_OUT = "uncategorized-in", "uncategorized-out"
+
+
 class _Net:
     def __init__(self) -> None:
         self.confirmed: dict = {}
         self.projected: dict = {}
 
     def add(self, category_id, signed: Decimal, confirmed: bool) -> None:
+        if category_id is None:
+            # No category is not one category: uncategorized money in and out are not netted against each other.
+            category_id = _UNCATEGORIZED_IN if signed > 0 else _UNCATEGORIZED_OUT
         targets = [self.projected] + ([self.confirmed] if confirmed else [])
         for target in targets:
             target[category_id] = target.get(category_id, ZERO) + signed
@@ -96,6 +102,7 @@ async def category_breakdown(
         with_category_lines(
             select(
                 line_category_id(),
+                Transaction.type,
                 func.sum(case((Transaction.type == "credit", amount), else_=-amount)),
             ).select_from(Transaction)
         )
@@ -109,9 +116,9 @@ async def category_breakdown(
             counts_as_user_pnl(line_category_id()),
             *acct_filter,
         )
-        .group_by(line_category_id())
+        .group_by(line_category_id(), Transaction.type)
     )
-    for category_id, signed in posted.all():
+    for category_id, _type, signed in posted.all():
         net.add(category_id, money(signed), confirmed=True)
 
     fx_today = fork_fx.TodayRates(session)
@@ -136,15 +143,16 @@ async def category_breakdown(
         part = money(abs(Decimal(str(converted))))
         net.add(proj["category_id"], part if proj["type"] == "credit" else -part, confirmed=False)
 
-    ids = {cid for cid in net.projected if cid} | {cid for cid in net.confirmed if cid}
+    ids = {cid for cid in [*net.projected, *net.confirmed] if isinstance(cid, uuid.UUID)}
     meta = {
         c.id: c for c in (await session.execute(select(Category).where(Category.id.in_(ids)))).scalars().all()
     } if ids else {}
     income, expenses = [], []
-    for category_id in set(net.projected) | set(net.confirmed):
-        confirmed = net.confirmed.get(category_id, ZERO)
-        projected = net.projected.get(category_id, ZERO)
-        category = meta.get(category_id)
+    for key in set(net.projected) | set(net.confirmed):
+        confirmed = net.confirmed.get(key, ZERO)
+        projected = net.projected.get(key, ZERO)
+        category_id = key if isinstance(key, uuid.UUID) else None
+        category = meta.get(category_id) if category_id else None
 
         def line(confirmed_part: Decimal, projected_part: Decimal) -> CategoryLine:
             return CategoryLine(

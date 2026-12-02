@@ -653,7 +653,8 @@ account list.
 Decision:
 - **One source**: balances per account read `get_summary`'s own pieces (posted balance at the cutoff, pending and
   future rows, recurring occurrences with transfer legs, open invoices with no account filter only), so the totals
-  equal the card for the same month and scope (tested on every harness component). Groups follow F-001: available,
+  equal the card for the same month and scope (tested on every harness component; with no account filter the
+  asset values are a figure of their own, as on the card). Groups follow F-001: available,
   reserved (checking, savings or wallet switched off), other (the rest, computed as the remainder so they add up).
 - **Bills to pay and receive** list pending and future rows, recurring occurrences, overdue rows and overdue
   occurrences (Q52: an overdue occurrence keeps its due date and counts), open invoices (all accounts only) and

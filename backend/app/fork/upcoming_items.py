@@ -188,10 +188,15 @@ async def upcoming_items(
                 continue
             rows.append(tx)
     counterparts = await _transfer_counterparts(session, workspace_id, rows)
+    listed_ids = {tx.id for tx in rows}
     for tx in rows:
-        overdue = tx.id in overdue_ids
-        counterpart = counterparts.get(tx.id)
-        if counterpart is not None:
+        overdue = tx.id in overdue_ids and tx.date < today
+        other_leg, counterpart = counterparts.get(tx.id, (None, None))
+        if counterpart is not None and other_leg not in listed_ids:
+            # The other leg already moved (posted) or is out of view: this leg alone moves the selection.
+            direction, transfer, counts = ("receivable" if tx.type == "credit" else "payable"), (
+                "in" if tx.type == "credit" else "out"), True
+        elif counterpart is not None:
             direction, transfer, counts = side(tx.account_id, counterpart.id, tx.type)
         else:
             direction, transfer, counts = ("receivable" if tx.type == "credit" else "payable"), None, True
@@ -268,8 +273,11 @@ def _result(month_start, month_end, today, primary, items, rates) -> Upcoming:
             continue
         shown = item.amount_primary or ZERO
         if not item.counts:
-            if item.transfer == "internal" and item.direction == "payable":
-                internal += shown
+            if item.transfer == "internal":
+                if item.direction == "payable":
+                    internal += shown
+                # Two legs in different currencies do not cancel: the difference is an exchange rate effect.
+                moved += item.balance_move_primary
             continue
         totals = payables if item.direction == "payable" else receivables
         totals.total += shown
@@ -294,8 +302,10 @@ def _result(month_start, month_end, today, primary, items, rates) -> Upcoming:
     )
 
 
-async def _transfer_counterparts(session, workspace_id, rows: list[Transaction]) -> dict[uuid.UUID, Account]:
-    """The other leg's account of each transfer row (a linked pair)."""
+async def _transfer_counterparts(
+    session, workspace_id, rows: list[Transaction],
+) -> dict[uuid.UUID, tuple[uuid.UUID, Account]]:
+    """The other leg (its id and account) of each transfer row (a linked pair)."""
     pairs = {tx.transfer_pair_id for tx in rows if tx.transfer_pair_id}
     if not pairs:
         return {}
@@ -307,11 +317,11 @@ async def _transfer_counterparts(session, workspace_id, rows: list[Transaction])
     legs: dict[uuid.UUID, list[tuple[uuid.UUID, Account]]] = {}
     for tx_id, pair, account in result.all():
         legs.setdefault(pair, []).append((tx_id, account))
-    found: dict[uuid.UUID, Account] = {}
+    found: dict[uuid.UUID, tuple[uuid.UUID, Account]] = {}
     for tx in rows:
         for other_id, account in legs.get(tx.transfer_pair_id, []) if tx.transfer_pair_id else []:
             if other_id != tx.id:
-                found[tx.id] = account
+                found[tx.id] = (other_id, account)
     return found
 
 
@@ -319,7 +329,15 @@ async def _accounts(session, workspace_id, ids) -> dict[uuid.UUID, Account]:
     ids = {i for i in ids if i}
     if not ids:
         return {}
-    result = await session.execute(select(Account).where(Account.id.in_(ids)))
+    from app.models.bank_connection import BankConnection
+    from sqlalchemy import or_
+
+    result = await session.execute(
+        select(Account).outerjoin(BankConnection).where(
+            Account.id.in_(ids),
+            or_(Account.workspace_id == workspace_id, BankConnection.workspace_id == workspace_id),
+        )
+    )
     return {a.id: a for a in result.scalars().all()}
 
 
@@ -426,7 +444,7 @@ async def _overdue_occurrence_items(session, workspace_id, today, start, end, ra
             items.append(Item(
                 kind="overdue_occurrence", date=o.date, description=rec.description, amount=money(amount),
                 currency=currency, amount_primary=shown, direction=direction, transfer=transfer, counts=counts,
-                overdue=True, bucket=bucket_of(o.date, today),
+                overdue=o.date < today, bucket=bucket_of(o.date, today),
                 balance_move_primary=(shown or ZERO) if tx_type == "credit" else -(shown or ZERO),
                 recurring_id=rec.id, account_id=account_id, account_name=_name(accounts.get(account_id)),
                 counterpart_account_id=counterpart_id if is_transfer_schedule(rec) else None,
