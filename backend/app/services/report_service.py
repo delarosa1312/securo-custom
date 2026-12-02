@@ -1767,6 +1767,8 @@ async def get_cash_flow_report(
         Transaction.reporting_date_override, forecast_balance_date_col,
     )
     pending_current_delta = 0.0
+    from app.fork.cash_flow_summary import OverduePending
+    fork_overdue = OverduePending()  # fork #85: the seed's rows, shown in the summary
     pending_by_id: dict[uuid.UUID, Transaction] = {}
     for range_date_col in (forecast_report_date_col, forecast_balance_date_col, Transaction.date):
         rows = await _get_forecast_transactions(
@@ -1801,6 +1803,9 @@ async def get_cash_flow_report(
             if not (tx.account and tx.account.connection_id):
                 pending_current_delta += (
                     full_amount_primary if tx.type == "credit" else -full_amount_primary
+                )
+                fork_overdue.add(  # fork #85: less the share a bar after today already shows
+                    tx, full_amount_primary, pnl_ratio if amount_primary and today < report_date <= end else 0,
                 )
         elif balance_date <= end:
             _add_balance_flow(balance_date, full_amount_primary, tx.type == "credit")
@@ -2118,6 +2123,11 @@ async def get_cash_flow_report(
     response = ReportResponse(
         summary=summary, trend=trend, meta=meta,
         composition=composition, category_trend=[],
+    )
+    from app.fork.cash_flow_summary import attach_cash_flow_summary  # fork #85
+    response = await attach_cash_flow_summary(
+        session, workspace_id, response, fork_overdue,
+        chart_start=chart_start, today=today, end=end, account_ids=account_ids,
     )
     if budget_plan is not None:
         from app.fork.budget_forecast_service import attach_budget_forecast

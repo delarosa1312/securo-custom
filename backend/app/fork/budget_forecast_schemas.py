@@ -6,7 +6,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel
 
-from app.schemas.report import ReportResponse
+from app.fork.cash_flow_summary_schemas import CashFlowReportResponse
 
 # All accounts: the daily amounts are subtracted from the projected balance.
 # Account or collection filter: budgets have no account, so the amount is
@@ -58,7 +58,7 @@ class BudgetForecastExplanation(BaseModel):
     months: list[BudgetForecastMonth]
 
 
-class CashFlowBudgetResponse(ReportResponse):
+class CashFlowBudgetResponse(CashFlowReportResponse):
     """The Cash Flow report with the budget mode on: upstream's fields plus the explanation."""
 
     budget_forecast: BudgetForecastExplanation
