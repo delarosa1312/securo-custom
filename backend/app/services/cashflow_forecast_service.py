@@ -25,6 +25,7 @@ from app.fork.available_balance import counts_as_available, left_out_account_ids
 from app.fork import predictive_scheduled as fork_scheduled
 from app.fork.recurring_transfers import predictive_view
 from app.fork.discretionary_estimate_hooks import PredictiveEstimate
+from app.fork.discretionary_estimate_service import running_installment_series
 from app.services import account_service, recurring_detector_service
 from app.services.fx_rate_service import convert_or_none
 from app.services.recurring_transaction_service import get_occurrences_in_range
@@ -233,6 +234,7 @@ async def generate_cashflow_forecast(
         exclude_recurring_ids=manual_recurring_ids,
         # Fork F-001, F-006: patterns only from the accounts the forecast follows.
         exclude_account_ids=left_out | await fork_scheduled.uncovered_account_ids(session, workspace_id, covered),
+        exclude_installments=True,  # fork #84
     )
     unconverted_currencies.update(detected_res.unconverted_currencies)
 
@@ -350,6 +352,8 @@ async def generate_cashflow_forecast(
         )
         hist_result = await session.execute(hist_query)
         hist_txs = hist_result.all()
+        # Fork #84: parcels still to come are rows already; history of a running series stays out, as in F-003.
+        running_series = await running_installment_series(session, workspace_id, today)
 
         # Filter out recurring items from discretionary calculation
         detected_outflow_keys = {
@@ -362,6 +366,8 @@ async def generate_cashflow_forecast(
             if t.account_id in left_out:  # fork F-001
                 continue
             if t.recurring_transaction_id in manual_recurring_ids:
+                continue
+            if t.installment_series_id in running_series:  # fork #84
                 continue
             name_key = recurring_detector_service.normalize_merchant_name(t.payee or t.description).lower()
             if name_key in detected_outflow_keys:
