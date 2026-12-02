@@ -24,16 +24,17 @@ async def _checking(session, user, ws, opening="1000"):
     return acct
 
 
-async def _series(session, user, ws, acct, amount, dates, n_total, name, statuses=None, style="native"):
-    """Parcels ``n_total - len(dates) + 1`` to ``n_total`` of one purchase.
+async def _series(session, user, ws, acct, amount, dates, n_total, name, statuses=None, style="native", first=None):
+    """Parcels ``first`` (default: so the last date is the last parcel) onward of one purchase.
 
-    native: a series of ours; provider: count and number only (a bank sync, or #28 recognition without a
-    series); imported: a note marker only, not recognized yet.
+    native: a series of ours; provider: count and number only (a bank sync); imported: a note marker only, not
+    recognized yet (#28).
     """
     series = uuid.uuid4()
-    for i, when in enumerate(dates, start=1):
-        number = i + n_total - len(dates)
-        row = await data.txn(session, user, ws, acct, amount, when, status=statuses[i - 1] if statuses else "posted")
+    first = n_total - len(dates) + 1 if first is None else first
+    for i, when in enumerate(dates):
+        number = first + i
+        row = await data.txn(session, user, ws, acct, amount, when, status=statuses[i] if statuses else "posted")
         row.description = row.payee = name
         if style == "imported":
             row.notes = f"Parcela (Meu Dinheiro): {number}/{n_total}"
@@ -57,7 +58,7 @@ FOUR_PAID = [date(2026, 8, 15), date(2026, 9, 15), date(2026, 10, 15), date(2026
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("style", ["native", "provider"])
+@pytest.mark.parametrize("style", ["native", "provider", "imported"])
 async def test_a_fully_paid_purchase_projects_nothing(session, test_user, test_workspace, today, style):
     acct = await _checking(session, test_user, test_workspace)
     await _series(session, test_user, test_workspace, acct, "100", FOUR_PAID, 4, "Synthetic Store A", style=style)
@@ -71,10 +72,12 @@ async def test_a_fully_paid_purchase_projects_nothing(session, test_user, test_w
 
 
 @pytest.mark.asyncio
-async def test_a_purchase_paid_off_fifty_days_ago_is_not_a_late_bill(session, test_user, test_workspace, today):
+@pytest.mark.parametrize("style", ["native", "imported"])
+async def test_a_purchase_paid_off_fifty_days_ago_is_not_a_late_bill(session, test_user, test_workspace, today, style):
     acct = await _checking(session, test_user, test_workspace)
     await _series(session, test_user, test_workspace, acct, "100",
-                  [date(2026, 7, 1), date(2026, 8, 1), date(2026, 9, 1), date(2026, 10, 1)], 4, "Synthetic Store P")
+                  [date(2026, 7, 1), date(2026, 8, 1), date(2026, 9, 1), date(2026, 10, 1)], 4, "Synthetic Store P",
+                  style=style)
     forecast = await _forecast(session, test_workspace)
 
     assert _events(forecast, "Store P") == []
@@ -93,17 +96,50 @@ async def test_a_pending_last_parcel_counts_once(session, test_user, test_worksp
     assert forecast.summary.projected_ending_balance == Decimal("600.00")
 
 
+THREE_OF_TEN = [date(2026, 9, 12), date(2026, 10, 12), date(2026, 11, 12)]
+
+
 @pytest.mark.asyncio
-async def test_an_unrecognized_imported_series_is_still_a_detected_pattern(session, test_user, test_workspace, today):
-    # Only #28 recognition (an explicit action per purchase) turns note markers into parcels; until then the
-    # default keeps upstream's inference, and include_detected=false leaves it out.
+async def test_a_bank_purchase_whose_parcels_are_not_rows_yet_projects_what_is_left(session, test_user,
+                                                                                    test_workspace, today):
+    # 3 of 10 synced, 7 left and not reported yet: one a month, never after the 10th.
     acct = await _checking(session, test_user, test_workspace)
-    await _series(session, test_user, test_workspace, acct, "100",
-                  [date(2026, 8, 18), date(2026, 9, 18), date(2026, 10, 18), date(2026, 11, 18)], 4,
-                  "Synthetic Store M", style="imported")
+    await _series(session, test_user, test_workspace, acct, "50", THREE_OF_TEN, 10, "Synthetic Card Store",
+                  style="provider", first=1)
+    forecast = await _forecast(session, test_workspace)
+    assert [d for d, _ in _events(forecast, "Card Store")] == ["2026-12-12", "2027-01-12", "2027-02-12"]
+
+    long = await _forecast(session, test_workspace, days=365)
+    assert len(_events(long, "Card Store")) == 7
+    assert _events(long, "Card Store")[-1][0] == "2027-06-12"
+
+
+@pytest.mark.asyncio
+async def test_a_running_bank_purchase_counts_once_with_the_burn(session, test_user, test_workspace, today):
+    # Its parcels to come are pending rows: each counts once, as its row, and its history stays out of the burn.
+    acct = await _checking(session, test_user, test_workspace)
+    dates = THREE_OF_TEN + [date(2026, 12, 12), date(2027, 1, 12), date(2027, 2, 12), date(2027, 3, 12)]
+    await _series(session, test_user, test_workspace, acct, "50", dates, 10, "Synthetic Card Store",
+                  style="provider", first=1, statuses=["posted"] * 3 + ["pending"] * 4)
+    forecast = await _forecast(session, test_workspace, burn=True)
+
+    assert [d for d, _ in _events(forecast, "Card Store")] == ["2026-12-12", "2027-01-12", "2027-02-12"]
+    assert forecast.daily_trajectory[1].discretionary_burn == Decimal("0.00")
+    assert forecast.summary.projected_ending_balance == Decimal("700.00")
+
+
+@pytest.mark.asyncio
+async def test_a_one_off_charge_tagged_one_of_one_is_no_parcel(session, test_user, test_workspace, today):
+    # Some connectors tag every card charge 1/1: a monthly subscription stays a detected bill.
+    acct = await _checking(session, test_user, test_workspace)
+    for month in (8, 9, 10, 11):
+        row = await data.txn(session, test_user, test_workspace, acct, "39.90", date(2026, month, 5))
+        row.description = row.payee = "Synthetic Stream"
+        row.installment_number = row.total_installments = 1
+    await session.commit()
     forecast = await _forecast(session, test_workspace)
 
-    assert [d for d, _ in _events(forecast, "Store M")] == ["2026-12-18", "2027-01-18", "2027-02-18"]
+    assert [d for d, _ in _events(forecast, "Stream")] == ["2026-12-05", "2027-01-05", "2027-02-05"]
 
 
 @pytest.mark.asyncio
@@ -122,32 +158,14 @@ async def test_an_active_rule_still_counts_monthly(session, test_user, test_work
 
 
 @pytest.mark.asyncio
-async def test_the_burn_leaves_out_a_running_series_and_reads_a_finished_one(session, test_user, test_workspace,
-                                                                            today):
-    acct = await _checking(session, test_user, test_workspace)
-    # Running: parcels 1 to 3 paid, the 4th a future row. Its history must not count again beside that row.
-    await _series(session, test_user, test_workspace, acct, "90",
-                  [date(2026, 9, 5), date(2026, 10, 5), date(2026, 11, 5), date(2026, 12, 5)], 4,
-                  "Synthetic Store R", statuses=["posted", "posted", "posted", "pending"])
-    forecast = await _forecast(session, test_workspace, burn=True)
-    assert forecast.daily_trajectory[1].discretionary_burn == Decimal("0.00")
-
-    # A finished purchase is past spending like any other: 3 parcels in the 90-day window, 300 / 90.
-    await _series(session, test_user, test_workspace, acct, "100", FOUR_PAID, 4, "Synthetic Store A")
-    forecast = await _forecast(session, test_workspace, burn=True)
-    assert forecast.daily_trajectory[1].discretionary_burn == Decimal("3.33")
-    assert _events(forecast, "Store A") == []
-
-
-@pytest.mark.asyncio
-async def test_the_detector_default_is_upstream(session, test_user, test_workspace, today):
-    # get_recurring_subscriptions and GET /api/forecast/recurring keep upstream's list.
+async def test_the_burn_and_the_detector_stay_upstream(session, test_user, test_workspace, today):
+    # A paid purchase is still a detected pattern (the subscriptions list is upstream's) and its history stays
+    # out of the burn as before; it only projects nothing.
     acct = await _checking(session, test_user, test_workspace)
     await _series(session, test_user, test_workspace, acct, "100", FOUR_PAID, 4, "Synthetic Store A")
-
     found = await detect_recurring_patterns(session, test_workspace.id, min_occurrences=2, lookback_days=180)
     assert [item.normalized_key for item in found.items] == ["synthetic store a"]
-    left_out = await detect_recurring_patterns(
-        session, test_workspace.id, min_occurrences=2, lookback_days=180, exclude_installments=True,
-    )
-    assert left_out.items == []
+
+    forecast = await _forecast(session, test_workspace, burn=True)
+    assert forecast.daily_trajectory[1].discretionary_burn == Decimal("0.00")
+    assert _events(forecast, "Store A") == []

@@ -40,12 +40,10 @@ async def _named(session, user, ws, acct, amount, when, name, **extra):
     return row
 
 
-async def _imported(session, user, ws, acct, dates=IMPORTED, name="Synthetic Store M"):
-    """A 4 x 100 purchase migrated with only a note marker: not recognized, so still a detected pattern."""
-    for number, when in enumerate(dates, start=1):
-        row = await _named(session, user, ws, acct, "100", when, name)
-        row.notes = f"Parcela (Meu Dinheiro): {number}/4"
-    await session.commit()
+async def _monthly(session, user, ws, acct, dates=IMPORTED, name="Synthetic Store M"):
+    """Four monthly 100.00 debits with no schedule and no parcel marker: a detected pattern."""
+    for when in dates:
+        await _named(session, user, ws, acct, "100", when, name)
 
 
 async def _forecast(session, ws, days=90, burn=False, **extra):
@@ -72,7 +70,7 @@ def _by_source(forecast):
 @pytest.mark.asyncio
 async def test_detected_patterns_are_optional_and_labelled(session, test_user, test_workspace, today):
     acct = await _checking(session, test_user, test_workspace)
-    await _imported(session, test_user, test_workspace, acct)
+    await _monthly(session, test_user, test_workspace, acct)
 
     default = await _forecast(session, test_workspace)
     assert type(default) is CashflowForecastResponse  # upstream's body: no fork fields
@@ -98,11 +96,26 @@ async def test_detected_patterns_are_optional_and_labelled(session, test_user, t
 @pytest.mark.asyncio
 async def test_a_late_detected_outflow_is_labelled_late(session, test_user, test_workspace, today):
     acct = await _checking(session, test_user, test_workspace)
-    await _imported(session, test_user, test_workspace, acct,
-                    [date(2026, 7, 1), date(2026, 8, 1), date(2026, 9, 1), date(2026, 10, 1)], "Synthetic Store P")
+    await _monthly(session, test_user, test_workspace, acct,
+                   [date(2026, 7, 1), date(2026, 8, 1), date(2026, 9, 1), date(2026, 10, 1)], "Synthetic Store P")
     explained = await _forecast(session, test_workspace, explain=True)
     assert {s for _, _, s in _sourced(explained)} == {"detected_late"}
     assert all("(pending)" in e for _, e, _ in _sourced(explained))
+
+
+@pytest.mark.asyncio
+async def test_parcels_left_of_a_detected_purchase_are_labelled(session, test_user, test_workspace, today):
+    acct = await _checking(session, test_user, test_workspace)
+    for number, when in enumerate([date(2026, 9, 12), date(2026, 10, 12), date(2026, 11, 12)], start=1):
+        row = await _named(session, test_user, test_workspace, acct, "50", when, "Synthetic Card Store")
+        row.installment_number, row.total_installments = number, 10
+    await session.commit()
+
+    explained = await _forecast(session, test_workspace, explain=True)
+    assert {s for _, _, s in _sourced(explained)} == {"detected_installment"}
+    assert _by_source(explained) == {"detected_installment": (3, Decimal("0.00"), Decimal("150.00"))}
+    left_out = await _forecast(session, test_workspace, include_detected=False, explain=True)
+    assert _sourced(left_out) == []
 
 
 @pytest.mark.asyncio

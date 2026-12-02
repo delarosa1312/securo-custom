@@ -94,6 +94,7 @@ class ScheduledRow:
     direction: FlowDirectionEnum
     amount: Decimal
     source: str = "pending_row"  # #84: app/fork/predictive_commitments.py
+    netted: bool = False  # #84: half of a transfer that moves nothing in or out; still stands for its occurrence
 
 
 @dataclass
@@ -104,7 +105,8 @@ class ScheduledRows:
     def events(self) -> dict[date, list[tuple[str, FlowDirectionEnum, Decimal, str]]]:
         by_day: dict[date, list[tuple[str, FlowDirectionEnum, Decimal, str]]] = {}
         for row in self.rows:
-            by_day.setdefault(row.on, []).append((row.name, row.direction, row.amount, row.source))
+            if not row.netted:
+                by_day.setdefault(row.on, []).append((row.name, row.direction, row.amount, row.source))
         return by_day
 
     def covers(self, name_key: str, direction: FlowDirectionEnum, day: date, cadence: CadenceEnum, names_match) -> bool:
@@ -175,13 +177,10 @@ async def scheduled_rows(
             legs.setdefault(tx.transfer_pair_id, []).append((row, amount))
     # #84: a transfer whose two legs both count here and cancel out moves no money in or out of what the
     # forecast follows, as a recurring transfer between two such accounts counts nothing (predictive_view).
-    inside = {
-        id(row)
-        for pair in legs.values()
-        if len(pair) == 2 and pair[0][0].on == pair[1][0].on and not sum(amount for _, amount in pair)
-        for row, _ in pair
-    }
-    found.rows = [row for row in found.rows if id(row) not in inside]
+    for pair in legs.values():
+        if len(pair) == 2 and pair[0][0].on == pair[1][0].on and not sum(amount for _, amount in pair):
+            for row, _ in pair:
+                row.netted = True
     return found
 
 

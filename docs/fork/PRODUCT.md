@@ -46,8 +46,8 @@ history in the discretionary burn, so the runway counts down from available mone
 included account and a switched-off one counts when it is scheduled: a recurring transfer (for example "move 500
 to the reserve" monthly on the current account, which leaves available on its day) or a pending or future-dated
 transfer; transfers already posted (history only) are ignored, as upstream ignores internal moves (Q7). A transfer
-between two included accounts in one currency counts nothing, neither in the balance nor in the forecast's inflow
-and outflow (#84). A regular saving into a switched-off account is
+between two included accounts whose legs cancel on the same day counts nothing, neither in the balance nor in the
+forecast's inflow and outflow (#84). A regular saving into a switched-off account is
 a recurring transfer (F-004) from the current account to the reserve. It stays in total
 balance, net worth and its cash row, the Cash Flow report, the dashboard projection, account history and every
 other report. Cards, loans and investments are never available money; closed accounts never count. Example:

@@ -22,7 +22,6 @@ from app.schemas.forecast import (
 )
 from app.services._query_filters import counts_as_pnl, line_amount, line_category_id, with_category_lines
 from app.services.fx_rate_service import convert_or_none
-from app.fork.predictive_commitments import is_installment_parcel  # fork #84
 
 # Common subscription & utility indicators
 SUBSCRIPTION_KEYWORDS = {
@@ -181,7 +180,6 @@ async def detect_recurring_patterns(
     reference_date: Optional[date] = None,
     exclude_recurring_ids: Optional[set[uuid.UUID]] = None,
     exclude_account_ids: Optional[set[uuid.UUID]] = None,  # fork F-001
-    exclude_installments: bool = False,  # fork #84
 ) -> RecurringDetectionResponse:
     """Scan workspace transactions and identify recurring bills, subscriptions, and regular inflows.
 
@@ -228,8 +226,6 @@ async def detect_recurring_patterns(
         if exclude_recurring_ids and tx.recurring_transaction_id in exclude_recurring_ids:
             continue
         if exclude_account_ids and tx.account_id in exclude_account_ids:  # fork F-001
-            continue
-        if exclude_installments and is_installment_parcel(tx):  # fork #84: a purchase that ends is no bill
             continue
         raw_name = tx.payee or tx.description
         if not raw_name:

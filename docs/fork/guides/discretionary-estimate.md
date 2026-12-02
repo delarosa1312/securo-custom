@@ -95,7 +95,8 @@ spent and a pending Living row of 200 on 18 November: the rest of November is 1,
 
 The amount covers every category that is not excluded, not one envelope. Any one-off row in those categories uses
 it up: with a fixed 300, 120 of Leisure spent and a 300 tax payment pending on 28 November, the rest of November is
-0, not 180. Recurring rules and installment parcels never use it up (they are schedules). To keep the estimate to
+0, not 180. Recurring rules and parcels of an installment series kept or recognized in Securo never use it up
+(they are schedules); parcels synced from a bank do. To keep the estimate to
 the spending it should cover, exclude the other categories in Estimate settings (for `fixed` that only sets what
 uses it up, since history is not read) or mark a row "Leave out of forecasts". Example: fixed 300, Taxes excluded,
 120 of Leisure spent, 300 of tax due: 180 plus the 300 payment are projected. A recurring "provision" rule for the

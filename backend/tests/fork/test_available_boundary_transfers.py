@@ -187,8 +187,8 @@ async def test_cash_flow_report_account_filter_gives_available_only_view(session
 
 
 @pytest.mark.asyncio
-async def test_twenty_four_months_through_rest_and_mcp(session, test_user, test_workspace, today):
-    """#84 D3: a 730-day horizon carries a monthly rule into a reserve 24 times."""
+async def test_twenty_four_months(session, test_user, test_workspace, today):
+    """#84 D3: a 730-day horizon carries a monthly rule into a reserve 24 times (REST and MCP: test_predictive_commitments)."""
     b = await _base(session, test_user, test_workspace)
     await b.rule(b.checking, "200", date(2026, 12, 10), destination_account_id=b.savings.id)
     f = await generate_cashflow_forecast(session, test_workspace.id, horizon_days=730, include_discretionary_burn=False)
@@ -196,3 +196,19 @@ async def test_twenty_four_months_through_rest_and_mcp(session, test_user, test_
     assert len(f.daily_trajectory) == 731
     assert f.summary.total_projected_outflow == Decimal("4800.00")
     assert f.summary.projected_ending_balance == Decimal("-3800.00")
+
+
+@pytest.mark.asyncio
+async def test_a_netted_pair_still_stands_for_its_detected_occurrence(session, test_user, test_workspace, today):
+    """Four unlinked "Synthetic Reserve" debits form a pattern; December's move, a pending pair, is that occurrence."""
+    b = await _base(session, test_user, test_workspace, b_included=True)
+    for month in (8, 9, 10, 11):
+        row = await b.txn(b.checking, "50", date(2026, month, 5))
+        row.description = row.payee = "Synthetic Reserve"
+    out_leg, in_leg = await b.transfer(b.checking, b.savings, "50", date(2026, 12, 5), status="pending")
+    out_leg.description = out_leg.payee = in_leg.description = in_leg.payee = "Synthetic Reserve"
+    await session.commit()
+    f = await _forecast(session, test_workspace)
+    # Start 1,300 (four posted 50s); December's occurrence is the pair, which moves nothing in or out.
+    assert _at(f, DEC31) == Decimal("1300.00")
+    assert f.summary.total_projected_outflow == Decimal("0.00")

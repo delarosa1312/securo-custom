@@ -1,14 +1,23 @@
 """Predictive forecast: explicit commitments versus patterns inferred from history (#84, D-029).
 
-- An installment parcel is the payment of one purchase that ends: it never forms a detected pattern.
+- An installment purchase ends: a pattern detected from its parcels projects only the parcels it has left, never
+  a bill after the last one. Upstream's detector and burn are unchanged.
 - ``include_detected`` false leaves detected patterns out; ``explain`` returns each event's source and totals per
   source. Neither changes a number the default response gives.
 """
 from __future__ import annotations
 
+import uuid
+from collections.abc import Sequence
 from datetime import date
 from decimal import Decimal
-from typing import Any
+from typing import Any, Optional
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.fork import installment_markers
+from app.models.transaction import Transaction
 
 SCHEDULE = "schedule"
 TRANSFER_SCHEDULE = "transfer_schedule"
@@ -18,12 +27,60 @@ OVERDUE_ROW = "overdue_row"
 FUTURE_ROW = "future_row"
 DETECTED = "detected"
 DETECTED_LATE = "detected_late"
+DETECTED_INSTALLMENT = "detected_installment"
 ESTIMATE = "estimate"
 
 
 def is_installment_parcel(tx: Any) -> bool:
-    """A parcel of a native, recognized or provider-synced installment purchase."""
-    return tx.total_installments is not None or tx.installment_series_id is not None
+    """A parcel of a native, recognized or provider-synced purchase. A bank's 1/1 is a one-off charge."""
+    return (tx.total_installments or 0) > 1 or tx.installment_series_id is not None
+
+
+def parcel_position(tx: Any) -> Optional[tuple[int, int]]:
+    """(number, count) of the parcel a row is, from its fields or, not recognized yet, its marker (#28)."""
+    if (tx.total_installments or 0) > 1 and tx.installment_number is not None:
+        return tx.installment_number, tx.total_installments
+    marker = installment_markers.find(tx.description, tx.notes)
+    return (marker.number, marker.count) if marker else None
+
+
+class ParcelsLeft:
+    """Parcels left of each detected pattern whose latest row is a parcel; None for any other pattern.
+
+    Every occurrence the walk reaches uses one, also one a row stands for (that row is the parcel).
+    """
+
+    def __init__(self, left: dict[tuple[str, str], int]) -> None:
+        self._left = left
+        self._used: dict[int, int] = {}
+
+    @classmethod
+    async def read(cls, session: AsyncSession, workspace_id: uuid.UUID, items: Sequence[Any]) -> "ParcelsLeft":
+        latest = {item.sample_transaction_ids[-1]: item for item in items if item.sample_transaction_ids}
+        if not latest:
+            return cls({})
+        rows = (
+            await session.execute(
+                select(Transaction).where(Transaction.workspace_id == workspace_id, Transaction.id.in_(latest))
+            )
+        ).scalars().all()
+        left = {}
+        for row in rows:
+            position = parcel_position(row)
+            if position is not None:
+                item = latest[row.id]
+                left[(item.normalized_key, item.direction)] = max(position[1] - position[0], 0)
+        return cls(left)
+
+    def left(self, item: Any) -> Optional[int]:
+        return self._left.get((item.normalized_key, item.direction))
+
+    def due(self, index: int, left: Optional[int]) -> bool:
+        """Whether this occurrence of pattern ``index`` is still a parcel to pay."""
+        if left is None:
+            return True
+        self._used[index] = self._used.get(index, 0) + 1
+        return self._used[index] <= left
 
 
 def rule_source(rule: Any) -> str:
@@ -38,7 +95,9 @@ def row_source(tx: Any, today: date) -> str:
     return FUTURE_ROW
 
 
-def detected_source(late: bool) -> str:
+def detected_source(late: bool, parcels_left: Optional[int] = None) -> str:
+    if parcels_left is not None:
+        return DETECTED_INSTALLMENT
     return DETECTED_LATE if late else DETECTED
 
 

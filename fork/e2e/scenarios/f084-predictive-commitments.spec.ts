@@ -9,7 +9,7 @@ import { mcpClient, rest, restToken, saveEvidence, stack } from '../lib/stack'
 type Account = { id: string; name: string; currency: string }
 type Point = { date: string; events: string[]; event_sources?: string[]; ending_balance: string }
 type Forecast = {
-  summary: { projected_ending_balance: string; total_projected_outflow: string }
+  summary: { start_date: string; projected_ending_balance: string; total_projected_outflow: string }
   daily_trajectory: Point[]
   commitments?: {
     include_detected: boolean
@@ -33,12 +33,14 @@ test('#84 predictive forecast: installments, include_detected, sources, 730 days
   const month = iso(new Date()).slice(0, 7)
   const ACCOUNT = `Synthetic F-084 Checking ${month}`
   const PARCEL = `Synthetic F-084 Parcel ${month}`
-  const STORE = `Synthetic F-084 Store ${month}`
+  const IMPORTED = `Synthetic F-084 Imported ${month}`
+  const STORE = `Synthetic F-084 Stream ${month}`
   const RENT = `Synthetic F-084 Rent ${month}`
   const day = Math.min(new Date().getDate(), 28)
 
   // Setup once per month: its own checking; a 4 x 100.00 purchase fully paid (parcel fields set), the same
-  // purchase as an import left it (only a note marker, not recognized), and a rent rule left overdue.
+  // purchase as an import left it (only a note marker, not recognized), a monthly 100.00 with no schedule (a
+  // detected pattern) and a rent rule whose occurrence this month is already due.
   let accounts = await rest<Account[]>(token, 'GET', '/api/accounts')
   if (!accounts.some((a) => a.name === ACCOUNT)) {
     await rest(token, 'POST', '/api/accounts', { name: ACCOUNT, type: 'checking', balance: '2000.00', currency: 'BRL' })
@@ -52,8 +54,12 @@ test('#84 predictive forecast: installments, include_detected, sources, 730 days
         installment_purchase_date: monthsAgo(4, day),
       })
       await rest(token, 'POST', '/api/transactions', {
-        account_id: acct.id, description: STORE, amount: '100.00', date: when, type: 'debit', currency: 'BRL',
+        account_id: acct.id, description: IMPORTED, amount: '100.00', date: when, type: 'debit', currency: 'BRL',
         status: 'posted', notes: `Parcela (Meu Dinheiro): ${n}/4`,
+      })
+      await rest(token, 'POST', '/api/transactions', {
+        account_id: acct.id, description: STORE, amount: '100.00', date: when, type: 'debit', currency: 'BRL',
+        status: 'posted',
       })
     }
     await rest(token, 'POST', '/api/recurring-transactions', {
@@ -68,10 +74,13 @@ test('#84 predictive forecast: installments, include_detected, sources, 730 days
   const explained = await rest<Forecast>(token, 'GET', `${base}&explain=true`)
   saveEvidence('f084-forecast.rest.json', { plain, explicit, explained })
 
-  // 1. The paid purchase with parcel fields projects nothing, in every mode.
-  for (const f of [plain, explicit, explained]) expect(named(f, PARCEL)).toEqual([])
+  // 1. The paid purchase projects nothing, in every mode, with parcel fields or only a marker.
+  for (const f of [plain, explicit, explained]) {
+    expect(named(f, PARCEL)).toEqual([])
+    expect(named(f, IMPORTED)).toEqual([])
+  }
 
-  // 2. The unrecognized import is still an inference by default, labelled detected; left out on request.
+  // 2. The plain monthly debit is an inference by default, labelled detected; left out on request.
   expect(named(plain, STORE).length).toBeGreaterThan(0)
   expect(named(explained, STORE).map((x) => x.source)).toEqual(named(plain, STORE).map(() => 'detected'))
   expect(named(explicit, STORE)).toEqual([])
@@ -85,7 +94,7 @@ test('#84 predictive forecast: installments, include_detected, sources, 730 days
   expect(cents(plain.summary.projected_ending_balance) - cents(explicit.summary.projected_ending_balance)).toBe(net)
 
   // 4. The rent rule counts from its next occurrence on, as a schedule; this month's, already due, nowhere (Q12).
-  const today = iso(new Date())
+  const today = explained.summary.start_date  // the workspace's today, not the runner's
   const rent = named(explained, RENT)
   expect(rent.length).toBeGreaterThan(0)
   expect(rent.every((x) => x.source === 'schedule' && x.date > today)).toBe(true)
@@ -108,5 +117,6 @@ test('#84 predictive forecast: installments, include_detected, sources, 730 days
   expect(viaMcp.commitments!.include_detected).toBe(false)
   expect(named(viaMcp, STORE)).toEqual([])
   expect(named(viaMcp, PARCEL)).toEqual([])
-  expect(named(viaMcp, RENT).every((x) => x.source === 'schedule')).toBe(true)
+  expect(named(viaMcp, RENT).length).toBeGreaterThanOrEqual(23)
+  expect(named(viaMcp, RENT).every((x) => x.source === 'schedule' && x.date > today)).toBe(true)
 })

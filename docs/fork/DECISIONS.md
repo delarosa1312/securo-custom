@@ -526,30 +526,35 @@ Consequence: recognition writes only the installment fields of rows the user pic
 they were. Not done: an import-time column mapping for installment fields (the issue's optional idea); the badge's
 tooltip shows the stored total without saying it is estimated (an upstream component).
 
-## D-029 Predictive forecast: installments are never bills; detected patterns optional, each event labelled (2026-12-02, #84)
+## D-029 Predictive forecast: an installment purchase projects only the parcels it has left; detected patterns optional, each event labelled (2026-12-02, #84)
 
 The 2026-12-02 functional review found the predictive forecast (`GET /api/forecast/cashflow`, MCP
 `get_cashflow_forecast`) projecting finished installment purchases as monthly bills, and no way to tell an explicit
 commitment from an inference. Example (synthetic): checking 1,000, 4 x 100 paid 15 Aug to 15 Nov, today 20 Nov,
 90 days: -100 on 15 Dec, 15 Jan and 15 Feb (700 instead of 1,000).
 
-- **Parcels never form a detected pattern.** A row with a parcel count or a series id (ours, a bank's, or one #28
-  recognized) is left out of the clustering when the forecast asks. A pending parcel counts once, as its row. The
-  detector's default is unchanged, so the subscriptions list (`GET /api/forecast/recurring`,
-  `get_recurring_subscriptions`) stays upstream's. A series migrated with only a note marker stays a pattern until
-  recognition, which is the user's explicit action per purchase (D-026); `include_detected=false` covers it before.
-- **The upstream burn** leaves out the history of a series with parcels to come, as F-003 does (their parcels are
-  rows already); a finished purchase is past spending like any other.
+- **A detected installment purchase projects only the parcels it has left.** When the latest row of a detected
+  pattern is a parcel (its number and count from the parcel fields, or from its marker when #28 has not recognized
+  it: D-026's markers), the pattern projects count minus number occurrences and stops. Every occurrence the walk
+  reaches uses one, also one a pending or future-dated parcel row stands for (that row is the parcel and counts
+  once, as itself). Paid 4 of 4: nothing. 3 of 10 synced and 7 not reported by the bank yet: one a month, seven
+  times. A 1/1 count is a one-off charge (some connectors tag every card charge so), not a parcel.
+- **Upstream's detector and burn are unchanged.** The first build dropped parcels from detection; the deep review
+  showed that put a running bank purchase's history into the burn beside its pending rows (counted twice: a bank
+  parcel has no series id) and lost the parcels a bank had not reported yet. Capping keeps the subscriptions list
+  (`GET /api/forecast/recurring`, `get_recurring_subscriptions`), the burn and the F-003 predictive estimate as
+  they were.
 - **Detected patterns stay in by default** (upstream; coordinator decision B2). `include_detected=false` leaves them
   out and nothing else changes.
-- **`explain=true`** adds a source to each event (`event_sources` beside `events`) and totals per source (the burn
-  as `estimate`). Without either parameter the body is upstream's. The overdue unrecorded occurrences (count,
+- **`explain=true`** adds a source to each event (`event_sources` beside `events`; `detected_installment` for a
+  parcel inferred from history) and totals per source (the burn as `estimate`). Without either parameter the body is upstream's. The overdue unrecorded occurrences (count,
   amounts, oldest date; reported, never counted, Q12) join it in a follow-up on this issue through #85's
   `overdue_occurrences.summarize_listed`, so the Cash Flow and the forecast report them with one helper.
 - **Horizon up to 730 days** (24 months) in REST and MCP, and in the predictive explanation of the estimate.
 - **A standalone transfer between two included accounts** whose legs cancel on the same day adds nothing to gross
-  inflow and outflow, as a recurring transfer between them already did.
+  inflow and outflow, as a recurring transfer between them already did. Its legs still stand for a detected
+  occurrence of the same name, so the balance never moves.
 
 Consequence: a 4 x 100 purchase fully paid projects nothing; with its last parcel pending on 15 Dec, exactly that
--100. Not done: excluding note-marker rows without recognition (a marker alone does not say whether the parcels
-to come exist as rows); a workspace default for `include_detected` (would need a migration).
+-100; 3 of 10 synced, 7 more 50s. Not done: a workspace default for `include_detected` (would need a migration);
+MCP does not enforce the horizon bounds it advertises (upstream's registry passes arguments unchecked; REST does).

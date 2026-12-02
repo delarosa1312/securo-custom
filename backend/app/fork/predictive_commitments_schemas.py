@@ -13,7 +13,8 @@ SOURCE_HELP = (
     "schedule (a recurring rule), transfer_schedule (a recurring transfer crossing the edge of available money), "
     "installment (a parcel row), pending_row, overdue_row (a pending row dated today or earlier, counted "
     "tomorrow), future_row (a posted row dated after today), detected (a pattern inferred from history), "
-    "detected_late (a detected outflow past its expected date), estimate (the daily spending estimate)"
+    "detected_late (a detected outflow past its expected date), detected_installment (a parcel left of an "
+    "installment purchase seen in history), estimate (the daily spending estimate)"
 )
 
 INCLUDE_DETECTED_HELP = (

@@ -83,18 +83,18 @@ Each one answers a different question than the other views, so making it equal w
   optional discretionary burn is on top (with an F-003 method chosen, that method's estimate instead of the 90-day
   burn). A transfer from an included account into a switched-off one counts as
   money leaving, whether a recurring transfer or a pending or future-dated one (Q7); a posted one is history and
-  counts nothing; a standalone one between two included accounts in one currency counts nothing, gross flows
-  included (#84). A row it cannot convert is left out and reported, never counted 1:1. The MCP tool's description
+  counts nothing; a standalone one between two included accounts whose legs cancel on the same day counts nothing,
+  gross flows included (#84). A row it cannot convert is left out and reported, never counted 1:1. The MCP tool's description
   says so.
-- **Predictive forecast: explicit commitments and inferences (#84, D-029).** An installment parcel never forms a
-  detected pattern: a purchase that ends is not a monthly bill, and a pending parcel counts once, as its row. A
-  series migrated with only a note marker is a pattern until #28 recognition makes its rows parcels. The upstream
-  90-day burn leaves out the history of a series with parcels to come (those parcels are rows already), as the F-003
-  estimate does; a finished purchase is past spending like any other. Detected patterns stay in by default
+- **Predictive forecast: explicit commitments and inferences (#84, D-029).** A pattern detected from installment
+  parcels (parcel fields, or a marker #28 has not recognized yet) projects only the parcels left (count less the
+  latest number) and stops: a paid purchase projects nothing, a pending parcel counts once, as its row, and a bank
+  purchase whose later parcels are not rows yet keeps one a month until its last. A 1/1 charge is not a parcel.
+  The detector and the burn are upstream's. Detected patterns stay in by default
   (upstream); `include_detected=false` (REST query, MCP property) leaves them out and keeps rules, recurring
   transfers, pending and future-dated rows and parcels; their history still stays out of the burn. `explain=true`
   adds `event_sources` beside each day's `events` (schedule, transfer_schedule, installment, pending_row,
-  overdue_row, future_row, detected, detected_late) and `commitments.by_source` totals (the burn as `estimate`).
+  overdue_row, future_row, detected, detected_late, detected_installment) and `commitments.by_source` totals (the burn as `estimate`).
   Horizon up to 730 days (24 months). Without the new parameters the response is upstream's, byte for byte.
 - **Spending estimate history: closed accounts.** The predictive forecast's estimate reads history from every
   account not switched off, closed ones included; the Cash Flow's reads open accounts only. A closed account with
