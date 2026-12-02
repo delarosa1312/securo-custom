@@ -247,7 +247,10 @@ async def test_undo_clears_what_apply_set(session, test_user, test_workspace):
     undone = await recognition.undo(session, test_workspace.id, uuid.UUID(done["series_id"]))
     assert undone["transaction_ids"] == sorted(ids(rows))
     assert await everything(session, test_workspace) == before
-    assert await session.scalar(select(func.count()).select_from(RecognizedInstallmentSeries)) == 0
+    # The record stays as the trace of the undo (#86) and no longer counts as recognized.
+    records = (await session.execute(select(RecognizedInstallmentSeries))).scalars().all()
+    assert [(str(r.series_id), r.undone_at is not None) for r in records] == [(done["series_id"], True)]
+    assert not await recognition.keeps_own_figures(session, test_workspace.id, uuid.UUID(done["series_id"]))
     assert [c["apply_body"]["transaction_ids"] for c in (await recognition.preview(session, test_workspace.id))["candidates"]] == [ids(rows)]
     with pytest.raises(recognition.RecognitionRefused, match="Not a series recognized here"):
         await recognition.undo(session, test_workspace.id, uuid.UUID(done["series_id"]))
@@ -316,13 +319,13 @@ async def test_rest_and_mcp_preview_apply_and_undo_alike(client, auth_headers, v
 @pytest.mark.asyncio
 async def test_the_next_statement_joins_the_recognized_purchase(session, test_user, test_workspace):
     """Review H3: importing "PARC 06/10" after 3 to 5 were applied adds it to that series, never a second one; a
-    parcel the series already holds is refused."""
+    parcel the series already holds, close in date, is refused (#86: a month or more apart it is another purchase)."""
     acc = await card(session, test_user, test_workspace)
     rows = await store_run(session, test_user, test_workspace, acc)
     ws_id = test_workspace.id
     done = await recognition.apply(session, ws_id, [row.id for row in rows])
     sixth = await imported(session, test_user, test_workspace, acc, f"{STORE} PARC 06/10", on=date(2025, 6, 9))
-    again = await imported(session, test_user, test_workspace, acc, f"{STORE} PARC 05/10", on=date(2025, 7, 30))
+    again = await imported(session, test_user, test_workspace, acc, f"{STORE} PARC 05/10", on=date(2025, 4, 20))
     await session.commit()
     sixth_id, again_id = sixth.id, again.id
 

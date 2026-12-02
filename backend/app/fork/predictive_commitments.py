@@ -1,0 +1,207 @@
+"""Predictive forecast: explicit commitments versus patterns inferred from history (#84, D-029).
+
+- An installment purchase ends: a pattern detected from its parcels projects only the parcels it has left, never
+  a bill after the last one. Upstream's detector and burn are unchanged.
+- ``include_detected`` false leaves detected patterns out; ``explain`` returns each event's source and totals per
+  source. Neither changes a number the default response gives.
+"""
+from __future__ import annotations
+
+import uuid
+from collections.abc import Sequence
+from datetime import date
+from decimal import Decimal
+from typing import Any, Optional
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.fork import installment_markers
+from app.models.transaction import Transaction
+
+SCHEDULE = "schedule"
+TRANSFER_SCHEDULE = "transfer_schedule"
+INSTALLMENT = "installment"
+PENDING_ROW = "pending_row"
+OVERDUE_ROW = "overdue_row"
+FUTURE_ROW = "future_row"
+DETECTED = "detected"
+DETECTED_LATE = "detected_late"
+DETECTED_INSTALLMENT = "detected_installment"
+ESTIMATE = "estimate"
+
+
+def is_installment_parcel(tx: Any) -> bool:
+    """A parcel of a native, recognized or provider-synced purchase. A bank's 1/1 is a one-off charge."""
+    return (tx.total_installments or 0) > 1 or tx.installment_series_id is not None
+
+
+def parcel_position(tx: Any) -> Optional[tuple[int, int]]:
+    """(number, count) of the parcel a row is, from its fields or, not recognized yet, its marker (#28)."""
+    if (tx.total_installments or 0) > 1 and tx.installment_number is not None:
+        return tx.installment_number, tx.total_installments
+    marker = installment_markers.find(tx.description, tx.notes)
+    return (marker.number, marker.count) if marker else None
+
+
+class ParcelsLeft:
+    """Parcels left of each detected pattern made of one installment purchase; None for any other pattern.
+
+    Every occurrence the walk reaches uses one, also one a row stands for (that row is the parcel).
+    """
+
+    def __init__(self, left: dict[tuple[str, str], int]) -> None:
+        self._left = left
+        self._used: dict[int, int] = {}
+
+    @classmethod
+    async def read(
+        cls, session: AsyncSession, workspace_id: uuid.UUID, items: Sequence[Any], today: date,
+    ) -> "ParcelsLeft":
+        owner = {tx_id: item for item in items for tx_id in item.sample_transaction_ids}
+        if not owner:
+            return cls({})
+        rows = (
+            await session.execute(
+                select(Transaction).where(Transaction.workspace_id == workspace_id, Transaction.id.in_(owner))
+            )
+        ).scalars().all()
+        by_item: dict[int, list[Any]] = {}
+        for row in rows:
+            by_item.setdefault(id(owner[row.id]), []).append(row)
+        left = {}
+        for item in items:
+            purchase = _one_purchase(by_item.get(id(item), []))
+            if purchase is None:
+                continue
+            last, number, count = purchase
+            number = max(number, await _latest_due_parcel(session, workspace_id, last, count, today))
+            left[(item.normalized_key, item.direction)] = max(count - number, 0)
+        return cls(left)
+
+    def left(self, item: Any) -> Optional[int]:
+        return self._left.get((item.normalized_key, item.direction))
+
+    def due(self, index: int, left: Optional[int]) -> bool:
+        """Whether this occurrence of pattern ``index`` is still a parcel to pay."""
+        if left is None:
+            return True
+        self._used[index] = self._used.get(index, 0) + 1
+        return self._used[index] <= left
+
+
+def rule_source(rule: Any) -> str:
+    return TRANSFER_SCHEDULE if getattr(rule, "transfer_leg", False) else SCHEDULE
+
+
+def row_source(tx: Any, today: date) -> str:
+    if is_installment_parcel(tx):
+        return INSTALLMENT
+    if tx.status == "pending":
+        return OVERDUE_ROW if tx.date <= today else PENDING_ROW
+    return FUTURE_ROW
+
+
+def detected_source(late: bool, parcels_left: Optional[int] = None) -> str:
+    if parcels_left is not None:
+        return DETECTED_INSTALLMENT
+    return DETECTED_LATE if late else DETECTED
+
+
+class Explanation:
+    """Collects each day's event sources while the forecast walks; returns upstream's body when not asked."""
+
+    def __init__(self, explain: bool, include_detected: bool) -> None:
+        self.explain = explain
+        self.include_detected = include_detected
+        self.days: list[list[tuple[str, bool, Decimal]]] = []
+
+    def day(self, items: list[tuple[str, bool, Decimal]]) -> None:
+        """(source, is inflow, amount) of each event of one day, in the order of its events."""
+        if self.explain:
+            self.days.append(items)
+
+    def attach(self, response):
+        if not self.explain:
+            return response
+        from app.fork.predictive_commitments_schemas import (
+            CashflowForecastExplainedResponse,
+            ExplainedForecastPoint,
+            ForecastCommitments,
+        )
+
+        data = response.model_dump()
+        points = [
+            ExplainedForecastPoint(**point, event_sources=[source for source, _, _ in items])
+            for point, items in zip(data.pop("daily_trajectory"), self.days, strict=True)
+        ]
+        commitments = ForecastCommitments(
+            include_detected=self.include_detected,
+            by_source=self._totals(data["summary"]["total_projected_discretionary"]),
+        )
+        return CashflowForecastExplainedResponse(**data, daily_trajectory=points, commitments=commitments)
+
+    def _totals(self, discretionary: Decimal) -> list:
+        from app.fork.predictive_commitments_schemas import SourceTotal
+
+        totals: dict[str, dict[str, Any]] = {}
+        for items in self.days:
+            for source, inflow, amount in items:
+                entry = totals.setdefault(source, {"count": 0, "inflow": Decimal("0.00"), "outflow": Decimal("0.00")})
+                entry["count"] += 1
+                entry["inflow" if inflow else "outflow"] += amount
+        found = [
+            SourceTotal(source=source, count=entry["count"], inflow=entry["inflow"].quantize(Decimal("0.01")),
+                        outflow=entry["outflow"].quantize(Decimal("0.01")))
+            for source, entry in sorted(totals.items())
+        ]
+        if discretionary:
+            found.append(SourceTotal(source=ESTIMATE, count=0, inflow=Decimal("0.00"), outflow=discretionary))
+        return found
+
+
+def _one_purchase(rows: list[Any]) -> Optional[tuple[Any, int, int]]:
+    """(latest row, its number, count) when every sampled row is a parcel of one purchase, in sequence.
+
+    A name shared by two purchases, or by a purchase and a bill, is left to upstream's pattern.
+    """
+    placed: list[tuple[Any, tuple[int, int]]] = []
+    for row in rows:
+        position = parcel_position(row)
+        if position is None:
+            return None
+        placed.append((row, position))
+    if not placed:
+        return None
+    placed.sort(key=lambda pair: (pair[0].date, pair[1][0]))
+    counts = {position[1] for _, position in placed}
+    series = {row.installment_series_id for row, _ in placed}
+    numbers = [position[0] for _, position in placed]
+    if len(counts) != 1 or len(series) != 1 or any(b != a + 1 for a, b in zip(numbers, numbers[1:])):
+        return None
+    last, (number, count) = placed[-1]
+    return last, number, count
+
+
+async def _latest_due_parcel(session: AsyncSession, workspace_id: uuid.UUID, last: Any, count: int, today: date) -> int:
+    """The highest parcel number of the purchase dated today or earlier but still pending (the detector reads
+    posted rows only); the forecast counts such a row tomorrow, or the balance already holds it."""
+    if last.total_installments is None:
+        return 0  # a marker the user has not recognized: its rows are posted history
+    same_purchase = (
+        Transaction.installment_series_id == last.installment_series_id
+        if last.installment_series_id is not None
+        else (Transaction.installment_series_id.is_(None))
+        & (Transaction.installment_total_amount == last.installment_total_amount)
+    )
+    found = await session.scalar(
+        select(func.max(Transaction.installment_number)).where(
+            Transaction.workspace_id == workspace_id,
+            Transaction.account_id == last.account_id,
+            Transaction.total_installments == count,
+            Transaction.status == "pending",
+            Transaction.date <= today,
+            same_purchase,
+        )
+    )
+    return found or 0

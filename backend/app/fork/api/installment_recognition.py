@@ -38,10 +38,13 @@ async def apply(
     ctx: WorkspaceContext = Depends(current_writable_workspace),
     session: AsyncSession = Depends(get_async_session),
 ):
-    """Make exactly these rows one installment series, or the next part of one recognized before. Refused (409)
-    when they no longer make one candidate, repeat a parcel already in Securo, or the total differs."""
+    """Make exactly these rows one installment series, or the next part of one recognized before; with `combine`,
+    make two or more candidates of one purchase one series. Refused (409) when they no longer make one candidate (or
+    cannot be combined), repeat a parcel already in Securo, or the total differs."""
     try:
-        return await recognition.apply(session, ctx.workspace.id, data.transaction_ids, data.estimated_total)
+        return await recognition.apply(
+            session, ctx.workspace.id, data.transaction_ids, data.estimated_total, combine=data.combine
+        )
     except recognition.RecognitionRefused as exc:
         raise _http(exc)
 

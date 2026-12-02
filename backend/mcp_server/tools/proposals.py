@@ -47,6 +47,7 @@ from app.models.transaction import Transaction
 from app.models.user import User
 from app.fiscal.registry import TaxIdKind, normalise_and_validate
 from app.fork import recurring_part_guard  # fork #58
+from app.fork import recurring_series_activity  # fork #70
 from app.fork import repeat_guard  # fork #33
 from app.schemas.budget import (
     BudgetCreate,
@@ -1406,6 +1407,8 @@ async def propose_update_recurring_transaction(
         "apply_endpoint": f"PATCH /api/recurring-transactions/{rt.id}",
         **await catch_up_preview(session, rt, auto_generate),  # fork #87
     }
+    if parts := await recurring_series_activity.preview(session, rt, changes):  # fork #70: the whole series
+        preview["series_parts"] = parts
 
     if _can_apply(ctx, apply):
         update_data: dict[str, Any] = {}
@@ -1504,6 +1507,8 @@ async def propose_cancel_recurring_transaction(
         },
         "apply_endpoint": endpoint,
     }
+    if mode != "delete" and (parts := await recurring_series_activity.preview(session, rt, {"is_active": False})):  # fork #70
+        preview["series_parts"] = parts
 
     if _can_apply(ctx, apply):
         if mode == "delete":

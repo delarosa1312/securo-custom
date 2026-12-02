@@ -7,7 +7,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { showDate } from '@/fork/recurring-lifecycle/format'
 import { useDateLocale, useDisplayLocale } from '@/hooks/use-display-locale'
 import { usePrivacyMode } from '@/hooks/use-privacy-mode'
+import { useEffectiveTimezone } from '@/hooks/use-timezone'
 import { extractApiError } from '@/lib/api-errors'
+import { todayInTimezone } from '@/lib/date-utils'
 import { formatCurrency } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import type { Transaction } from '@/types'
@@ -34,7 +36,8 @@ export function InstallmentSeriesDialog({ from, onClose, onOpenParcel }: Install
   const { data: rows, isLoading, error } = useInstallmentSeries(from?.id ?? null)
   const money = (value: number, currency: string) => mask(formatCurrency(value, currency, locale))
   const currency = rows?.[0]?.currency ?? from?.currency ?? 'BRL'
-  const summary = rows ? summarize(rows) : null
+  const today = todayInTimezone(useEffectiveTimezone())
+  const summary = rows ? summarize(rows, today) : null
   const purchased = rows?.find((row) => row.installment_purchase_date)?.installment_purchase_date
   // The purchase's own figures: a bank purchase keeps the bank's count and total while Securo may hold only some of
   // its parcels, so the rows found are not the purchase.
@@ -73,9 +76,15 @@ export function InstallmentSeriesDialog({ from, onClose, onOpenParcel }: Install
                 </div>
               </div>
               <div>
-                <div className="text-muted-foreground">{t('transactions.statusPending')}</div>
+                <div className="text-muted-foreground">{t(`${KEY}.pendingDue`)}</div>
                 <div className="font-semibold tabular-nums">
-                  {t(`${KEY}.countAmount`, { count: summary.pending, amount: money(summary.pendingTotal, currency) })}
+                  {t(`${KEY}.countAmount`, { count: summary.due, amount: money(summary.dueTotal, currency) })}
+                </div>
+              </div>
+              <div>
+                <div className="text-muted-foreground">{t(`${KEY}.pendingToCome`)}</div>
+                <div className="font-semibold tabular-nums">
+                  {t(`${KEY}.countAmount`, { count: summary.ahead, amount: money(summary.aheadTotal, currency) })}
                 </div>
               </div>
             </div>
