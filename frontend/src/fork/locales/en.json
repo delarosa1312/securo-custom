@@ -59,7 +59,8 @@
     "budget_outflow": "Budgeted spending",
     "range24m": "24M",
     "overdueIncome": "Overdue Pending Income",
-    "overdueExpenses": "Overdue Pending Expenses"
+    "overdueExpenses": "Overdue Pending Expenses",
+    "fxAdjustment": "Exchange Rate Adjustment"
   },
   "projections": {
     "invoiceExpected": "Invoice {{number}} (expected)",

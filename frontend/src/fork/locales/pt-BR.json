@@ -59,7 +59,8 @@
     "budget_outflow": "Gastos orçados",
     "range24m": "24M",
     "overdueIncome": "Receita Pendente Vencida",
-    "overdueExpenses": "Despesa Pendente Vencida"
+    "overdueExpenses": "Despesa Pendente Vencida",
+    "fxAdjustment": "Ajuste de Câmbio"
   },
   "projections": {
     "invoiceExpected": "Cobrança {{number}} (prevista)",

@@ -5,7 +5,11 @@ summary figure, so Starting + Income - Expenses missed the Ending Balance by the
 get their own figures, debits and credits apart, only when not zero:
 
     Starting Balance + Projected Income - Projected Expenses + Overdue pending income
-        - Overdue pending expenses = Ending Balance
+        - Overdue pending expenses + Exchange rate adjustment = Ending Balance
+
+The exchange rate adjustment (#98, #85 finding F2): a row after today in another currency than its
+account shows its own amount at today's rate in the bars, while it moves its account by the conversion
+saved with it; the figure is that difference, shown only when not zero.
 
 The exceptions (splits, transfers, reporting dates across today, saved conversions) are listed in
 docs/fork/PROJECTIONS.md. Projected figures stay future-dated; Starting Balance stays the current
@@ -15,7 +19,7 @@ nowhere (Q12).
 from __future__ import annotations
 
 import uuid
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any, Optional
 
@@ -28,6 +32,7 @@ from app.services._query_filters import user_pnl_parts
 
 OVERDUE_EXPENSES_KEY = "overdueExpenses"
 OVERDUE_INCOME_KEY = "overdueIncome"
+FX_ADJUSTMENT_KEY = "fxAdjustment"
 _FIGURES = (
     (OVERDUE_INCOME_KEY, "Overdue pending income", "#14B8A6"),
     (OVERDUE_EXPENSES_KEY, "Overdue pending expenses", "#FB923C"),
@@ -93,6 +98,13 @@ async def attach_cash_flow_summary(
         for key, label, color in _FIGURES
         if round(overdue_pending.totals[key], 2)
     ]
+    fx_adjustment = await exchange_rate_adjustment(
+        session, workspace_id, response.meta.currency, today=today, end=end, account_ids=account_ids,
+    )
+    if fx_adjustment:
+        added.append(ReportBreakdown(
+            key=FX_ADJUSTMENT_KEY, label="Exchange rate adjustment", value=float(fx_adjustment), color="#A78BFA",
+        ))
     breakdowns[ending:ending] = added
 
     meta = CashFlowMeta(
@@ -108,3 +120,54 @@ async def attach_cash_flow_summary(
         composition=list(response.composition) + overdue_pending.composition(),
         meta=meta,
     )
+
+
+async def exchange_rate_adjustment(
+    session: AsyncSession,
+    workspace_id: uuid.UUID,
+    currency: str,
+    *,
+    today: date,
+    end: date,
+    account_ids: Optional[list[uuid.UUID]],
+) -> Decimal:
+    """What the bars after today miss of the balance's move, from rows in another currency than their account.
+
+    A pending or future-dated row moves the walk and shows a bar inside ``(today, end]``: the bar is its own
+    amount at today's rate, the walk its saved conversion (`fx_projection_hooks.balance_item`, `posted_flow`).
+    Rows outside P&L have no bar and are left to the documented transfer exception; a share below the
+    whole row is the documented split exception.
+    """
+    from app.fork.fx_projection_hooks import TodayRates, code, forecast_item
+    from app.services._query_filters import reporting_date_value, user_pnl_ratio
+    from app.services.admin_service import get_credit_card_accounting_mode
+    from app.services.dashboard_service import _get_forecast_transactions
+    from app.services.fx_rate_service import convert
+    from app.services.viewer_currency import viewer_currency
+
+    accrual = await get_credit_card_accounting_mode(session) == "accrual"
+    viewer = await viewer_currency(session, currency)
+    rates = TodayRates(session)
+    total = ZERO
+    for tx in await _get_forecast_transactions(session, workspace_id, date.min, end + timedelta(days=1), account_ids):
+        account_currency = tx.account.currency if tx.account else tx.currency
+        if code(tx.currency) == code(account_currency) or tx.is_ignored or (tx.category and tx.category.is_ignored):
+            continue
+        if not user_pnl_ratio(tx):
+            continue
+        if tx.status == "pending":
+            moves_on = tx.effective_bill_date or (tx.effective_date if accrual else tx.date)
+        else:
+            moves_on = tx.effective_date if accrual else tx.date
+        reported = reporting_date_value(tx, "accrual" if accrual else "cash")
+        if not (today < moves_on <= end and today < reported <= end):
+            continue
+        saved = await viewer.convert(
+            session, tx.user_id, tx.amount_primary, tx.date, currency=tx.currency, amount=tx.amount,
+        )
+        if saved is None:
+            saved, _ = await convert(session, abs(Decimal(str(tx.amount))), tx.currency, currency)
+        moved = abs(Decimal(str(saved))).quantize(Decimal("0.01"))
+        shown = Decimal(str(await forecast_item(session, tx, currency, float(moved), rates))).quantize(Decimal("0.01"))
+        total += (moved - shown) if tx.type == "credit" else (shown - moved)
+    return total

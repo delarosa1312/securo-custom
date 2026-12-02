@@ -371,3 +371,64 @@ async def test_another_workspace_sees_nothing(session, test_user, test_workspace
     assert items["items"] == [] and items["payables"]["total"] == 0.0
     every = (await client.get("/api/dashboard/upcoming", params={"month": "2026-11-01"}, headers=auth_headers)).json()
     assert every["payables"]["total"] == 1050.0  # every account: the savings transfer is internal
+
+
+# --- exchange rate adjustment (#85 F2) -------------------------------------------------------------
+
+
+async def _foreign_row_on_checking(session, user, ws, checking):
+    """10.00 USD pending on a BRL account, saved at 5.00 (50.00) while today's rate is 6.00."""
+    await data.usd_rate(session, "BRL", "5", when=date(2026, 11, 1))
+    await data.usd_rate(session, "BRL", "6", when=data.TODAY)
+    row = await data.txn(
+        session, user, ws, checking, "10", date(2026, 11, 24), status="pending", currency="USD", amount_primary="50",
+    )
+    row.amount_account = D("50")
+    await session.commit()
+
+
+@pytest.mark.asyncio
+async def test_exchange_rate_adjustment_in_upcoming(session, test_user, test_workspace, scenario):
+    s = scenario
+    await _foreign_row_on_checking(session, test_user, test_workspace, s.checking)
+    items = await upcoming(session, test_workspace.id, test_user.id, NOV, [s.checking.id])
+    foreign = next(i for i in items.items if i.currency == "USD")
+    assert foreign.amount_primary == D("60.00")
+    assert items.fx_adjustment == D("10.00")
+    balances = await projected_balances_by_account(session, test_workspace.id, test_user.id, NOV, [s.checking.id])
+    assert balances.totals.projected == D("2200.00")  # the account moves by the saved 50.00
+    assert balances.totals.confirmed + items.net + items.fx_adjustment == balances.totals.projected
+
+
+@pytest.mark.asyncio
+async def test_exchange_rate_adjustment_in_the_cash_flow_summary(session, test_user, test_workspace, monkeypatch):
+    """Transfers have no figure in the Cash Flow (a documented exception), so this account has none."""
+    from app.fork.cash_flow_summary import FX_ADJUSTMENT_KEY
+    from app.services import report_service
+
+    data.pin_today(monkeypatch)
+    checking = await data.account(session, test_user, test_workspace, "Synthetic Checking")
+    await data.txn(session, test_user, test_workspace, checking, "1000", date(2026, 9, 1), "credit", source="opening_balance")
+    await data.recurring(session, test_user, test_workspace, checking, "40", date(2026, 11, 27))
+    await _foreign_row_on_checking(session, test_user, test_workspace, checking)
+    report = await report_service.get_cash_flow_report(
+        session, test_workspace.id, test_user.id, months=1, interval="daily", account_ids=[checking.id],
+    )
+    f = {b.key: D(str(b.value)) for b in report.summary.breakdowns}
+    assert f[FX_ADJUSTMENT_KEY] == D("10.00")
+    parts = (
+        f["startingBalance"] + f["projectedIncome"] - f["projectedExpenses"]
+        + f.get("overdueIncome", D("0")) - f.get("overdueExpenses", D("0")) + f[FX_ADJUSTMENT_KEY]
+    )
+    assert parts == f["endingBalance"]
+
+
+@pytest.mark.asyncio
+async def test_no_adjustment_figure_with_one_currency(session, test_user, test_workspace, scenario):
+    from app.fork.cash_flow_summary import FX_ADJUSTMENT_KEY
+    from app.services import report_service
+
+    report = await report_service.get_cash_flow_report(
+        session, test_workspace.id, test_user.id, months=1, interval="daily", account_ids=[scenario.checking.id],
+    )
+    assert FX_ADJUSTMENT_KEY not in {b.key for b in report.summary.breakdowns}
