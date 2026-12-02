@@ -24,6 +24,7 @@ from app.services import recurring_transaction_service
 from mcp_server.auth import CallContext
 from mcp_server.registry import tool
 from mcp_server.tools._helpers import num, parse_date, parse_uuid, resolve_workspace_id
+from mcp_server.tools.fork_end_date import CLEAR_END_DATE_FIELD, refuse_end_date_and_clear
 from mcp_server.tools.proposals import _APPLY_FIELD, _PROPOSAL_PREFACE, _can_apply
 
 _FREQUENCY = {"type": "string", "enum": ["weekly", "biweekly", "monthly", "quarterly", "semiannual", "yearly"]}
@@ -191,6 +192,7 @@ async def propose_create_recurring_transfer(
             "weekend_adjustment": _WEEKEND,
             "day_of_month": {"type": "integer", "minimum": 1, "maximum": 31},
             "end_date": {"type": "string", "format": "date"},
+            "clear_end_date": CLEAR_END_DATE_FIELD,
             "is_active": {"type": "boolean"},
             "apply": _APPLY_FIELD,
         },
@@ -214,9 +216,12 @@ async def propose_update_recurring_transfer(
     weekend_adjustment: str | None = None,
     day_of_month: int | None = None,
     end_date: str | None = None,
+    clear_end_date: bool = False,
     is_active: bool | None = None,
     apply: bool = False,
 ) -> dict[str, Any]:
+    if refused := refuse_end_date_and_clear(end_date, clear_end_date):
+        return refused
     ws_id = await resolve_workspace_id(session, ctx)
     rec_uuid = _uuid_or_none(recurring_id)
     rec = (
@@ -260,6 +265,8 @@ async def propose_update_recurring_transfer(
         parsed = parse_date(end_date)
         changes["end_date"] = parsed.isoformat() if parsed else None
         update["end_date"] = parsed
+    if clear_end_date and rec.end_date is not None:
+        changes["end_date"] = update["end_date"] = None
     if not changes:
         return {"error": "no changes provided"}
     try:
