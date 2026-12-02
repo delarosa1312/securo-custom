@@ -88,7 +88,8 @@ Transfers already scheduled one by one are converted only on request, one series
 with the same accounts, amounts and description whose dates follow one frequency, and changes nothing;
 `POST /api/recurring-transactions/transfer-conversions/{series_id}/apply` (MCP `propose_convert_transfer_series`)
 creates the recurring transfer, ending at the series' last transfer unless `open_ended` or a later `end_date` is
-given, and links those transfers to it as its occurrences. No balance or forecast moves.
+given, and links those transfers to it as its occurrences. No balance or forecast moves. An unknown series id
+(or another workspace's) answers 404; a series whose transfers changed since the preview answers 409: preview again.
 
 Recurring lifecycle (F-005). One occurrence can be skipped (it is never recorded and leaves every projection;
 undo puts it back), recorded now as scheduled, or recorded now with its own amount or date (the series keeps its
