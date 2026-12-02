@@ -178,8 +178,8 @@ function RecurringTab() {
   const { rows: shownRecurring, all: allRecurring, tab, setTab, counts } = useRecurringTabs(recurringList)
   const lifecycle = useLifecycleActions({
     canWrite,
+    schedules: allRecurring,
     onEdit: (rt) => { setEditing(rt); setDialogOpen(true) },
-    onPriceHistory: setHistorySeries,
     onEditDone: () => { setDialogOpen(false); setEditing(null) },
   })
 

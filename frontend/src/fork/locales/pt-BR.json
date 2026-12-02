@@ -79,7 +79,6 @@
       "open": "Ações de {{description}}",
       "edit": "Editar",
       "occurrences": "Ocorrências",
-      "priceHistory": "Histórico de preços",
       "pause": "Pausar",
       "resume": "Retomar",
       "end": "Encerrar série...",
@@ -124,7 +123,16 @@
       "record": "Registrar",
       "link": "Vincular uma transação",
       "skipped": "Ocorrência pulada",
-      "unskipped": "Pulo desfeito"
+      "unskipped": "Pulo desfeito",
+      "changedFrom": "Alterada a partir de {{date}}: {{amount}} {{frequency}}",
+      "every": {
+        "weekly": "semanal",
+        "biweekly": "a cada 2 semanas",
+        "monthly": "mensal",
+        "quarterly": "trimestral",
+        "semiannual": "semestral",
+        "yearly": "anual"
+      }
     },
     "record": {
       "titleEdit": "Editar a ocorrência de {{date}}",

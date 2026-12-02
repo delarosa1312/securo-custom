@@ -62,7 +62,7 @@ export function SeriesSince({ rt, all }: { rt: LifecycleRecurring; all: Lifecycl
 }
 
 export type RowAction =
-  | 'edit' | 'occurrences' | 'priceHistory' | 'pause' | 'resume' | 'end' | 'delete' | 'restore' | 'purge'
+  | 'edit' | 'occurrences' | 'pause' | 'resume' | 'end' | 'delete' | 'restore' | 'purge'
 
 /** The row menu (Q14): every action of one schedule. Read-only workspaces only read. */
 export function RowMenu({
@@ -102,7 +102,6 @@ export function RowMenu({
       <DropdownMenuContent align="end">
         {canWrite && !deleted && item('edit')}
         {item('occurrences')}
-        {item('priceHistory')}
         {canWrite && !deleted && (
           <>
             <DropdownMenuSeparator />
