@@ -2,7 +2,9 @@
 
 A series is a chain of schedules: "from this date on" ends the current one the day before and starts
 a successor (`predecessor_id` points back), so history keeps the old values. Delete, restore and
-delete permanently act on the whole chain; change, end and pause act on its current part.
+delete permanently act on the whole chain, and so do pause and resume (#70,
+`recurring_series_activity`); a change acts on its current part, and an end on the part its date falls in
+and every later one.
 
 Rows the schedule already wrote are sorted the same way by every action (`impact`):
 
@@ -69,7 +71,6 @@ NOTHING_TO_CHANGE = "Nothing to change"
 NOT_THE_CURRENT_PART = "This part of the series has ended; change its current part"
 NOT_DELETED = "Only a deleted recurring transaction can be deleted permanently or restored"
 END_BEFORE_START = "The last occurrence cannot be before the series starts; delete it instead"
-END_BEFORE_PART = "The last occurrence cannot be before {date}, when the current values started"
 DUPLICATE_SPLIT = "The series already changes on that date"
 NO_OCCURRENCE_LEFT = "The series has no occurrence left from that date on"
 
@@ -482,37 +483,54 @@ async def end_series(
     delete_scheduled: bool,
     preview: bool,
 ) -> tuple[Optional[RecurringTransaction], Impact]:
-    """End the series on ``last_date``: nothing after it is generated or projected."""
+    """End the series on ``last_date``: nothing after it is generated or projected.
+
+    A date before a change date (#70) ends the part it falls in; every later part ends on the same day,
+    so it has no occurrence left, and its scheduled rows are offered for deletion like the rest.
+    """
     rec = await lock(session, workspace_id, recurring_id)
     if rec.deleted_at is not None:
         raise LifecycleConflict(DELETED)
     parts = await chain(session, rec)
-    rec = current_part(parts)
+    head = current_part(parts)
     if last_date < parts[0].start_date:
         raise ValueError(END_BEFORE_START)
-    if last_date < rec.start_date:
-        raise ValueError(END_BEFORE_PART.format(date=rec.start_date.isoformat()))
+    ending = ends_on(parts, last_date)
     after = last_date + timedelta(days=1)
-    impact, _, remove, _ = await classify(session, [rec], after, dates_change=False, removing=True)
+    impact, _, remove, _ = await classify(session, list(ending), after, dates_change=False, removing=True)
     if preview:
         await session.commit()  # nothing was written: ends the transaction, releasing the row locks
         return None, impact
-    rec.end_date = last_date
-    if rec.next_occurrence > last_date:
-        rec.is_active = False
+    for part, end in ending.items():
+        part.end_date = end
+        if part.next_occurrence > end:
+            part.is_active = False
     if delete_scheduled:
         await delete_units(session, remove)
     # Skips after the end mean nothing any more.
     await session.execute(
         delete(RecurringOccurrence).where(
-            RecurringOccurrence.recurring_transaction_id == rec.id,
+            RecurringOccurrence.recurring_transaction_id.in_([part.id for part in ending]),
             RecurringOccurrence.state == "skipped",
             RecurringOccurrence.occurrence_date > last_date,
         )
     )
     await session.commit()
-    await session.refresh(rec)
-    return rec, impact
+    await session.refresh(head)
+    return head, impact
+
+
+def ends_on(parts: list[RecurringTransaction], last_date: date) -> dict[RecurringTransaction, date]:
+    """The end each part takes when the series ends on ``last_date``, oldest first: the part the date
+    falls in, then every later part (they start after it, so they keep no occurrence). An earlier part
+    never ends later than it did: the date may fall in the gap before a later part's start (#70)."""
+    holder = max(index for index, part in enumerate(parts) if part.start_date <= last_date)
+    head = current_part(parts)
+    ends: dict[RecurringTransaction, date] = {}
+    for part in parts[holder:]:
+        kept = part.end_date if part is not head else None
+        ends[part] = kept if kept is not None and kept < last_date else last_date
+    return ends
 
 
 async def trash(

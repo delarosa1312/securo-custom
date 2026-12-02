@@ -181,6 +181,7 @@
       "body": "Última ocorrência em {{date}}. Nenhuma ocorrência depois dela é registrada ou prevista. Ela vai para Inativas depois da última ocorrência.",
       "deleteScheduled_one": "Excluir também a {{count}} transação agendada depois dessa data ({{items}})",
       "deleteScheduled_other": "Excluir também as {{count}} transações agendadas depois dessa data ({{items}})",
+      "laterValues": "Os valores a partir de {{date}} são cancelados junto.",
       "confirm": "Encerrar série",
       "done": "Série encerrada"
     },

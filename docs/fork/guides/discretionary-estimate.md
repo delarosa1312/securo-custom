@@ -93,6 +93,15 @@ row, a row dated after today, or a credit card purchase billed in a later month 
 month it falls in, so the same purchase is not counted once as itself and again as estimate. Example: Living 900
 spent and a pending Living row of 200 on 18 November: the rest of November is 1,225 - 900 - 200 = 125.
 
+The amount covers every category that is not excluded, not one envelope. Any one-off row in those categories uses
+it up: with a fixed 300, 120 of Leisure spent and a 300 tax payment pending on 28 November, the rest of November is
+0, not 180. Recurring rules, and parcels of an installment series that still has parcels to come as rows, never use it up
+(they are schedules); other parcels (a bank's, a series recognized from an import, a finished one) do. To keep the estimate to
+the spending it should cover, exclude the other categories in Estimate settings (for `fixed` that only sets what
+uses it up, since history is not read) or mark a row "Leave out of forecasts". Example: fixed 300, Taxes excluded,
+120 of Leisure spent, 300 of tax due: 180 plus the 300 payment are projected. A recurring "provision" rule for the
+same spending counts on top of the estimate: pause it once a method covers that spending.
+
 A row already in the projection in another currency comes off at today's rate, as the Cash Flow shows it (there, a row in
 a currency other than its account's, or one with no rate known today, keeps the conversion saved with it). A row you
 split with others counts at your share, as on the Budgets page: your half of a 100 dinner is 50, both in the history

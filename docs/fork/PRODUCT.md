@@ -43,9 +43,11 @@ Available balance and its chips, the card widget's "left after paying" figure, t
 `GET /api/accounts/available-balance` (MCP `get_available_balance`). In the predictive forecast everything about
 the account leaves: its starting balance, its scheduled flows (manual and detected recurring) and its spending
 history in the discretionary burn, so the runway counts down from available money only. Money moved between an
-included account and a switched-off one counts only through a scheduled recurring rule (for example "move 500 to
-the reserve" monthly on the current account, which leaves available on its day); transfers that exist only in
-history are ignored, as upstream ignores internal moves. A regular saving into a switched-off account is
+included account and a switched-off one counts when it is scheduled: a recurring transfer (for example "move 500
+to the reserve" monthly on the current account, which leaves available on its day) or a pending or future-dated
+transfer; transfers already posted (history only) are ignored, as upstream ignores internal moves (Q7). A transfer
+between two included accounts whose legs cancel on the same day counts nothing, neither in the balance nor in the
+forecast's inflow and outflow (#84). A regular saving into a switched-off account is
 a recurring transfer (F-004) from the current account to the reserve. It stays in total
 balance, net worth and its cash row, the Cash Flow report, the dashboard projection, account history and every
 other report. Cards, loans and investments are never available money; closed accounts never count. Example:
@@ -103,7 +105,7 @@ undo puts it back), recorded now as scheduled, or recorded now with its own amou
 values). A change "from a date on" ends the series the day before and continues it with the new values, so
 earlier months keep the old ones; pending and later rows already recorded follow the change, posted history never
 does, and the confirmation lists both before anything is written. "Correct the whole series" changes it in place,
-for a mistake. Ending a series on a last date cancels every occurrence after it; deactivating pauses it. Delete
+for a mistake. Ending a series on a last date cancels every occurrence after it, the values of a later change included; pausing (deactivating) a series changed from a date pauses every part, and resuming brings back each part with occurrences left (#70). Delete
 moves the whole series to Deleted, where it generates, projects and matches nothing and can be restored as it
 was (occurrences that fell while it was deleted are recorded as skipped); its recorded rows stay. Delete
 permanently, only from Deleted, erases it with its skips and edits and keeps its rows without the link. Overdue
