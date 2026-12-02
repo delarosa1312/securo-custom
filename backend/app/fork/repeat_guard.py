@@ -88,11 +88,13 @@ def preview_fields(repeats: Repeats) -> dict[str, Any]:
     return out
 
 
-def refusal(repeats: Repeats) -> str | None:
+def refusal(
+    repeats: Repeats, way_through: str = "Pass allow_duplicate=true to add another identical transaction."
+) -> str | None:
     if not repeats.exact:
         return None
     first = repeats.exact[0]
     return (
         f"Already recorded: {first.date.isoformat()} {first.description} {first.amount} {first.currency} "
-        f"(id {first.id}). Pass allow_duplicate=true to add another identical transaction."
+        f"(id {first.id}). {way_through}"
     )

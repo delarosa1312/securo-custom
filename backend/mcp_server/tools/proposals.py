@@ -18,7 +18,7 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Any, Literal, cast
+from typing import Any, Literal, cast, get_args
 
 from pydantic import ValidationError
 from pydantic_core import PydanticCustomError
@@ -59,6 +59,7 @@ from app.schemas.category_group import CategoryGroupCreate
 from app.schemas.goal import GoalCreate, GoalUpdate
 from app.schemas.payee import PayeeCreate, PayeeUpdate, TaxIdInput
 from app.schemas.recurring_transaction import (
+    RecurringFrequency,  # fork #87
     RecurringTransactionCreate,
     RecurringTransactionUpdate,
     WeekendAdjustment,
@@ -82,6 +83,7 @@ from app.services import (
 from mcp_server.auth import CallContext
 from mcp_server.registry import tool
 from mcp_server.tools.fork_end_date import CLEAR_END_DATE_FIELD, refuse_end_date_and_clear  # fork #36
+from mcp_server.tools.fork_recurring_fields import AUTO_GENERATE_FIELD, catch_up_preview  # fork #87
 from mcp_server.tools._helpers import (
     like_literal,
     num,
@@ -818,6 +820,10 @@ def _budget_target(budget: Budget, category_name: str | None) -> dict[str, Any]:
         "account, type and amount within 3 days). Apply refuses an exact repeat; "
         "pass `allow_duplicate=true` only when the user confirms a second "
         "identical transaction."
+        # fork #87
+        "\n\nStatus: pass `status='pending'` for a row that has not happened yet (a bill "
+        "due later); it then stays out of an account's current balance until posted (a credit card's balance counts it). Left out, the "
+        "row is posted. `is_paid` marks whether the money already moved (default false)."
     ),
     parameters={
         "type": "object",
@@ -875,6 +881,8 @@ def _budget_target(budget: Budget, category_name: str | None) -> dict[str, Any]:
             },
             "category_lines": _CATEGORY_LINES_FIELD,
             "allow_duplicate": {"type": "boolean", "default": False},  # fork #33
+            "status": {"type": "string", "enum": ["posted", "pending"], "default": "posted"},  # fork #87
+            "is_paid": {"type": "boolean", "default": False},  # fork #87
             "apply": _APPLY_FIELD,
         },
         "required": ["description", "amount", "type", "account_id"],
@@ -899,8 +907,12 @@ async def propose_create_transaction(
     splits: dict[str, Any] | None = None,
     category_lines: dict[str, Any] | None = None,
     allow_duplicate: bool = False,  # fork #33
+    status: Literal["posted", "pending"] | None = None,  # fork #87
+    is_paid: bool | None = None,  # fork #87
     apply: bool = False,
 ) -> dict[str, Any]:
+    if status not in (None, "posted", "pending"):  # fork #87
+        return {"error": "status must be 'posted' or 'pending'"}
     ws_id = await resolve_workspace_id(session, ctx)
     acc_id = parse_uuid(account_id)
     acc = (
@@ -1040,6 +1052,8 @@ async def propose_create_transaction(
         "category_id": str(cat.id) if cat else None,
         "category_name": cat.name if cat else None,
         "notes": (notes or None),
+        "status": status or "posted",  # fork #87: what the row is stored with
+        "is_paid": bool(is_paid),
     }
     if lines_preview is not None and lines_payload is not None:
         proposed["category_lines"] = {
@@ -1105,6 +1119,8 @@ async def propose_create_transaction(
                     notes=notes,
                     splits=splits_payload,
                     category_lines=lines_payload,
+                    status=status,  # fork #87
+                    is_paid=is_paid,
                 ),
             )
         except ValueError as exc:
@@ -1146,6 +1162,7 @@ async def propose_create_transaction(
             "category_id": {"type": "string", "format": "uuid"},
             "currency": {"type": "string"},
             "category_lines": _CATEGORY_LINES_FIELD,
+            "auto_generate": AUTO_GENERATE_FIELD,  # fork #87
             "apply": _APPLY_FIELD,
         },
         "required": ["description", "amount", "type", "frequency", "account_id"],
@@ -1161,7 +1178,7 @@ async def propose_create_recurring_transaction(
     description: str,
     amount: float,
     type: str,
-    frequency: str,
+    frequency: RecurringFrequency,  # fork #87
     account_id: str,
     weekend_adjustment: WeekendAdjustment = "none",
     day_of_month: int | None = None,
@@ -1170,8 +1187,11 @@ async def propose_create_recurring_transaction(
     category_id: str | None = None,
     currency: str | None = None,
     category_lines: dict[str, Any] | None = None,
+    auto_generate: bool = True,  # fork #87
     apply: bool = False,
 ) -> dict[str, Any]:
+    if frequency not in get_args(RecurringFrequency):  # fork #87: REST refuses it too
+        return {"error": f"unknown frequency: {frequency!r}"}
     if frequency in ("monthly", "quarterly", "semiannual") and not day_of_month:
         return {"error": "day_of_month is required for monthly, quarterly, or semiannual frequency"}
     ws_id = await resolve_workspace_id(session, ctx)
@@ -1232,6 +1252,7 @@ async def propose_create_recurring_transaction(
                 if lines_payload is not None
                 else None
             ),
+            "auto_generate": bool(auto_generate),  # fork #87
         },
         "apply_endpoint": "POST /api/recurring-transactions",
     }
@@ -1254,6 +1275,7 @@ async def propose_create_recurring_transaction(
                 account_id=acc.id,
                 category_id=cat.id if cat else None,
                 category_lines=lines_payload,
+                auto_generate=bool(auto_generate),  # fork #87
             ),
         )
         return {**preview, "applied": True, "id": str(created.id)}
@@ -1287,6 +1309,7 @@ async def propose_create_recurring_transaction(
             "clear_end_date": CLEAR_END_DATE_FIELD,  # fork #36
             "category_id": {"type": "string", "format": "uuid"},
             "is_active": {"type": "boolean"},
+            "auto_generate": AUTO_GENERATE_FIELD,  # fork #87
             "apply": _APPLY_FIELD,
         },
         "required": ["recurring_id"],
@@ -1309,6 +1332,7 @@ async def propose_update_recurring_transaction(
     clear_end_date: bool = False,  # fork #36
     category_id: str | None = None,
     is_active: bool | None = None,
+    auto_generate: bool | None = None,  # fork #87
     apply: bool = False,
 ) -> dict[str, Any]:
     if refused := refuse_end_date_and_clear(end_date, clear_end_date):  # fork #36
@@ -1357,6 +1381,8 @@ async def propose_update_recurring_transaction(
         changes["category_id"] = str(cat.id)
     if is_active is not None:
         changes["is_active"] = bool(is_active)
+    if auto_generate is not None:  # fork #87
+        changes["auto_generate"] = bool(auto_generate)
 
     if not changes:
         return {"error": "no changes provided"}
@@ -1375,9 +1401,11 @@ async def propose_update_recurring_transaction(
             "day_of_month": rt.day_of_month,
             "end_date": rt.end_date.isoformat() if rt.end_date else None,  # fork #36
             "is_active": bool(getattr(rt, "is_active", True)),
+            "auto_generate": bool(rt.auto_generate),  # fork #87
         },
         "changes": changes,
         "apply_endpoint": f"PATCH /api/recurring-transactions/{rt.id}",
+        **await catch_up_preview(session, rt, auto_generate),  # fork #87
     }
     if parts := await recurring_series_activity.preview(session, rt, changes):  # fork #70: the whole series
         preview["series_parts"] = parts
@@ -1402,6 +1430,8 @@ async def propose_update_recurring_transaction(
             update_data["category_id"] = parse_uuid(changes["category_id"])
         if "is_active" in changes:
             update_data["is_active"] = changes["is_active"]
+        if "auto_generate" in changes:  # fork #87
+            update_data["auto_generate"] = changes["auto_generate"]
         try:
             updated = await recurring_transaction_service.update_recurring_transaction(
                 session, rt.id, ws_id, RecurringTransactionUpdate(**update_data)

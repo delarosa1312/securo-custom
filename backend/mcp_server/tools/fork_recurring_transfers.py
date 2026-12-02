@@ -25,6 +25,7 @@ from mcp_server.auth import CallContext
 from mcp_server.registry import tool
 from mcp_server.tools._helpers import num, parse_date, parse_uuid, resolve_workspace_id
 from mcp_server.tools.fork_end_date import CLEAR_END_DATE_FIELD, refuse_end_date_and_clear
+from mcp_server.tools.fork_recurring_fields import AUTO_GENERATE_FIELD, catch_up_preview
 from mcp_server.tools.proposals import _APPLY_FIELD, _PROPOSAL_PREFACE, _can_apply
 
 _FREQUENCY = {"type": "string", "enum": ["weekly", "biweekly", "monthly", "quarterly", "semiannual", "yearly"]}
@@ -84,6 +85,7 @@ def _amount(value: Any) -> Decimal:
             },
             "start_date": {"type": "string", "format": "date", "description": "Defaults to today"},
             "end_date": {"type": "string", "format": "date"},
+            "auto_generate": AUTO_GENERATE_FIELD,
             "apply": _APPLY_FIELD,
         },
         "required": ["description", "amount", "from_account_id", "to_account_id", "frequency"],
@@ -106,6 +108,7 @@ async def propose_create_recurring_transfer(
     day_of_month: int | None = None,
     start_date: str | None = None,
     end_date: str | None = None,
+    auto_generate: bool = True,
     apply: bool = False,
 ) -> dict[str, Any]:
     if frequency in ("monthly", "quarterly", "semiannual") and not day_of_month:
@@ -133,6 +136,7 @@ async def propose_create_recurring_transfer(
                 "account_id": source.id,
                 "destination_account_id": destination.id,
                 "destination_amount": _amount(destination_amount) if destination_amount is not None else None,
+                "auto_generate": bool(auto_generate),
             }
         )
         await recurring_transfers.check_create(session, ws_id, data)
@@ -155,6 +159,7 @@ async def propose_create_recurring_transfer(
             "day_of_month": data.day_of_month,
             "start_date": data.start_date.isoformat(),
             "end_date": data.end_date.isoformat() if data.end_date else None,
+            "auto_generate": data.auto_generate,
         },
         "apply_endpoint": "POST /api/recurring-transactions",
     }
@@ -194,6 +199,7 @@ async def propose_create_recurring_transfer(
             "end_date": {"type": "string", "format": "date"},
             "clear_end_date": CLEAR_END_DATE_FIELD,
             "is_active": {"type": "boolean"},
+            "auto_generate": AUTO_GENERATE_FIELD,
             "apply": _APPLY_FIELD,
         },
         "required": ["recurring_id"],
@@ -218,6 +224,7 @@ async def propose_update_recurring_transfer(
     end_date: str | None = None,
     clear_end_date: bool = False,
     is_active: bool | None = None,
+    auto_generate: bool | None = None,
     apply: bool = False,
 ) -> dict[str, Any]:
     if refused := refuse_end_date_and_clear(end_date, clear_end_date):
@@ -257,7 +264,7 @@ async def propose_update_recurring_transfer(
         update["destination_amount"] = _amount(destination_amount)
     for key, value in (
         ("frequency", frequency), ("weekend_adjustment", weekend_adjustment),
-        ("day_of_month", day_of_month), ("is_active", is_active),
+        ("day_of_month", day_of_month), ("is_active", is_active), ("auto_generate", auto_generate),
     ):
         if value is not None:
             changes[key] = update[key] = value
@@ -293,9 +300,11 @@ async def propose_update_recurring_transfer(
             "day_of_month": rec.day_of_month,
             "end_date": rec.end_date.isoformat() if rec.end_date else None,
             "is_active": bool(rec.is_active),
+            "auto_generate": bool(rec.auto_generate),
         },
         "changes": changes,
         "apply_endpoint": f"PATCH /api/recurring-transactions/{rec.id}",
+        **await catch_up_preview(session, rec, auto_generate),
     }
     if parts := await recurring_series_activity.preview(session, rec, changes):  # #70: the whole series
         preview["series_parts"] = parts
