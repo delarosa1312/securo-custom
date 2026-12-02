@@ -540,13 +540,16 @@ Decision:
   calls, so both legs are written in one commit. Posted only, as REST (no pending transfers: new semantics REST does
   not have). The preview shows both legs and the available balance before and after, summed as
   `get_available_balance` sums it; a transfer dated after today changes nothing today, since the current balance
-  leaves future rows out. Between currencies without `destination_amount` the preview uses the stored rate (no
-  fetch, so it writes nothing) and says the apply converts at the market rate of the date.
+  leaves future rows out, and a bank-connected account shows the bank's balance, so its leg is listed as moving when
+  the bank reports it. The preview converts with stored rates only, so it fetches and writes nothing. Between
+  currencies without `destination_amount` the apply converts at the market rate of the date, and refuses (pass
+  `destination_amount`) when no rate is known, where upstream's service would write the credit at 1:1.
 - **Repeat guard on the transfer**: D-020's rule on the outgoing leg (same account, type, amount, currency, date and
   description). The way through is `acknowledged`, the ids the preview listed (#53), not `allow_duplicate`: a retried
   apply meets the copy it made and is refused again.
 - **`auto_generate`** on the plain and transfer recurring create and update tools, shown in the preview; left out:
-  true on create, unchanged on update.
+  true on create, unchanged on update. Switching it on shows what the hourly run then writes at once: the occurrences
+  dated today or earlier that are not rows yet (the overdue list, Q12), with their count and total.
 - **Frequency**: `RecurringTransactionCreate.frequency` is `RecurringFrequency`, as Update already is: an unknown
   value gets 422 (MCP: an error) instead of a monthly schedule. Rows already stored with an unknown frequency are
   not touched; an edit that builds a new part from one (change from a date) is now refused instead of copying it.
