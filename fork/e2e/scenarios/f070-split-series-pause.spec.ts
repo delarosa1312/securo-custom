@@ -1,6 +1,7 @@
 // #70: pause, resume and end act on the whole series changed from a date. Pause from the row menu stops every part
 // (nothing projected before or after the change date), MCP resume lists the parts and brings both back, and End
-// before the change date keeps one occurrence and cancels the later values. Dates are futures only: any day works.
+// before the change date keeps one occurrence and cancels the later values; the row then reads as the running part
+// and Pause still stops it. Dates are futures only: any day works.
 import { expect, test, type Page } from '@playwright/test'
 
 import { loginInBrowser, mcpClient, rest, restToken, saveEvidence, screenshot as capture } from '../lib/stack'
@@ -82,16 +83,27 @@ test('Split series: pause, resume and end act on every part', async ({ page }) =
   expect(resumed.applied).toBe(true)
   expect(await projected()).toEqual(running)
 
-  // Screen: End series on the series' first occurrence (the dialog's default, before the change date).
-  await page.reload()
-  await page.getByTestId('recurring-tab-active').click()
-  await rowMenu(page, 'End series...')
-  const end = page.getByTestId('series-end-dialog')
-  await expect(end.getByTestId('end-later-values')).toContainText('is cancelled with it')
-  await screenshot(page, 'f070.dialog.end-before-change')
-  await end.getByTestId('series-confirm').click()
-  await expect(end).toHaveCount(0)
+  // MCP: End on the series' first occurrence, before the change date; the preview names the cancelled part.
+  const endArgs = { recurring_id: later.id, last_date: monthDay(1, 1) }
+  const endPreview = (await mcp.call('propose_end_recurring', endArgs)) as {
+    series_parts: { id: string; new_end_date: string; cancelled: boolean }[]
+  }
+  expect(endPreview.series_parts.map((p) => [p.id, p.new_end_date, p.cancelled])).toEqual([
+    [earlier.id, monthDay(1, 1), false], [later.id, monthDay(1, 1), true],
+  ])
+  expect(((await mcp.call('propose_end_recurring', { ...endArgs, apply: true })) as { applied?: boolean }).applied).toBe(true)
   expect(await activity()).toEqual([[true, monthDay(1, 1)], [false, monthDay(1, 1)]])
   expect(await projected()).toEqual([[monthDay(1, 1), 1500]])
-  saveEvidence('f070.rest-mcp.json', { preview, resumed, ended: await activity(), projected: await projected() })
+
+  // Screen: the row reads as the part that still runs (Active, its date and amount), and Pause stops it.
+  await page.reload()
+  await page.getByTestId('recurring-tab-active').click()
+  const row = page.getByRole('row').filter({ hasText: RENT })
+  await expect(row).toHaveCount(1)
+  await expect(row).toContainText(/1[.,]500[.,]00/)
+  await screenshot(page, 'f070.list.ended-before-change')
+  await rowMenu(page, 'Pause')
+  await expect.poll(activity).toEqual([[false, monthDay(1, 1)], [false, monthDay(1, 1)]])
+  expect(await projected()).toEqual([])
+  saveEvidence('f070.rest-mcp.json', { preview, resumed, endPreview, ended: await activity() })
 })

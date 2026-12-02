@@ -533,18 +533,25 @@ menu's Pause (upstream's `PATCH is_active` on the current part) left the earlier
 while the series read "paused". Coordinator decision for the Personal Workflow Acceptance milestone: build
 whole-series pause and resume, and End before the change date.
 
-- **Pause** of the current part pauses every part, in upstream's update and commit (one fork hook after the #58
-  guard). **Resume** reactivates an earlier part only while it has an occurrence left (`end_date` empty or the
-  pointer at or before it), so a part generation finished stays finished; no state column. Occurrences that fell
-  while paused are generated on resume, as upstream's resume of a plain series does. Only an actual change of
-  activity acts (the edit form sends it back with every save). REST, the row menu and MCP behave alike; the MCP
-  update, transfer update and cancel previews list the parts in `series_parts`. The earlier part on its own stays
-  refused (#58). A series never split takes upstream's path unchanged.
-- **End** on a date inside an earlier part (refused before as `END_BEFORE_PART`) ends that part and every later part
-  on that date; a later part then has an end before its start, so it has no occurrence left and is inactive. Its
-  scheduled rows after the date are offered for deletion like the rest; posted rows stay. Only a date before the
-  first part's start is refused. The End dialog accepts dates from the series' first start and says when the
-  later values are cancelled.
+- **The series runs while any part runs.** Pause of the current part pauses every part, in upstream's update and
+  commit (one fork hook after the #58 guard). Resume reactivates each part, the current one included, only while it
+  has an occurrence left (`end_date` empty or the pointer at or before it), so a part generation finished, or an End
+  cancelled, stays inactive and bank matching never expects it; no state column. Occurrences that fell while paused
+  are generated on resume, as upstream's resume of a plain series does. Only a change of the series' activity acts
+  (the edit form sends it back with every save). REST, the row menu and MCP behave alike; the MCP update, transfer
+  update, cancel and end previews list the parts in `series_parts`. The earlier part on its own stays refused (#58).
+  A series never split takes upstream's path unchanged.
+- **End** on a date inside an earlier part (refused before as `END_BEFORE_PART`) ends that part on that date (never
+  later than it already ended: the date may fall in a gap before a later part's start) and every later part on that
+  date; a later part then has an end before its start, so it keeps no occurrence and is inactive. Its scheduled
+  rows after the date are offered for deletion like the rest; posted rows stay. Only a date before the first part's
+  start is refused. The End dialog accepts dates from the series' first start, still opens on the current part's
+  start or today (its default never cancels a change to come), and names the first values a date cancels.
+- **The list row** of a split series stays its current part (every action goes there) but reads as the series:
+  Active while any part runs, the earliest next occurrence of a running part, and after an End before a change date
+  the amount of the part that still runs. Edit opens the stored current part.
+- **Not done:** an End cannot be undone on a split series (the earlier part's shortened end is refused by #58, as an
+  End of a plain series is undone only by editing its end date); "change from a date" recreates the later values.
 
 Options weighed: pausing only the earlier part through a second request from the screen (MCP and REST clients would
 still leave it running), a "paused" column per series (a migration for state the parts already hold), deleting the

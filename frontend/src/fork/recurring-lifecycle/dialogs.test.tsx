@@ -172,23 +172,3 @@ describe('overdue occurrences', () => {
     expect(await screen.findByText(/2 overdue occurrences not recorded/)).toBeInTheDocument()
   })
 })
-
-describe('End series on a series changed from a date (#70)', () => {
-  const current = { ...rent, id: 'rec-rent-2', predecessor_id: 'rec-rent', start_date: '2099-01-10' } as LifecycleRecurring
-
-  it('may end before the change date and says the later values never start', async () => {
-    lifecycle.end.mockResolvedValue({ schedule: null, impact: impact(), preview: true })
-    renderWithProviders(<SeriesActionDialog schedule={current} action="end" seriesStart="2026-01-10" onClose={() => {}} />)
-    await waitFor(() => expect(lifecycle.end).toHaveBeenCalled())
-    const lastDate = lifecycle.end.mock.calls[0][1].last_date as string
-    expect(lastDate < '2099-01-10').toBe(true)
-    expect(await screen.findByTestId('end-later-values')).toHaveTextContent('The change from Jan 10, 2099 is cancelled with it')
-  })
-
-  it('starts at the current part when the series starts later than today', async () => {
-    lifecycle.end.mockResolvedValue({ schedule: null, impact: impact(), preview: true })
-    renderWithProviders(<SeriesActionDialog schedule={current} action="end" onClose={() => {}} />)
-    await waitFor(() => expect(lifecycle.end).toHaveBeenCalledWith('rec-rent-2', { last_date: '2099-01-10', delete_scheduled: false, preview: true }))
-    expect(screen.queryByTestId('end-later-values')).not.toBeInTheDocument()
-  })
-})

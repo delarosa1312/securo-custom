@@ -244,3 +244,79 @@ async def test_end_inside_the_current_part_is_unchanged(session, test_user, test
     (e_active, e_end), (l_active, l_end) = await _flags(session, earlier, later)
     assert e_active and e_end == month_day(3, 9) and l_active and l_end == month_day(4, 20)
     assert month_day(3, 10) > app_today() + timedelta(days=1)
+
+
+@pytest.mark.asyncio
+async def test_end_in_the_gap_before_a_later_start_never_reopens_the_earlier_part(session, test_user, test_workspace):
+    """Review #70: 1,500 on the 5th changed from M+2 day 1 to the 20th at 1,600 (earlier part ends M+1 last day,
+    later starts M+2 day 20). End on M+2 day 15 keeps the earlier end: no extra 1,500 on M+2 day 5."""
+    checking = await account(session, test_user, test_workspace, "Checking", opening="10000.00")
+    rec = await schedule(session, test_user, test_workspace, checking, start=month_day(1, 5), description="Synthetic Rent")
+    await session.commit()
+    split = await series.change_from(
+        session, test_workspace.id, rec.id, month_day(2, 1),
+        RecurringTransactionUpdate.model_validate({"amount": "1600.00", "day_of_month": 20}), preview=False,
+    )
+    assert split.schedule is not None and split.schedule.start_date == month_day(2, 20)
+    earlier_end = month_day(2, 1) - timedelta(days=1)
+    await series.end_series(
+        session, test_workspace.id, split.schedule.id, month_day(2, 15), delete_scheduled=True, preview=False
+    )
+    assert await _flags(session, rec.id, split.schedule.id) == [(True, earlier_end), (False, month_day(2, 15))]
+    assert await _rent_events(session, test_workspace, month_day(5, 20)) == ["-1500.00"]
+
+
+@pytest.mark.asyncio
+async def test_pause_after_an_end_before_the_change_stops_the_running_part(
+    client, auth_headers, session, test_user, test_workspace
+):
+    """Review #70: the current part never starts, the earlier one runs; Pause and Resume still act on it,
+    and Resume never wakes the cancelled part (bank matching reads an active schedule's pointer)."""
+    earlier, later = await _split(session, test_user, test_workspace)
+    await series.end_series(session, test_workspace.id, later, month_day(2, 20), delete_scheduled=True, preview=False)
+    assert [a for a, _ in await _flags(session, earlier, later)] == [True, False]
+    r = await client.patch(f"/api/recurring-transactions/{later}", json={"is_active": False}, headers=auth_headers)
+    assert r.status_code == 200, r.text
+    assert [a for a, _ in await _flags(session, earlier, later)] == [False, False]
+    assert await recurring_transaction_service.generate_pending(
+        session, test_user.id, up_to=month_day(4, 10), workspace_id=test_workspace.id
+    ) == 0
+    r = await client.patch(f"/api/recurring-transactions/{later}", json={"is_active": True}, headers=auth_headers)
+    assert r.status_code == 200 and r.json()["is_active"] is False
+    assert [a for a, _ in await _flags(session, earlier, later)] == [True, False]
+    assert await _rent_events(session, test_workspace, month_day(5, 20)) == ["-1500.00", "-1500.00"]
+
+
+@pytest.mark.asyncio
+async def test_three_parts_end_inside_the_middle_one(session, ext_ctx, test_user, test_workspace):
+    earlier, middle = await _split(session, test_user, test_workspace)
+    third = await series.change_from(
+        session, test_workspace.id, middle, month_day(5, 10),
+        RecurringTransactionUpdate.model_validate({"amount": "1700.00"}), preview=False,
+    )
+    assert third.schedule is not None
+    last = third.schedule.id
+    end = REGISTRY["propose_end_recurring"].handler
+    preview = await end(session=session, ctx=ext_ctx, recurring_id=str(last), last_date=month_day(3, 20).isoformat())
+    assert [(p["id"], p["new_end_date"], p["cancelled"]) for p in preview["series_parts"]] == [
+        (str(middle), month_day(3, 20).isoformat(), False), (str(last), month_day(3, 20).isoformat(), True),
+    ]
+    assert (await end(
+        session=session, ctx=ext_ctx, recurring_id=str(last), last_date=month_day(3, 20).isoformat(), apply=True
+    )).get("applied") is True
+    assert await _flags(session, earlier, middle, last) == [
+        (True, month_day(3, 9)), (True, month_day(3, 20)), (False, month_day(3, 20)),
+    ]
+    assert await _rent_events(session, test_workspace, month_day(6, 20)) == ["-1500.00", "-1500.00", "-1600.00"]
+
+
+@pytest.mark.asyncio
+async def test_end_before_the_change_on_a_transfer_schedule(session, test_user, test_workspace):
+    earlier, later = await _split(session, test_user, test_workspace, transfer=True)
+    await recurring_transaction_service.generate_pending(
+        session, test_user.id, up_to=month_day(3, 10), workspace_id=test_workspace.id
+    )
+    assert len(await linked_rows(session, [earlier, later])) == 6  # three pairs
+    await series.end_series(session, test_workspace.id, later, month_day(1, 20), delete_scheduled=True, preview=False)
+    rows = await linked_rows(session, [earlier, later])
+    assert [(row.date, row.type) for row in rows] == [(month_day(1, 10), "debit"), (month_day(1, 10), "credit")]

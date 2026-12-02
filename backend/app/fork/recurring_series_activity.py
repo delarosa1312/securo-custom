@@ -12,7 +12,7 @@ and no state column is needed. A series that was never split is left to upstream
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Mapping
+from typing import Any, Mapping, Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -31,54 +31,58 @@ def has_occurrences_left(part: RecurringTransaction) -> bool:
 
 async def plan(
     session: AsyncSession, rec: RecurringTransaction, active: bool, *, for_update: bool
-) -> list[PartActivity]:
-    """The other parts whose activity follows ``rec``'s; empty unless rec is the current part of a split
-    series. A part with no predecessor is never split or an earlier part, whose activity the #58 guard
-    refuses before this runs."""
+) -> Optional[list[PartActivity]]:
+    """Every part whose activity a pause or resume of ``rec`` sets, rec included; None unless rec is the
+    current part of a split series (a part with no predecessor is never split, or an earlier part whose
+    activity the #58 guard refuses before this runs). Empty when the series already reads that way."""
     from app.fork.recurring_series import chain, current_part
 
     if rec.deleted_at is not None or rec.predecessor_id is None:
-        return []
+        return None
     parts = await chain(session, rec, for_update=for_update)
     if len(parts) == 1 or current_part(parts).id != rec.id:
-        return []
-    changes = []
-    for part in parts:
-        if part.id == rec.id:
-            continue
-        target = active and has_occurrences_left(part)
-        if bool(part.is_active) != target:
-            changes.append(PartActivity(part, target))
-    return changes
-
-
-def _requested(rec: RecurringTransaction, changes: Mapping[str, Any]) -> bool | None:
-    """The activity an update asks for, or None when it does not change it (the edit form sends it back)."""
-    value = changes.get("is_active")
-    if value is None or bool(value) == bool(rec.is_active):
         return None
-    return bool(value)
+    # The series runs while any part does: after an End before a change date the current part has
+    # no occurrence left while the earlier one runs.
+    if active == any(part.is_active for part in parts):
+        return []
+    return [
+        PartActivity(part, active and has_occurrences_left(part))
+        for part in parts
+        if bool(part.is_active) != (active and has_occurrences_left(part)) or part.id == rec.id
+    ]
 
 
-async def follow(session: AsyncSession, rec: RecurringTransaction, changes: Mapping[str, Any]) -> None:
-    """Hook in upstream's update, under its lock and before it writes: the other parts follow the
-    current part's pause or resume in the same commit."""
-    active = _requested(rec, changes)
-    if active is None:
+async def follow(session: AsyncSession, rec: RecurringTransaction, changes: dict[str, Any]) -> None:
+    """Hook in upstream's update, under its lock and before it writes: the parts of a split series follow
+    a pause or resume of its current part in the same commit. The current part itself is resumed only
+    while it has an occurrence left (upstream's update then writes the activity set in ``changes``), so
+    a part an End cancelled never runs, and bank matching never expects it."""
+    value = changes.get("is_active")
+    if value is None:
         return
-    for item in await plan(session, rec, active, for_update=True):
-        item.part.is_active = item.active
+    items = await plan(session, rec, bool(value), for_update=True)
+    if items is None:
+        return
+    for item in items:
+        if item.part.id == rec.id:
+            changes["is_active"] = item.active
+        else:
+            item.part.is_active = item.active
+    if value and not has_occurrences_left(rec):
+        changes["is_active"] = False
 
 
 async def preview(session: AsyncSession, rec: RecurringTransaction, changes: Mapping[str, Any]) -> list[dict[str, Any]]:
     """For an MCP preview: every part of the series whose activity the change sets, the target first."""
-    active = _requested(rec, changes)
-    if active is None:
+    value = changes.get("is_active")
+    if value is None:
         return []
-    others = await plan(session, rec, active, for_update=False)
-    if not others:
+    items = await plan(session, rec, bool(value), for_update=False)
+    if not items:
         return []
-    return [_describe(rec, active)] + [_describe(item.part, item.active) for item in others]
+    items.sort(key=lambda item: item.part.id != rec.id)
+    return [_describe(item.part, item.active) for item in items]
 
 
 def _describe(part: RecurringTransaction, active: bool) -> dict[str, Any]:

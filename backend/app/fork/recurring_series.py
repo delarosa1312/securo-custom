@@ -488,17 +488,15 @@ async def end_series(
     head = current_part(parts)
     if last_date < parts[0].start_date:
         raise ValueError(END_BEFORE_START)
-    # Oldest first: the part the date falls in, then every later one (they start after it).
-    holder = max(index for index, part in enumerate(parts) if part.start_date <= last_date)
-    ending = parts[holder:]
+    ending = ends_on(parts, last_date)
     after = last_date + timedelta(days=1)
-    impact, _, remove, _ = await classify(session, ending, after, dates_change=False, removing=True)
+    impact, _, remove, _ = await classify(session, list(ending), after, dates_change=False, removing=True)
     if preview:
         await session.commit()  # nothing was written: ends the transaction, releasing the row locks
         return None, impact
-    for part in ending:
-        part.end_date = last_date
-        if part.next_occurrence > last_date:
+    for part, end in ending.items():
+        part.end_date = end
+        if part.next_occurrence > end:
             part.is_active = False
     if delete_scheduled:
         await delete_units(session, remove)
@@ -513,6 +511,19 @@ async def end_series(
     await session.commit()
     await session.refresh(head)
     return head, impact
+
+
+def ends_on(parts: list[RecurringTransaction], last_date: date) -> dict[RecurringTransaction, date]:
+    """The end each part takes when the series ends on ``last_date``, oldest first: the part the date
+    falls in, then every later part (they start after it, so they keep no occurrence). An earlier part
+    never ends later than it did: the date may fall in the gap before a later part's start (#70)."""
+    holder = max(index for index, part in enumerate(parts) if part.start_date <= last_date)
+    head = current_part(parts)
+    ends: dict[RecurringTransaction, date] = {}
+    for part in parts[holder:]:
+        kept = part.end_date if part is not head else None
+        ends[part] = kept if kept is not None and kept < last_date else last_date
+    return ends
 
 
 async def trash(
