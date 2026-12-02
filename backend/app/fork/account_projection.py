@@ -4,8 +4,9 @@ The dashboard card projects one balance per currency for the whole scope (`get_s
 gave it per account. This reads the same pieces in the same way (posted balance at the cutoff,
 pending and future rows on their account, recurring occurrences with transfer legs on their own
 account, open invoices only with no account filter) and keeps them per account, so the totals here
-equal the card's projected balance for the same scope and month (tested). Assets are not accounts
-and stay out. Viewing writes nothing.
+equal the card's projected balance for the same scope and month (tested). Assets are not accounts:
+as on the card, their value joins the totals with no account filter only, as a figure of its own.
+Viewing writes nothing.
 """
 from __future__ import annotations
 
@@ -72,6 +73,7 @@ class Totals:
     by_group: dict[str, tuple[Decimal, Decimal]] = field(default_factory=dict)
     claims: Decimal = ZERO  # open invoices, all accounts only
     unassigned: Decimal = ZERO  # legacy rules without an account
+    assets: Decimal = ZERO  # asset values at the cutoff, all accounts only (the card's rule)
     fx_fallback: bool = False
 
 
@@ -180,6 +182,17 @@ async def projected_balances_by_account(
                 converted, _ = await _primary(session, Decimal(str(claim.signed)), claim.currency, primary, cutoff)
                 totals.claims += converted
 
+    if account_ids is None:
+        from app.services.asset_service import get_asset_values_at
+
+        assets_value, assets_primary = await get_asset_values_at(
+            session, workspace_id, as_of_date=cutoff, primary_currency=primary, by_workspace=True,
+        )
+        for currency, amount in assets_value.items():
+            confirmed_buckets[currency] = confirmed_buckets.get(currency, 0.0) + amount
+            projected_buckets[currency] = projected_buckets.get(currency, 0.0) + amount
+        totals.assets = money(assets_primary)
+
     confirmed_total, fallback_a = await _sum_to_primary(session, confirmed_buckets, primary, cutoff)
     projected_total, fallback_b = await _sum_to_primary(session, projected_buckets, primary, cutoff)
     totals.confirmed, totals.projected = money(confirmed_total), money(projected_total)
@@ -196,8 +209,9 @@ async def projected_balances_by_account(
             groups[group][1] += row.projected_primary
     # "other" is what is left, so the three add up to the totals (a shared credit line counts once there).
     other = (
-        totals.confirmed - groups["available"][0] - groups["reserved"][0],
-        totals.projected - groups["available"][1] - groups["reserved"][1] - totals.claims - totals.unassigned,
+        totals.confirmed - groups["available"][0] - groups["reserved"][0] - totals.assets,
+        totals.projected - groups["available"][1] - groups["reserved"][1] - totals.claims - totals.unassigned
+        - totals.assets,
     )
     totals.by_group = {
         "available": (groups["available"][0], groups["available"][1]),

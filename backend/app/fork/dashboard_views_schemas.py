@@ -52,6 +52,7 @@ class AccountBalancesTotals(BaseModel):
     other: BalanceFigure
     open_invoices: float  # projected only, all accounts only
     unassigned: float  # rules without an account, projected only
+    assets: float  # asset values in both figures, all accounts only (as the dashboard card)
     fx_fallback: bool
 
 
@@ -104,6 +105,7 @@ def account_balances_read(result: AccountBalances) -> AccountBalancesRead:
             other=BalanceFigure(confirmed=_f(t.by_group["other"][0]), projected=_f(t.by_group["other"][1])),
             open_invoices=_f(t.claims),
             unassigned=_f(t.unassigned),
+            assets=_f(t.assets),
             fx_fallback=t.fx_fallback,
         ),
     )

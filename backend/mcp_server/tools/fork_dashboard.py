@@ -54,7 +54,8 @@ def account_scope(account_ids: list[str] | None):
         "occurrences and transfers counted on their own account). Totals: confirmed and projected, split into "
         "available (accounts in the available balance), reserved (checking, savings and wallet accounts switched "
         "off) and other (cards, investments, loans); open invoices only with no account filter. The totals equal "
-        "the dashboard card's projected balance for the same accounts and month (assets excluded)."
+        "the dashboard card's balances for the same accounts and month; with no account filter they include the "
+        "asset values (totals.assets), as the card does."
     ),
     parameters={"type": "object", "properties": _SCOPE, "additionalProperties": False},
     tags=["read", "dashboard"],
