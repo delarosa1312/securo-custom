@@ -26,7 +26,7 @@ where "Kept differences" below says otherwise.
 | Posted rows | on their date, at the full amount, including transfer legs and rows excluded from P&L (they move a balance even when they stay out of income and expense bars) |
 | Pending rows and future-dated posted rows (installments, rows generated ahead) | on their own date, even when a bill date or a reporting date lists them later; one dated today or earlier is not in the balance yet and counts tomorrow, the first projected day |
 | An installment purchase paid off (#27) | the payment is a posted row on the day paid, at the amount paid (a discount is simply a smaller row); the parcels removed count nowhere. On a card it joins the bill open on that day, so in accrual mode it is due with that bill, even when the bill holding the earlier parcels has closed and is not due yet |
-| Recurring occurrences | on their date while the rule is active, from the day after today. One dated today or earlier that is not a row yet (overdue: F-005's list, `recurring_lifecycle.overdue`) counts too (#95, Q52, superseding Q12): it moves a balance tomorrow, the first projected day, like an overdue pending row, and counts in month totals and budgets in its due month, like a pending row dated that day; Record, Skip and Link take it out. An occurrence that already exists as a row counts once, as that row. F-005: a skipped occurrence never counts; one edited on its own counts as its row (its amount, its date); a series changed from a date on counts each part on its own dates; a deleted series counts nowhere |
+| Recurring occurrences | on their date while the rule is active, from the day after today. One dated today or earlier that is not a row yet (overdue: F-005's list, `recurring_lifecycle.overdue`) counts too (#95, Q52, superseding Q12) where the shared gate `projection_consistency.overdue_counts` lets it through (not on a bank-connected account, whose overdue pending rows also count nowhere, #39; not on a rule with no account or with an account of another workspace): it moves a balance tomorrow, the first projected day, like an overdue pending row, and counts in month totals and budgets in its due month, like a pending row dated that day; Record, Skip and Link take it out. An occurrence that already exists as a row counts once, as that row. F-005: a skipped occurrence never counts; one edited on its own counts as its row (its amount, its date); a series changed from a date on counts each part on its own dates; a deleted series counts nowhere |
 | Rules treated as transfers ("Investments", one account only) | move the balance on their date; never in income and expense bars |
 | Rules on a closed account, rules in an ignored category, ignored rows | never |
 | Open invoices (claims) | on the due date, all accounts only (a claim has no account until it is paid); the calendar lists each one as "Invoice <number> (expected)" (Q13; "Invoice (expected)" for an agreement period not invoiced yet) |
@@ -34,7 +34,8 @@ where "Kept differences" below says otherwise.
 | Foreign currency | into the viewer's currency by one rule (#20, D-019, "Exchange rates" below): a day before today at that day's rate, today and every later day at today's rate |
 
 Shared code: `dashboard_service._get_recurring_projections` (with `on_open_account`; overdue occurrences through
-`projection_consistency.overdue_occurrences`),
+`projection_consistency.overdue_occurrences`, each one asking `overdue_counts`, which the calendar, the predictive
+forecast and the overdue figures ask too),
 `_materialized_recurring_occurrences`, `_get_forecast_transactions`, and the fork helpers in
 `backend/app/fork/projection_consistency.py` (chart and calendar) and `backend/app/fork/predictive_scheduled.py`
 (predictive).
@@ -233,7 +234,7 @@ The summary figures add up to the Ending Balance:
   Composition donut splits each figure by the rows' categories.
 - **Overdue Scheduled Income / Expenses** (`overdueScheduledIncome`, `overdueScheduledExpenses`, #95, shown only
   when not zero) are the recurring occurrences dated today or earlier that are not rows yet, which the projection
-  counts from today's seed, each part and each transfer leg on the accounts in view, at the report's rate. The
+  counts from today's seed (in baseline mode too: money already owed, like the Overdue Pending rows), each part and each transfer leg on the accounts in view, at the report's rate. The
   Composition donut splits them by category. The issue's example: checking 1,000.00, rent 120.00 monthly on the
   10th with automatic generation off, 11-10 not recorded, today 11-20: 1,000 - 120 (Projected Expenses, 12-10) -
   120 (Overdue Scheduled Expenses) = 760.00; the line is 880.00 on 11-21.
@@ -257,7 +258,9 @@ The summary figures add up to the Ending Balance:
 - `overdue_occurrences`: the schedule occurrences dated today or earlier that are not rows (counted from tomorrow,
   #95; the list to record, skip or link), for the accounts in view: `count`, `outflow`, `inflow`, `transfer` (a transfer schedule with both
   accounts in view), `oldest_date`, and `unconverted_currencies` (no rate today: counted, amount left out). Null
-  when there are none. Code: `app/fork/overdue_occurrences.py` over `recurring_lifecycle.overdue`.
+  when there are none. The occurrences the figures count, all of them (the overdue list shows up to 60 per
+  schedule, and also those on connected accounts, for the user to act on). Code: `app/fork/overdue_occurrences.py`
+  over `recurring_lifecycle.overdue(limit=None)` and `overdue_counts`.
 
 Code: `app/fork/cash_flow_summary.py`, schemas in `cash_flow_summary_schemas.py`.
 

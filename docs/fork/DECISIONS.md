@@ -634,6 +634,13 @@ Decision:
   tomorrow)"); the Cash Flow gets Overdue Scheduled Income and Expenses beside #85's Overdue Pending figures, so
   the summary still adds up and the user sees which action each needs; the predictive event names the due date and
   `explain` gives it the source `overdue_schedule`.
+- **One gate**: whether an overdue occurrence counts is `projection_consistency.overdue_counts(rule, account, due,
+  today)`, asked by `_get_recurring_projections` (card, chart, Cash Flow, P&L), the calendar, the predictive
+  forecast and the overdue figures; per-occurrence rules (provisions, #99) go there. As an overdue pending row, it
+  does not count on a bank-connected account (#39: the provider's balance may hold the charge; bank sync links a
+  matching row anyway), nor on a rule with no account or with an account of another workspace. The overdue list
+  still shows connected-account occurrences for the user to act on; the figures count all counted ones, past the
+  list's 60 per schedule. The Cash Flow counts them in baseline mode too (money owed, not a rule estimate).
 - **Projected seed**: `projection_consistency.projected_seed` is the calendar's seed and grid moves; the calendar
   calls it, and new views walk from it instead of rebuilding it.
 
