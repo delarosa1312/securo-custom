@@ -31,7 +31,7 @@ const store: Candidate = {
     status: 'posted', source: 'ofx', installment_number: n, marker: 'description' as const,
   })),
   extends_series_id: null, extends_numbers: [], twin: false,
-  duplicates: [], refusal: null, apply_body: { transaction_ids: ['r3', 'r4', 'r5'] },
+  duplicates: [], refusal: null, apply_body: { transaction_ids: ['r3', 'r4', 'r5'] }, combine_with: [],
 }
 
 const shop: Candidate = {
@@ -98,7 +98,7 @@ describe('Recognize installments', () => {
     expect(within(confirm).getByRole('button', { name: t(`${KEY}.confirmApply`) })).toHaveFocus()
     await user.click(within(confirm).getByRole('button', { name: t(`${KEY}.confirmApply`) }))
     await waitFor(() => expect(http.post).toHaveBeenCalledWith('/installments/recognition/apply', {
-      transaction_ids: ['r3', 'r4', 'r5'], estimated_total: '450.00',
+      transaction_ids: ['r3', 'r4', 'r5'], estimated_total: '450.00', combine: false,
     }))
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith(t(`${KEY}.applied`)))
     await waitFor(() => expect(http.get).toHaveBeenCalledTimes(2))
@@ -161,6 +161,38 @@ describe('Recognize installments', () => {
     expect(within(card).getByTestId('recognition-confirm')).toHaveTextContent('Add these 2 rows to the recognized purchase as installments 6 and 8 of 10?')
   })
 
+  it('combines two candidates of one purchase only after a second confirmation (#86)', async () => {
+    // 1/10 at 110.00 (a fee on the first parcel) and 2..10 at 100.00: listed apart, offered together.
+    const first: Candidate = {
+      ...store, description: 'Synthetic Bike PARC 01/10', numbers: [1], recorded_numbers: [1], recorded_count: 1,
+      first_number: 1, last_number: 1, apply_body: { transaction_ids: ['b1'] },
+      combine_with: [{
+        description: 'Synthetic Bike PARC 02/10', numbers: [2, 3, 4, 5, 6, 7, 8, 9, 10], parcel_amount: '100.00',
+        recorded_numbers: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], recorded_amount: '1010.00', missing_before_last: [],
+        remaining_count: 0, remaining_amount: '0.00', estimated_total: '1010.00', total_is_estimate: false,
+        apply_body: { transaction_ids: ['b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7', 'b8', 'b9', 'b10'], combine: true },
+      }],
+    }
+    http.get.mockResolvedValue({ data: { ...preview, candidates: [first] } })
+    http.post.mockRejectedValueOnce({ response: { status: 409, data: { detail: { code: 'not_combinable' } } } })
+    const { user } = await open()
+    const card = screen.getByTestId('recognition-candidate')
+    expect(within(card).getByTestId('recognition-combine')).toHaveTextContent(
+      'Parcels 2 to 10 ($100.00 each) may be the rest of this purchase')
+    const combine = within(card).getByRole('button', { name: 'Combine Synthetic Bike PARC 01/10 with parcels 2 to 10' })
+    await user.click(combine)
+    expect(http.post).not.toHaveBeenCalled()
+    const confirm = within(card).getByTestId('recognition-confirm-combine')
+    expect(confirm).toHaveTextContent('Make these rows one purchase: installments 1 to 10 of 10, total $1,010.00?')
+    await user.click(within(confirm).getByRole('button', { name: t(`${KEY}.confirmCombineButton`) }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(t(`${KEY}.notCombinable`)))
+    await user.click(within(confirm).getByRole('button', { name: t(`${KEY}.confirmCombineButton`) }))
+    await waitFor(() => expect(http.post).toHaveBeenLastCalledWith('/installments/recognition/apply', {
+      transaction_ids: first.combine_with[0].apply_body.transaction_ids, estimated_total: '1010.00', combine: true,
+    }))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(t(`${KEY}.combined`)))
+  })
+
   it('says what is never listed when nothing is found', async () => {
     http.get.mockResolvedValue({ data: { ...preview, candidates: [], recognized: [] } })
     const view = renderWithProviders(<RecognizeInstallmentsButton />)
@@ -178,5 +210,6 @@ describe('Recognize installments', () => {
     expect(within(card).getByText('Depois da última registrada')).toBeInTheDocument()
     expect(within(card).getByText('Não estão no Securo: parcelas 1, 2')).toBeInTheDocument()
     expect(screen.getByRole('dialog', { name: 'Reconhecer parcelas' })).toBeInTheDocument()
+    expect(t(`${KEY}.combine`)).toBe('Juntar')
   })
 })

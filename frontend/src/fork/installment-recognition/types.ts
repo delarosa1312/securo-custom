@@ -18,6 +18,21 @@ export type Duplicate = {
   existing_description: string
 }
 
+/** #86: another candidate of the same purchase, and the purchase as one series if the two are combined. */
+export type CombineOffer = {
+  description: string
+  numbers: number[]
+  parcel_amount: string
+  recorded_numbers: number[]
+  recorded_amount: string
+  missing_before_last: number[]
+  remaining_count: number
+  remaining_amount: string
+  estimated_total: string
+  total_is_estimate: boolean
+  apply_body: { transaction_ids: string[]; combine: true }
+}
+
 export type Candidate = {
   account_id: string
   account: string | null
@@ -45,6 +60,7 @@ export type Candidate = {
   duplicates: Duplicate[]
   refusal: string | null
   apply_body: { transaction_ids: string[] } | null
+  combine_with: CombineOffer[]
 }
 
 export type RecognizedSeries = {

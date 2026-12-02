@@ -525,3 +525,38 @@ confirmation per series; the screen tells apart the original count, the parcels 
 Consequence: recognition writes only the installment fields of rows the user picked, and Undo returns them to what
 they were. Not done: an import-time column mapping for installment fields (the issue's optional idea); the badge's
 tooltip shows the stored total without saying it is estimated (an upstream component).
+
+## D-031 Recognized installments before their first release: dates tell purchases apart, Combine, undo trace, a clearing rollback (2026-12-02, #86)
+
+A synthetic review of #28 (D-026) before release v0.23.0-custom.3 found a repeated purchase stranded, credits proposed
+as purchases, no way to join a purchase split by one irregular amount, no trace of an undo and a rollback that left
+recognized rows behind. Matheus's #28 rules stand (preview first, never duplicate, never rewrite history, one
+confirmation per series); the coordinator decided to build Combine (wave 4).
+
+- **Same number, other dates, other purchase**: a parcel number a recognized series already holds counts as a repeat
+  only when the two rows are within 20 days (the duplicate rule's window); a month or more apart it is another
+  purchase of the same store, listed and applied on its own. A run joins a recognized series only when it holds none
+  of its numbers and every parcel, in number order, stays 20 to 40 days per number after the one before. The twin
+  flag (one file imported twice) needs the same number, amount and a date within 20 days. A = 1 to 4 of 6 at 45.00
+  from March, B = 1 to 2 of 6 at 45.00 from May: two series of 6, 270.00 each, in either order; a true twin is still
+  refused once its pair is applied.
+- **Debits only**: a credit that names a parcel is a refund, not a purchase, and is never proposed. A refund is a
+  plain credit (D-020).
+- **Combine**: two or more candidates of one purchase key (account, text, count, type, currency) with different
+  parcel numbers, in cadence, none refused and none joining a recognized series, become one new series; the total is
+  measured from all their rows (missing parcels at the last parcel's amount, as in D-026). Overlapping numbers, another
+  key, a part out of cadence or a part of a candidate refuse with nothing written (409 `not_combinable`, or `changed`
+  for a partial set). The preview lists each candidate's `combine_with` (the other part and the purchase as one
+  series); the card offers "Combine" with a second confirmation; REST `combine: true` on apply; MCP
+  `propose_recognize_installments` with `combine`. The screen combines two parts; REST and MCP take more. Rejected:
+  widening the amount tolerance for a first or last parcel (a payoff lump still splits) and documenting overlapping
+  totals (two series claiming one count).
+- **Undo keeps its trace**: Undo clears the four fields as before and sets `undone_at` on the record instead of
+  deleting it; only records without `undone_at` count as recognized. Re-applying makes a new record.
+- **Rollback**: `f005`'s downgrade first clears the four fields on the rows of every series still recognized, then
+  drops the table. Without it those rows would read as ordinary series after `alembic downgrade fork@f004` (upstream's
+  resync would shrink their count and total) and after a later upgrade they could neither be undone nor proposed.
+  Cleared, they are candidates again; re-applying is one confirmation per purchase.
+
+`f005` was never released, so it was edited in place (the `undone_at` column and the clearing downgrade); a database
+that ran the #28 version of f005 (a local or test stack only) needs `downgrade fork@f004` and `upgrade heads` once.

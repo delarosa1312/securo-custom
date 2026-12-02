@@ -25,7 +25,11 @@ export function RecognitionDialog({ open, onOpenChange }: { open: boolean; onOpe
 
   const refused = (error: unknown) => {
     const code = refusalCode(error)
-    toast.error(t(code === 'duplicate' ? `${KEY}.duplicateRefused` : code === 'changed' || code === 'not_recognized' ? `${KEY}.changed` : `${KEY}.failed`))
+    toast.error(t(
+      code === 'duplicate' ? `${KEY}.duplicateRefused`
+        : code === 'not_combinable' ? `${KEY}.notCombinable`
+          : code === 'changed' || code === 'not_recognized' ? `${KEY}.changed` : `${KEY}.failed`,
+    ))
   }
 
   return (
@@ -50,8 +54,8 @@ export function RecognitionDialog({ open, onOpenChange }: { open: boolean; onOpe
                     asOf={data.as_of}
                     canWrite={canWrite}
                     busy={busy}
-                    onApply={(ids, total) => apply.mutate({ ids, total }, {
-                      onSuccess: () => toast.success(t(`${KEY}.applied`)),
+                    onApply={(ids, total, combine) => apply.mutate({ ids, total, combine }, {
+                      onSuccess: () => toast.success(t(combine ? `${KEY}.combined` : `${KEY}.applied`)),
                       onError: refused,
                     })}
                   />

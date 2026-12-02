@@ -142,3 +142,79 @@ test('Recognize installments: preview, apply with a second confirmation, undo, a
   const gymRows = await rows(token, GYM)
   expect(gymRows.map((r) => `${r.installment_number}/${r.total_installments}`).sort()).toEqual(['1/6', '2/6'])
 })
+
+// #86: a fee on the first parcel splits one purchase into two candidates. The card offers Combine, asks again, and
+// the purchase becomes one series measured from all its rows; a refund that names its parcel is never listed. MCP
+// combines the same rows after an Undo. Its own synthetic rows (F-086), independent of the test above.
+test('Recognize installments: Combine two candidates of one purchase, on screen and over MCP', async ({ page }) => {
+  test.setTimeout(180_000)
+  const BIKE = 'Synthetic F-086 Bike'
+  type Offer = { estimated_total: string; remaining_count: number; apply_body: { transaction_ids: string[]; combine: true } }
+  type WithOffers = Candidate & { combine_with: Offer[]; type: string }
+  const token = await restToken()
+  const card = (await rest<Account[]>(token, 'GET', '/api/accounts')).find((a) => a.type === 'credit_card')!
+  expect(await rows(token, BIKE), 'run on a freshly seeded stack').toEqual([])
+
+  await rest(token, 'POST', '/api/transactions/import', {
+    account_id: card.id, filename: 'synthetic-f086.csv', detected_format: 'csv', detect_duplicates: false,
+    transactions: [
+      ...[1, 2, 3, 4].map((n, i) => ({
+        description: `${BIKE} PARC 0${n}/04`, amount: n === 1 ? '110.00' : '100.00', date: monthDay(i - 5, 10),
+        type: 'debit', currency: card.currency,
+      })),
+      { description: `${BIKE} PARC 03/04`, amount: '20.00', date: monthDay(-3, 20), type: 'credit', currency: card.currency },
+    ],
+  })
+  const imported = (await rows(token, BIKE)).filter((r) => Number(r.amount) !== 20)
+  expect(imported).toHaveLength(4)
+
+  // 1. REST: two debit candidates, each offering the other; the refund is not listed.
+  const preview = ours(await rest<Recognition>(token, 'GET', '/api/installments/recognition'), BIKE) as WithOffers[]
+  saveEvidence('f086-01-preview.json', preview)
+  expect(preview.map((c) => [c.type, c.apply_body.transaction_ids.length]).sort()).toEqual([['debit', 1], ['debit', 3]])
+  for (const c of preview) {
+    expect(c.combine_with.map((o) => [Number(o.estimated_total).toFixed(2), o.remaining_count, o.apply_body.transaction_ids.length]))
+      .toEqual([['410.00', 0, 4]])
+  }
+
+  // 2. Screen: Combine on the first parcel's card asks again, then makes one purchase.
+  await loginInBrowser(page)
+  await page.goto('/import')
+  await page.getByRole('button', { name: 'Recognize installments' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Recognize installments' })
+  const first = dialog.getByTestId('recognition-candidate').filter({ hasText: `${BIKE} PARC 01/04` })
+  await expect(first.getByTestId('recognition-combine')).toContainText(/Parcels 2 to 4 \(.*100\.00 each\) may be the rest of this purchase/)
+  await screenshot(page, 'f086-01-combine-offer')
+  await first.getByRole('button', { name: 'Combine' }).click()
+  await expect(first.getByTestId('recognition-confirm-combine')).toContainText(/installments 1 to 4 of 4, total .*410\.00\?/)
+  await screenshot(page, 'f086-02-combine-confirm')
+  await first.getByRole('button', { name: 'Combine into one purchase' }).click()
+  await expect(page.getByText('Installments combined into one purchase')).toBeVisible()
+  const recognized = dialog.getByTestId('recognized-series').filter({ hasText: BIKE })
+  await expect(recognized).toContainText(/4 of 4 parcels in Securo, .*410\.00 total/)
+  await expect(dialog.getByTestId('recognition-candidate').filter({ hasText: BIKE })).toHaveCount(0)
+  await screenshot(page, 'f086-03-combined')
+  const combined = (await rows(token, BIKE)).filter((r) => Number(r.amount) !== 20)
+  saveEvidence('f086-02-combined.json', combined)
+  expect(combined.map((r) => `${r.installment_number}/${r.total_installments} ${Number(r.installment_total_amount).toFixed(2)} ${r.amount}`).sort())
+    .toEqual(['1/4 410.00 110.00', '2/4 410.00 100.00', '3/4 410.00 100.00', '4/4 410.00 100.00'])
+  expect(new Set(combined.map((r) => r.installment_series_id)).size).toBe(1)
+  expect((await rows(token, BIKE)).find((r) => Number(r.amount) === 20)?.installment_series_id).toBeNull()
+
+  // 3. Undo, then MCP combines the same rows: a preview first, then apply with the total it showed.
+  await recognized.getByRole('button', { name: 'Undo' }).click()
+  await recognized.getByRole('button', { name: 'Undo recognition' }).click()
+  await expect(page.getByText('Recognition undone')).toBeVisible()
+  const mcp = await mcpClient(token)
+  const ids = imported.map((r) => r.id)
+  const single = (await mcp.call('propose_recognize_installments', { transaction_ids: [ids[0]], combine: true })) as { error_code?: string }
+  expect(single.error_code).toBe('not_combinable')
+  const seen = (await mcp.call('propose_recognize_installments', { transaction_ids: ids, combine: true })) as { combined: { estimated_total: number } }
+  expect(seen.combined.estimated_total).toBe(410)
+  const done = (await mcp.call('propose_recognize_installments', {
+    transaction_ids: ids, combine: true, estimated_total: 410, apply: true,
+  })) as { applied?: boolean; series_id?: string }
+  saveEvidence('f086-03-mcp-combined.json', done)
+  expect(done.applied).toBe(true)
+  expect(new Set((await rows(token, BIKE)).filter((r) => Number(r.amount) !== 20).map((r) => r.installment_series_id))).toEqual(new Set([done.series_id]))
+})

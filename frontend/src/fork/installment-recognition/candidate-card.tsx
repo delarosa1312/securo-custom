@@ -9,21 +9,26 @@ import { formatCurrency } from '@/lib/format'
 import { showDate } from '@/fork/recurring-lifecycle/format'
 
 import { parcelRange, showMonth } from './format'
-import type { Candidate } from './types'
+import type { Candidate, CombineOffer } from './types'
 
 const KEY = 'fork.installmentRecognition'
 
 /** One candidate purchase: the count the export names, what is recorded, what comes after the last recorded parcel
- * and what it adds up to, kept apart (Matheus, #28). Apply asks once more before it writes. */
+ * and what it adds up to, kept apart (Matheus, #28). Apply asks once more before it writes. Another candidate of the
+ * same purchase that split off on its amount can be combined with it (#86), also after one more question. */
 export function CandidateCard({
   candidate, asOf, canWrite, busy, onApply,
-}: { candidate: Candidate; asOf: string; canWrite: boolean; busy: boolean; onApply: (ids: string[], total: string) => void }) {
+}: {
+  candidate: Candidate; asOf: string; canWrite: boolean; busy: boolean
+  onApply: (ids: string[], total: string, combine: boolean) => void
+}) {
   const { t, i18n } = useTranslation()
   const locale = useDisplayLocale()
   const dateLocale = useDateLocale()
   const { mask } = usePrivacyMode()
   const [open, setOpen] = useState(false)
   const [confirming, setConfirming] = useState(false)
+  const [combining, setCombining] = useState<CombineOffer | null>(null)
   const c = candidate
   const money = (value: string) => mask(formatCurrency(Number(value), c.currency, locale))
   const ids = c.apply_body?.transaction_ids ?? []
@@ -41,7 +46,7 @@ export function CandidateCard({
             {[c.account, t(c.type === 'credit' ? `${KEY}.credit` : `${KEY}.debit`)].filter(Boolean).join(' · ')}
           </div>
         </div>
-        {canWrite && !c.refusal && !confirming && (
+        {canWrite && !c.refusal && !confirming && !combining && (
           <Button
             size="sm"
             onClick={() => setConfirming(true)}
@@ -88,6 +93,28 @@ export function CandidateCard({
         <dd>{c.total_is_estimate ? t(`${KEY}.totalEstimated`, { amount: money(c.estimated_total) }) : money(c.estimated_total)}</dd>
       </dl>
 
+      {!c.refusal && c.combine_with.map((offer) => {
+        const parcels = parcelRange(offer.numbers, t, i18n.language)
+        return (
+          <div key={offer.apply_body.transaction_ids.join()} className="flex items-start justify-between gap-3" data-testid="recognition-combine">
+            <p className="text-xs text-muted-foreground">
+              {t(`${KEY}.combineHint`, { parcels, amount: money(offer.parcel_amount) })}
+            </p>
+            {canWrite && !confirming && !combining && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setCombining(offer)}
+                disabled={busy}
+                aria-label={t(`${KEY}.combineLabel`, { description: c.description, parcels })}
+              >
+                {t(`${KEY}.combine`)}
+              </Button>
+            )}
+          </div>
+        )
+      })}
+
       {c.twin && !c.refusal && (
         <p className="text-xs text-amber-700 dark:text-amber-300" data-testid="recognition-twin">{t(`${KEY}.twin`)}</p>
       )}
@@ -123,6 +150,31 @@ export function CandidateCard({
         </ul>
       )}
 
+      {combining && (
+        <div className="rounded-md bg-muted/50 p-2 text-sm space-y-2" data-testid="recognition-confirm-combine">
+          <p>
+            {t(`${KEY}.confirmCombine`, {
+              range: parcelRange(combining.recorded_numbers, t, i18n.language),
+              total: c.total_installments,
+              amount: combining.total_is_estimate
+                ? t(`${KEY}.estimatedSuffix`, { amount: money(combining.estimated_total) })
+                : money(combining.estimated_total),
+            })}
+          </p>
+          <div className="flex gap-2 justify-end">
+            <Button size="sm" variant="outline" onClick={() => setCombining(null)} disabled={busy}>{t(`${KEY}.cancel`)}</Button>
+            <Button
+              size="sm"
+              autoFocus
+              onClick={() => onApply(combining.apply_body.transaction_ids, combining.estimated_total, true)}
+              disabled={busy}
+            >
+              {t(`${KEY}.confirmCombineButton`)}
+            </Button>
+          </div>
+        </div>
+      )}
+
       {confirming && (
         <div className="rounded-md bg-muted/50 p-2 text-sm space-y-2" data-testid="recognition-confirm">
           <p>
@@ -132,7 +184,7 @@ export function CandidateCard({
           </p>
           <div className="flex gap-2 justify-end">
             <Button size="sm" variant="outline" onClick={() => setConfirming(false)} disabled={busy}>{t(`${KEY}.cancel`)}</Button>
-            <Button size="sm" autoFocus onClick={() => onApply(ids, c.estimated_total)} disabled={busy}>
+            <Button size="sm" autoFocus onClick={() => onApply(ids, c.estimated_total, false)} disabled={busy}>
               {t(`${KEY}.confirmApply`)}
             </Button>
           </div>

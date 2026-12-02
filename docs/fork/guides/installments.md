@@ -88,19 +88,30 @@ issue #10, F-007). Example throughout: "Synthetic Laptop", 10 monthly parcels of
   keeps posted parcels, issue #44). A recognized series keeps the count and total it was given, as a bank's does:
   deleting a parcel or editing an amount does not shrink them to the rows recorded. "Recognized here" lists each
   one with its total and what comes after its last parcel; **Undo** clears what Apply set, and the rows show in the
-  list again.
+  list again (the record of the series stays in the database, marked undone, as its trace).
+- **Combine** (issue #86): a parcel at another amount (a fee on the first parcel, a payoff lump in the export) is
+  more than 5% away from the others, so the purchase is listed as two. Each card then says the other's parcels may
+  be the rest of this purchase and offers **Combine**; it asks once more and makes the rows one series measured from
+  all of them. Example: 1/10 at 110.00 and 2 to 10 at 100.00 combine into one purchase of 10, 1,010.00, nothing
+  after the last. Only parts of the same account, purchase text, count, type and currency, with different parcel
+  numbers about a month apart, are offered; two purchases with a parcel number in common are never combined. A
+  missing parcel is still estimated at the last parcel's amount, so a payoff lump as the last row raises the
+  estimate: check the total before you confirm.
 - Paying off a recognized purchase ("Pay off remaining") ends it at the parcel paid; its total is the parcels before
   it, never-imported ones included at the amount recognition estimated, plus the amount paid (3 to 6 of 10 at 45.00,
   paid off at 5/10 for 80.00: 5/5, 260.00).
 - **The next statement**: importing "PARC 06/10" after 3 to 5 were recognized shows it as joining that purchase;
   Apply adds it to the same series (one purchase, 4 parcels recorded). A row repeating a parcel the series already
-  has is shown and cannot be applied.
-- Never listed: rows already in a series or with a parcel number, rows from a bank connection, transfers and rows
-  without a marker. A purchase that repeats a parcel already in Securo (same account, count, number and amount
+  has, within 20 days of it, is shown and cannot be applied. The same store, count and amount bought again later
+  (its 1/6 a month or more after the first purchase's 1/6) is another purchase: it is listed on its own and applied
+  as a series of its own, in either order.
+- Never listed: rows already in a series or with a parcel number, rows from a bank connection, transfers, credits (a
+  refund that names its parcel, "PARC 03/10" for 20.00, is a refund, not a purchase) and rows without a marker. A purchase that repeats a parcel already in Securo (same account, count, number and amount
   within 20 days, for example a bank's) is shown with that parcel and cannot be applied, so nothing is counted
   twice. Two purchases in the list with the same parcels at the same amounts (one file imported twice) are flagged;
   once one is applied, the other is refused. An assistant uses `propose_recognize_installments`: the same list,
-  then one purchase at a time with its `transaction_ids` and `estimated_total`, or `undo_series_id`.
+  then one purchase at a time with its `transaction_ids` and `estimated_total`, `combine: true` with a candidate's
+  `combine_with` ids, or `undo_series_id`.
 - Parcels from a bank connection (Pluggy) carry the bank's number, count, total and purchase date but no series
   id, so the screens edit and delete them one at a time (over REST `apply_to` still finds the siblings by account,
   purchase date and count; a delete with a scope finds nothing still to come, since a synchronized row arrives marked paid, so it is refused and removes nothing). Their amount and date belong to the bank. Upstream issue #633 tracks the screen side.

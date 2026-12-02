@@ -48,6 +48,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # No `undone_at` test: an undone series' rows were cleared already, and the clause would fail on a database that
+    # ran #28's first version of this file, which had no such column.
     op.execute(
         """
         UPDATE transactions AS t
@@ -58,7 +60,6 @@ def downgrade() -> None:
         FROM recognized_installment_series AS r
         WHERE r.workspace_id = t.workspace_id
           AND r.series_id = t.installment_series_id
-          AND r.undone_at IS NULL
         """
     )
     op.drop_index(
