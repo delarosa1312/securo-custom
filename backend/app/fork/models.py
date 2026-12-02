@@ -122,3 +122,21 @@ class ForecastTransactionExclusion(Base):
         UUID(as_uuid=True), ForeignKey("transactions.id", ondelete="CASCADE")
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class RecognizedInstallmentSeries(Base):
+    """A series the user applied from the "Recognize installments" preview (#28, fork migration f005).
+
+    Its rows keep the count and total recognition stored, as a bank series does: the export names the purchase's
+    count, and parcels that were never imported must not shrink it. Removing the row is the undo.
+    """
+
+    __tablename__ = "recognized_installment_series"
+    __table_args__ = (UniqueConstraint("workspace_id", "series_id", name="uq_recognized_installment_series"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
+    )
+    series_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

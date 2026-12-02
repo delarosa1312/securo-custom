@@ -32,6 +32,7 @@ from app.core.money import (
 )
 from app.fork import deferred_files as fork_deferred_files  # fork #27
 from app.fork import installment_lifecycle as fork_installments
+from app.fork import installment_recognition as fork_installment_recognition  # fork #28
 from app.core.shared_scope import (
     in_bound_workspace,
     invited_group_member_ids,
@@ -2099,7 +2100,8 @@ def _is_installment(tx: Transaction) -> bool:
     return (
         tx.installment_number is not None
         and tx.total_installments is not None
-        and tx.installment_purchase_date is not None
+        # fork #28: a series recognized from imported rows has a series id and no purchase date.
+        and (tx.installment_purchase_date is not None or tx.installment_series_id is not None)
     )
 
 
@@ -2155,6 +2157,8 @@ async def _resync_installment_series_total(
     must preserve the stored total even when a synced row retains a series id.
     """
     if tx.installment_series_id is None:
+        return
+    if await fork_installment_recognition.keeps_own_figures(session, workspace_id, tx.installment_series_id):  # fork #28
         return
     result = await session.execute(
         select(Transaction).where(

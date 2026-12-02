@@ -18,6 +18,7 @@ import type {
 import { Upload, FileText, X, CheckCircle2, AlertCircle, Settings2, Download, ScanText } from 'lucide-react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'
 import { PageHeader } from '@/components/page-header'
+import { RecognizeInstallmentsButton } from '@/fork/installment-recognition/recognize-button' // fork #28
 import { AssetImportPanel } from '@/components/asset-import-panel'
 import { ImportSummaryBar } from '@/components/import-summary-bar'
 import { ImportReviewTable } from '@/components/import-review-table'
@@ -760,6 +761,7 @@ export default function ImportPage() {
       <PageHeader
         section={t('import.title')}
         title={tab === 'investments' ? t('assetImport.title') : t('import.subtitle')}
+        action={tab === 'transactions' ? <RecognizeInstallmentsButton /> : undefined} // fork #28
       />
 
       <div className="inline-flex items-center rounded-lg border border-border bg-muted/40 p-0.5">
