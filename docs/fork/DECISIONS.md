@@ -525,3 +525,18 @@ confirmation per series; the screen tells apart the original count, the parcels 
 Consequence: recognition writes only the installment fields of rows the user picked, and Undo returns them to what
 they were. Not done: an import-time column mapping for installment fields (the issue's optional idea); the badge's
 tooltip shows the stored total without saying it is estimated (an upstream component).
+
+## D-030 Cash Flow summary: overdue pending rows get their own figures (2026-12-02, #85)
+
+Context: upstream seeds the Cash Flow's forward walk with pending rows dated today or earlier but shows them in no
+summary figure, so Starting + Income - Expenses missed the Ending Balance by their amount (review finding C).
+
+Decision (coordinator, wave 4, C1): two figures, Overdue Pending Income and Overdue Pending Expenses, shown only
+when not zero, inserted before Ending Balance. Projected Income and Expenses stay future-dated; Starting Balance
+stays the current balance. Rejected: folding the amount into Projected Expenses ("projected" would include a past
+row and disagree with the bars) or into Starting Balance (it stops being "Saldo Atual"). The figures are whole
+rows, as the walk counts them, so the identity holds to the cent where no split, transfer, budget or estimate is
+involved (`docs/fork/PROJECTIONS.md`). The response also gets ISO `start_date`, `forecast_start` and `end_date`,
+and the overdue schedule occurrences as a count and amount only (finding F, Q12 stands: numbers unchanged).
+
+Consequence: with no overdue pending row the summary is upstream's four figures; `meta` always has the new keys.

@@ -121,7 +121,8 @@ Each one answers a different question than the other views, so making it equal w
 - **Overdue occurrences drop out (Q12).** Nothing dated today or earlier counts until it is a row. A bill whose
   rule has automatic generation off and was forgotten leaves every projection once its date passes, until it is
   recorded, skipped or linked to the row that paid it from the overdue list (F-005; `GET
-  /api/recurring-transactions/overdue`, MCP `list_overdue_occurrences`). Counting it instead would count it twice
+  /api/recurring-transactions/overdue`, MCP `list_overdue_occurrences`). The Cash Flow reports how many there are, their amount and the oldest date in
+  `meta.overdue_occurrences` (#85), without counting them. Counting it instead would count it twice
   whenever it was paid by a hand-typed row the rule does not know about.
 
 - **Connected accounts, past days.** A provider's balance may or may not already hold its own pending rows, and
@@ -188,13 +189,49 @@ code `app/fork/budget_parts.py`), so they follow its conversion, splits and grou
 budget 600 in December, a pending one-off order of 40, a weekly box of 25 from the 7th: scheduled payments 40,
 recurring 100, remaining 460.
 
+## Cash Flow summary (#85, D-030)
+
+The summary figures add up to the Ending Balance:
+
+    Starting Balance + Projected Income - Projected Expenses + Overdue Pending Income - Overdue Pending Expenses
+        = Ending Balance
+
+- **Starting Balance** is the current posted balance ("Saldo Atual"), as upstream.
+- **Projected Income and Expenses** are the bars after today, as upstream: future-dated only.
+- **Overdue Pending Income / Expenses** (`overdueIncome`, `overdueExpenses`, shown only when not zero) are the
+  pending rows dated today or earlier that the projection counts from today (they are not in the posted balance
+  yet). Connected accounts' pending rows are left out, as everywhere (their provider balance may hold them).
+  Upstream counted them in the Ending Balance and in no figure. Example: checking 1,000.00, income rule 2,000.00
+  on 12-05, pending 500.00 on 12-10, pending 30.00 dated 11-10, today 11-20: 1,000 + 2,000 - 500 - 30 = 2,470.00.
+- **Where it cannot add up, by design:** a split row's bar counts the user's share while the balance moves by the
+  whole row (the overdue figures are whole rows); transfers, transfer-like rules and transfer schedules move the
+  balance with no figure; "Include budgets" adds its own figure (Budgeted Spending, it adds up with it) or, in a
+  filtered view, shows the budget apart; a reporting override after the horizon moves the balance inside it while
+  its bar falls outside.
+- **Lowest balance** (`meta.lowest_balance`) counts the overdue rows from today, so it can be below today's point
+  on the chart, which is the current balance.
+
+`meta` also carries (REST and MCP `get_cash_flow`):
+
+- `start_date`, `forecast_start`, `end_date` (ISO): the chart's first day, the day the projection starts from
+  (flows after it are projected) and its last day. `months` means one past month of actuals, the current month,
+  then `months` whole calendar months: `months=1` on 2026-11-20 is 2026-10-01 to 2026-12-31.
+- `overdue_occurrences`: the schedule occurrences dated today or earlier that are not rows (Q12: they count
+  nowhere), for the accounts in view: `count`, `outflow`, `inflow`, `transfer` (a transfer schedule with both
+  accounts in view), `oldest_date`, and `unconverted_currencies` (no rate today: counted, amount left out). Null
+  when there are none. Code: `app/fork/overdue_occurrences.py` over `recurring_lifecycle.overdue`.
+
+Code: `app/fork/cash_flow_summary.py`, schemas in `cash_flow_summary_schemas.py`.
+
 ## Tests
 
 - `backend/tests/fork/test_projection_reconciliation.py`: one synthetic base plus one component at a time; every
   view read at the same seven dates, all accounts and checking only, cash and accrual mode (F-005 adds skipped,
   edited, split and deleted series; #27 adds a payoff with a discount and one on a card whose bill has closed). `MOVES` lists what each
   component should do; `LEFT_OUT` and `CASH_FLOW_BILL_DATE` list the kept differences above. `_projection_data.py` builds the components,
-  `_projection_views.py` reads the views.
+  `_projection_views.py` reads the views. `test_cash_flow_summary_adds_up` checks the Cash Flow summary identity (#85) for every
+  component without transfers, daily, weekly and monthly, both scopes; `test_cash_flow_summary.py` covers the
+  figures, dates, overdue occurrences and REST and MCP.
 - Exchange rates (#20): `test_fx_reconciliation.py` (three currencies with moving rates, a cross-currency transfer
   and pending transfer, a future installment, an unstamped row: every view gives the same balance at the seven
   dates in both modes and scopes; items, bars, budgets and the `fx_change` breakdown; the account page and the
