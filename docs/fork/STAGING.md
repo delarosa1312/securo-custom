@@ -4,9 +4,9 @@ The production candidate passes every check below on Coolify staging before Math
 data only: the two workspaces `fork/stack/staging_seed.py` creates. Coolify steps come from `DEPLOY.md`; production
 is never touched from here, and nothing in this file deploys it.
 
-Candidate: `v0.23.0-custom.2` (not cut yet; the coordinator fills in the version and digests from its release
-record). Until then, the figures below were checked on the build from `main` at the commit this file landed with,
-on the local stack and on a rehearsal upgrade from stock `v0.22.0` (`fork/deploy/rehearse.sh`).
+Candidate: `v0.23.0-custom.2` (record: `releases/v0.23.0-custom.2.md`; source `17bda8091bbf`, heads `135` and
+`f004`). The figures below were checked on the build from `main` when this file landed (#42), on the local stack
+and on a rehearsal upgrade from stock `v0.22.0` (`fork/deploy/rehearse.sh`); custom.2 adds no migration.
 
 Marks: **needs the production check output** means the step waits for Matheus's run of the production check
 (`DEPLOY.md`, Coolify): the stock version, its migration revision and the database name decide that step.
@@ -47,7 +47,7 @@ The seed prints the counts and the attachment's SHA-256:
 
 ## 0. Staging Service and the seed
 
-1. Staging Service as in `DEPLOY.md` > Staging, with `SECURO_CUSTOM_TAG=<candidate>`. Deploy.
+1. Staging Service as in `DEPLOY.md` > Staging, with `SECURO_CUSTOM_TAG=v0.23.0-custom.2`. Deploy.
 2. Open the staging address: the setup screen asks for the first account. Use a synthetic one:
    `staging@example.com`, a password of your own (never a real one of yours), currency USD, language English.
    Leave two-factor sign-in off for this account: the seed cannot answer it.
@@ -95,8 +95,8 @@ done
 ```
 
 Expected: the five services show one `id=`; their digest is the backend digest in the release record
-(`<backend digest of v0.23.0-custom.2>`); `version=<candidate>`. `frontend` shows the frontend digest of the record
-(`<frontend digest of v0.23.0-custom.2>`). No automatic deploy: the staging Service's Webhooks / auto deploy stay
+(`sha256:7e2b24efac6ca480d2695fef887ee89fddf31c7eb33ab0c27f4905577fdfe9b2`); `version=v0.23.0-custom.2`. `frontend`
+shows the frontend digest of the record (`sha256:32040e2489796aa0754406ce44c93c6c8481c843af6e0de0fbba2e3f73c097a9`). No automatic deploy: the staging Service's Webhooks / auto deploy stay
 off, and production is not deployed by any step here.
 
 ## 3. Sign-in and workspace isolation
