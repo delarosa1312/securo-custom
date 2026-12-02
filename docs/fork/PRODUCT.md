@@ -96,7 +96,7 @@ undo puts it back), recorded now as scheduled, or recorded now with its own amou
 values). A change "from a date on" ends the series the day before and continues it with the new values, so
 earlier months keep the old ones; pending and later rows already recorded follow the change, posted history never
 does, and the confirmation lists both before anything is written. "Correct the whole series" changes it in place,
-for a mistake. Ending a series on a last date cancels every occurrence after it; deactivating pauses it. Delete
+for a mistake. Ending a series on a last date cancels every occurrence after it, the values of a later change included; pausing (deactivating) a series changed from a date pauses every part, and resuming brings back each part with occurrences left (#70). Delete
 moves the whole series to Deleted, where it generates, projects and matches nothing and can be restored as it
 was (occurrences that fell while it was deleted are recorded as skipped); its recorded rows stay. Delete
 permanently, only from Deleted, erases it with its skips and edits and keeps its rows without the link. Overdue
