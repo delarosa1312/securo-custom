@@ -26,6 +26,16 @@ function monthDay(offset: number, day: number): string {
   return iso(new Date(now.getFullYear(), now.getMonth() + offset, day))
 }
 
+/** The n/N badge of this spec's purchase: the nearest ancestor of its description that holds a badge, so another
+ * purchase on the same page (other specs share the stack) is never clicked. */
+function lampBadge(page: Page) {
+  return page
+    .getByText(LAMP)
+    .first()
+    .locator('xpath=ancestor::*[.//button[contains(@aria-label, "see all 5 installments")]][1]')
+    .getByRole('button', { name: /, see all 5 installments of this purchase$/ })
+}
+
 async function screenshot(page: Page, name: string, fullPage = false) {
   await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'))
   await capture(page, name, fullPage)
@@ -78,7 +88,7 @@ test('Installment series: MCP writes, REST and MCP list every parcel, the badge 
   await page.goto(WIDE)
   await page.getByPlaceholder('Search transactions...').fill(LAMP)
   await expect(page.getByText(LAMP)).toHaveCount(5)
-  await page.getByRole('button', { name: /, see all 5 installments of this purchase$/ }).first().click()
+  await lampBadge(page).click()
   const list = page.getByRole('dialog', { name: `${LAMP}: 5 installments` })
   await expect(list).toBeVisible()
   await expect(list.getByRole('list', { name: 'Installments' }).getByRole('button')).toHaveCount(5)
@@ -97,9 +107,9 @@ test('Installment series: MCP writes, REST and MCP list every parcel, the badge 
   await screenshot(page, '03-list-from-edit-dialog')
   await page.keyboard.press('Escape')
 
-  // 6. The account page's badge opens the same list.
+  // 6. The account page's badge opens the same list (its default dates hold this month's parcel, 2/5).
   await page.goto(`/accounts/${card.id}`)
-  await page.getByRole('button', { name: /, see all 5 installments of this purchase$/ }).first().click()
+  await lampBadge(page).click()
   await expect(page.getByRole('dialog', { name: `${LAMP}: 5 installments` })).toBeVisible()
   await screenshot(page, '04-account-page-list')
 })
