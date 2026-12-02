@@ -67,6 +67,8 @@ import { toast } from 'sonner'
 import { ForecastExclusionBox } from '@/fork/discretionary-estimate/ForecastExclusionBox'
 import { useForecastExclusion, type ForecastExclusionState } from '@/fork/discretionary-estimate/use-forecast-exclusion'
 import { InstallmentSeriesLink } from '@/fork/installment-series/series-link' // fork #26
+import { PayOffInstallmentsAction } from '@/fork/installment-payoff/pay-off-action' // fork #27
+import { HandCoins } from 'lucide-react' // fork #27
 
 export type SaveAction = 'save' | 'saveAndNew' | 'saveAndDuplicate' | 'saveAndNext'
 
@@ -2207,6 +2209,13 @@ function TransactionForm({
               >
                 <CircleCheck className={isPaid ? 'text-emerald-600 dark:text-emerald-400' : undefined} />
               </FooterIconAction>
+              <PayOffInstallmentsAction /* fork #27 */ transaction={transaction} isPaid={isPaid} onDone={onCancel}>
+                {(label, open) => (
+                  <FooterIconAction label={label} active={false} onClick={open} disabled={loading}>
+                    <HandCoins />
+                  </FooterIconAction>
+                )}
+              </PayOffInstallmentsAction>
             </>
           )}
           {transaction && onCreateRule && (

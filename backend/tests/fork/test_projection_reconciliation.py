@@ -77,6 +77,9 @@ MOVES: dict[str, list[tuple[date, str, str]]] = {
     "recurring_split": [(D(2026, 11, 28), "-30", "checking"), (D(2026, 12, 28), "-45", "checking")],
     "recurring_deleted": [],
     "transfer_schedule_skipped": [(D(2026, 11, 27), "-200", "checking"), (D(2026, 11, 27), "200", "savings")],
+    # #27: parcel 1 on its date, the payoff on the day paid; the parcels removed move nothing.
+    "installment_payoff_discount": [(D(2026, 10, 25), "-100", "card"), (D(2026, 11, 20), "-350", "card")],
+    "installment_payoff_closed_bill": [(D(2026, 10, 28), "-100", "card"), (D(2026, 11, 20), "-400", "card")],
 }
 
 # Moves a view leaves out by design (docs/fork/PROJECTIONS.md), keyed by (component, view).
@@ -103,6 +106,9 @@ CHART_ACCRUAL_MOVES = {
     ],
     "bill_date_and_override": [(D(2026, 12, 10), "-70", "card"), (D(2027, 1, 5), "-100", "checking")],
     "card_rule": [(D(2026, 12, 10), "-60", "card"), (D(2027, 1, 10), "-60", "card")],
+    # #27: the payoff joins the open bill (closing Dec 1 or Dec 15), so it is due on that bill's date.
+    "installment_payoff_discount": [(D(2026, 11, 10), "-100", "card"), (D(2026, 12, 10), "-350", "card")],
+    "installment_payoff_closed_bill": [(D(2026, 11, 25), "-100", "card"), (D(2026, 12, 25), "-400", "card")],
 }
 
 
@@ -127,7 +133,8 @@ def expected(component: str, scope: str, view: str, on: date, mode: str = "cash"
 # The Cash Flow is a bill-date cash view: a row with a bill date (every card row in accrual mode, a manual bill
 # date in either mode) leaves on that date (docs/fork/PROJECTIONS.md). Only that view is skipped for those rows.
 CASH_FLOW_BILL_DATE = {("bill_date_and_override", "cash"), ("bill_date_and_override", "accrual"),
-                       ("card_purchase_and_installment", "accrual")}
+                       ("card_purchase_and_installment", "accrual"), ("installment_payoff_discount", "accrual"),
+                       ("installment_payoff_closed_bill", "accrual")}
 ACCRUAL_CASES = list(MOVES)
 
 

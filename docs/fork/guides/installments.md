@@ -54,11 +54,15 @@ issue #10, F-007). Example throughout: "Synthetic Laptop", 10 monthly parcels of
   credit on the same account and in the purchase's category, then cancel the pending parcels. Example: 4 parcels,
   75.04 and 75.03 paid, 74.90 and 74.90 pending. Two credits (150.07) and the two pending parcels cancelled
   (149.80) leave "2 charges totaling 150.07" and a net cost of 0.00; nothing of the purchase is projected any more.
-- **Pay off early** (no single action yet, issue #27 proposes one): first delete the parcels being paid off with
-  "This and future" from the one after the payment, then open the parcel that carries the payment, set its amount
-  to what was paid and its status to Posted, and save it with "This one". Example on 5 x 100.00 paid off at
-  parcel 2 with 400.00: delete parcel 3 with "This and future", then set parcel 2 to 400.00, Posted, "This one".
-  The series reads 2/2, "2 charges totaling 500".
+- **Pay off early** (issue #27): open the first parcel still to come (pending, dated after today) and click "Pay off
+  remaining" (the hand with coins in the dialog's footer). The dialog shows the payment date (today) and the
+  amount paid, by default that parcel plus the ones after it; enter less for a discount. It lists the parcels
+  removed and, with the reason, any that stay (marked paid, or dated today or earlier). "Pay off" posts the parcel
+  on that date with that amount and removes the others. Example on 5 x 100.00, parcel 2 due next month, paid off
+  with 350.00: "Installments 2 to 5 add up to 400.00", then the series reads 2/2, "2 charges totaling 450.00", and
+  parcel 1 does not change. The action is not offered on a parcel dated today or earlier (it may already be on a
+  bill: pay off from the next one), on a posted or paid parcel, or on a purchase from a bank. A split with a group
+  or across categories follows the amount paid. The assistant does the same with `propose_pay_off_installments`.
 
 ## Imported and synchronized parcels
 

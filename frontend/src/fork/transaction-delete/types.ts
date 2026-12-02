@@ -12,7 +12,7 @@ export interface DeletionRow {
   warnings?: string[]
   warning_codes?: string[]
   note?: string
-  note_code?: 'paid' | 'past_dated'
+  note_code?: 'paid' | 'past_dated' | 'posted'
 }
 
 export interface DeletionPreview {
