@@ -9,9 +9,9 @@ from typing import Literal, Optional
 from pydantic import BaseModel, Field
 
 from app.fork.budget_forecast_schemas import CashFlowBudgetResponse
+from app.fork.cash_flow_summary_schemas import CashFlowReportResponse
 from app.fork.discretionary_estimate import MAX_LOOKBACK_MONTHS, MIN_LOOKBACK_MONTHS
 from app.schemas.forecast import CashflowForecastResponse
-from app.schemas.report import ReportResponse
 
 MethodName = Literal["securo", "mean", "median", "trimmed_mean", "fixed", "budgets"]
 
@@ -110,7 +110,7 @@ class DiscretionaryEstimateExplanation(BaseModel):
     securo_daily_income: Optional[Decimal] = None
 
 
-class CashFlowEstimateResponse(ReportResponse):
+class CashFlowEstimateResponse(CashFlowReportResponse):
     """The Cash Flow report with "Include estimate" on and F-003 settings in effect."""
 
     discretionary_estimate: DiscretionaryEstimateExplanation
@@ -130,4 +130,4 @@ class CashFlowBudgetEstimateResponse(CashFlowBudgetResponse):
 
 # What `GET /api/reports/cash-flow` may return: upstream's body, or it plus the fork's explanations
 # (D-009). Most specific first.
-CashFlowResponseModel = CashFlowBudgetEstimateResponse | CashFlowEstimateResponse | CashFlowBudgetResponse | ReportResponse
+CashFlowResponseModel = CashFlowBudgetEstimateResponse | CashFlowEstimateResponse | CashFlowBudgetResponse | CashFlowReportResponse

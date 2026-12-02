@@ -6,6 +6,11 @@ from app.core.workspace_context import WorkspaceContext, current_workspace
 from app.schemas.forecast import CashflowForecastResponse, RecurringDetectionResponse
 from app.services import cashflow_forecast_service, recurring_detector_service
 from app.fork.discretionary_estimate_schemas import CashflowForecastEstimateResponse  # fork F-003
+from app.fork.predictive_commitments_schemas import (  # fork #84
+    INCLUDE_DETECTED_HELP,
+    SOURCE_HELP,
+    CashflowForecastExplainedResponse,
+)
 
 router = APIRouter(prefix="/api/forecast", tags=["forecast"])
 
@@ -26,10 +31,15 @@ async def get_detected_recurring_transactions(
     )
 
 
-@router.get("/cashflow", response_model=CashflowForecastEstimateResponse | CashflowForecastResponse)  # fork F-003
+@router.get(  # fork F-003, #84
+    "/cashflow",
+    response_model=CashflowForecastExplainedResponse | CashflowForecastEstimateResponse | CashflowForecastResponse,
+)
 async def get_cashflow_forecast(
-    horizon_days: int = Query(90, ge=7, le=365, description="Forecast horizon in days (e.g. 30, 60, 90)"),
+    horizon_days: int = Query(90, ge=7, le=730, description="Forecast horizon in days (e.g. 30, 60, 90)"),  # fork #84
     include_discretionary: bool = Query(True, description="Include 90-day daily discretionary baseline burn"),
+    include_detected: bool = Query(True, description=INCLUDE_DETECTED_HELP),  # fork #84
+    explain: bool = Query(False, description="Add each event's source: " + SOURCE_HELP),  # fork #84
     ctx: WorkspaceContext = Depends(current_workspace),
     session: AsyncSession = Depends(get_async_session),
 ):
@@ -40,4 +50,6 @@ async def get_cashflow_forecast(
         horizon_days=horizon_days,
         include_discretionary_burn=include_discretionary,
         user_id=ctx.user_id,  # fork F-003
+        include_detected=include_detected,  # fork #84
+        explain=explain,  # fork #84
     )

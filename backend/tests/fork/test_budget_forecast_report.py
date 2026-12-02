@@ -11,7 +11,7 @@ from sqlalchemy import delete, select
 from app.fork.budget_forecast_schemas import CashFlowBudgetResponse
 from app.models.budget import Budget
 from app.models.category import Category
-from app.schemas.report import ReportResponse
+from app.fork.cash_flow_summary_schemas import CashFlowReportResponse  # #85: the plain Cash Flow body
 from app.services import admin_service, budget_service
 from app.services.report_service import get_cash_flow_report
 
@@ -113,7 +113,7 @@ async def test_mode_off_is_the_upstream_report(session, test_user, test_workspac
     default = await _report(session, test_workspace, test_user, months=3)
     explicit_off = await _report(session, test_workspace, test_user, months=3, budget_forecast=False)
 
-    assert type(default) is ReportResponse and type(explicit_off) is ReportResponse
+    assert type(default) is CashFlowReportResponse and type(explicit_off) is CashFlowReportResponse
     assert default.model_dump_json() == explicit_off.model_dump_json()
     assert "budget" not in default.model_dump_json()
     # With the mode off, budgets never move a number: same response without them.

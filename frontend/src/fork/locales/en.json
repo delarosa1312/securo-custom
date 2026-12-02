@@ -57,7 +57,9 @@
     "budgetExpenses": "Budgeted Spending",
     "unallocatedBudget": "Unallocated Budget",
     "budget_outflow": "Budgeted spending",
-    "range24m": "24M"
+    "range24m": "24M",
+    "overdueIncome": "Overdue Pending Income",
+    "overdueExpenses": "Overdue Pending Expenses"
   },
   "projections": {
     "invoiceExpected": "Invoice {{number}} (expected)",

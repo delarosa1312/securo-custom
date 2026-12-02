@@ -19,6 +19,7 @@ from app.schemas.report import (
 from app.services import category_statement_service, plugin_report_service, report_service
 from app.fork.budget_forecast_api import guard_cash_flow_request
 from app.fork.discretionary_estimate_schemas import CashFlowResponseModel  # fork F-002, F-003
+from app.fork.cash_flow_texts import MONTHS_DESCRIPTION  # fork #85
 
 router = APIRouter(prefix="/api/reports", tags=["reports"])
 
@@ -183,7 +184,7 @@ async def get_income_expenses(
 @router.get("/cash-flow", response_model=CashFlowResponseModel)
 async def get_cash_flow(
     request: Request,
-    months: int = Query(6, ge=1, le=24),
+    months: int = Query(6, ge=1, le=24, description=MONTHS_DESCRIPTION),  # fork #85
     interval: str = Query("daily", pattern="^(daily|weekly|monthly)$"),
     baseline: bool = Query(False),
     account_ids: Optional[list[uuid.UUID]] = Query(None),
