@@ -137,5 +137,7 @@ test('#84 predictive forecast: installments, include_detected, sources, 730 days
   expect(named(viaMcp, STORE)).toEqual([])
   expect(named(viaMcp, PARCEL)).toEqual([])
   expect(named(viaMcp, RENT).length).toBeGreaterThanOrEqual(23)
-  expect(named(viaMcp, RENT).every((x) => x.source === 'schedule' && x.date > today)).toBe(true)
+  expect(named(viaMcp, RENT).filter((x) => x.source === 'overdue_schedule').map((x) => x.date)).toEqual([tomorrow])
+  expect(named(viaMcp, RENT).filter((x) => x.source !== 'overdue_schedule')
+    .every((x) => x.source === 'schedule' && x.date > today)).toBe(true)
 })

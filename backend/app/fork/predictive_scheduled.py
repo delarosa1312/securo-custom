@@ -52,12 +52,13 @@ _HALF_PERIOD_DAYS = {
 OVERDUE_FROM = date(1900, 1, 1)
 
 
-def occurrence_day(rule, occ_date: date, today: date, cards: Collection[Any]) -> Optional[date]:
+def occurrence_day(rule, occ_date: date, today: date, cards: Collection[Any], counts) -> Optional[date]:
     """The day an occurrence that is not a row counts (#95, Q52): its own date after today, tomorrow when it
-    is dated today or earlier, never on a card then (card debt already owed is not due)."""
+    is dated today or earlier and the shared gate (``counts``, `projection_consistency.overdue_gate`) lets it
+    through, never on a card then (card debt already owed is not due)."""
     if occ_date > today:
         return occ_date
-    if rule.account_id in cards:
+    if rule.account_id in cards or not counts(rule, occ_date):
         return None
     return today + timedelta(days=1)
 

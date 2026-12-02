@@ -49,7 +49,7 @@ test('#95 overdue occurrence counts from tomorrow everywhere; Skip takes it out'
 
   // Setup: 1,000.00 opening; rent 120.00 monthly on the due day, automatic generation off, never recorded.
   const account = await rest<Account>(token, 'POST', '/api/accounts', {
-    name: ACCOUNT, type: 'checking', balance: '1000.00', currency: 'USD',
+    name: ACCOUNT, type: 'checking', balance: '1000.00', balance_date: iso(addDays(due, -5)), currency: 'USD',
   })
   const rent = await rest<Recurring>(token, 'POST', '/api/recurring-transactions', {
     account_id: account.id, description: RENT, amount: '120.00', currency: account.currency, type: 'debit',

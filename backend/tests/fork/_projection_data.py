@@ -162,7 +162,7 @@ async def _foreign_rate_moved(b: Base):
     await b.txn(usd, "10", date(2026, 11, 25), status="pending", amount_primary="50")
 
 
-async def _connected_pending(b: Base):
+async def _connected_bank(b: Base):
     from app.models.bank_connection import BankConnection
 
     conn = await data.add(b.session, BankConnection(
@@ -171,9 +171,14 @@ async def _connected_pending(b: Base):
         created_at=datetime.now(timezone.utc),
     ))
     bank = await data.account(b.session, b.user, b.ws, "Bank", connection_id=conn.id)
-    bank.balance = Decimal("300")  # the provider's figure, which holds its own pending row below (and, #39, the
-    # bank's row for the placeholder)
+    bank.balance = Decimal("300")  # the provider's figure
     await b.session.commit()
+    return bank
+
+
+async def _connected_pending(b: Base):
+    # The provider's 300.00 holds its own pending row below (and, #39, the bank's row for the placeholder).
+    bank = await _connected_bank(b)
     await b.txn(bank, "15", date(2026, 11, 18), status="pending")
     await b.txn(bank, "25", date(2026, 11, 18), status="pending", source="recurring")
 
@@ -298,6 +303,13 @@ async def _overdue_ignored(b: Base):
     await b.rule(b.checking, "70", date(2026, 11, 15), cat=ignored, auto_generate=False)
 
 
+async def _overdue_connected(b: Base):
+    """#95: overdue on a connected account counts nowhere, as its overdue pending rows (#39): the provider's
+    balance may hold the charge already. December's counts."""
+    bank = await _connected_bank(b)
+    await b.rule(bank, "30", date(2026, 11, 15), auto_generate=False)
+
+
 async def _installment_payoff(b: Base, start: date, close_day: int, due_day: int, amount: str | None = None):
     """#27: a card purchase in 5 x 100.00 paid off at 2/5 today through the payoff's own code."""
     from app.fork import installment_payoff
@@ -364,6 +376,7 @@ COMPONENTS = {
     "overdue_linked": _overdue_linked,
     "overdue_since_last_month": _overdue_since_last_month,
     "overdue_ignored": _overdue_ignored,
+    "overdue_connected": _overdue_connected,
     "installment_payoff_discount": _installment_payoff_discount,
     "installment_payoff_closed_bill": _installment_payoff_closed_bill,
 }

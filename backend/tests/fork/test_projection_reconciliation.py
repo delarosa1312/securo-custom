@@ -90,6 +90,7 @@ MOVES: dict[str, list[tuple[date, str, str]]] = {
     "overdue_linked": [(D(2026, 11, 16), "-30", "checking"), (D(2026, 12, 15), "-30", "checking")],
     "overdue_since_last_month": [(D(2026, 11, 21), "-60", "checking"), (D(2026, 12, 15), "-30", "checking")],
     "overdue_ignored": [],
+    "overdue_connected": [(D(2026, 9, 1), "300", "bank"), (D(2026, 12, 15), "-30", "bank")],
     # #27: parcel 1 on its date, the payoff on the day paid; the parcels removed move nothing.
     "installment_payoff_discount": [(D(2026, 10, 25), "-100", "card"), (D(2026, 11, 20), "-350", "card")],
     "installment_payoff_closed_bill": [(D(2026, 10, 28), "-100", "card"), (D(2026, 11, 20), "-400", "card")],
@@ -104,7 +105,7 @@ LEFT_OUT = {
 }
 # A connected account's past days depend on what its provider figure holds, which each view guesses
 # differently (docs/fork/PROJECTIONS.md, known differences): compared from tomorrow on.
-FROM_TOMORROW = {"connected_pending"}
+FROM_TOMORROW = {"connected_pending", "overdue_connected"}
 
 # Card debt already owed is not due today: the predictive forecast starts without it.
 PREDICTIVE_SKIPS_PAST = {"card"}

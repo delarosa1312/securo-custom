@@ -252,7 +252,10 @@ async def generate_cashflow_forecast(
     # Fork F-004: a transfer counts only where it crosses the edge of available money; fork #20: between two
     # available accounts in different currencies, by the difference of its two amounts.
     from app.fork.fx_projection_hooks import predictive_rules
-    for r in predictive_rules(manual_recurrings, accounts, predictive_view):
+    rules = list(predictive_rules(manual_recurrings, accounts, predictive_view))
+    from app.fork.projection_consistency import overdue_gate  # fork #95
+    overdue_counts = await overdue_gate(session, rules, today)
+    for r in rules:
         if r.account_id in left_out:  # fork F-001
             continue
         direction = FlowDirectionEnum.INFLOW if r.type == "credit" else FlowDirectionEnum.OUTFLOW
@@ -288,7 +291,7 @@ async def generate_cashflow_forecast(
         for occ_date in occurrences:
             if (r.id, occ_date) in materialized:  # fork F-006
                 continue
-            counted = fork_scheduled.occurrence_day(r, occ_date, today, cards)  # fork #95
+            counted = fork_scheduled.occurrence_day(r, occ_date, today, cards, overdue_counts)  # fork #95
             if counted is None:
                 continue
             manual_events.setdefault(counted, []).append(

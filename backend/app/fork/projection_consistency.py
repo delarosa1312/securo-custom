@@ -54,13 +54,44 @@ def on_open_account(stmt):
 _EPOCH = date(1900, 1, 1)
 
 
+def overdue_counts(rule, account, due: date, today: date) -> bool:
+    """Whether an occurrence of ``rule`` dated ``due`` (today or earlier) that is not a row counts from tomorrow
+    (#95, Q52). The one gate every view asks: card, chart, Cash Flow and its figures, calendar, predictive, P&L.
+
+    ``account`` is the account the occurrence moves (a transfer leg's own). As an overdue pending row (D-012):
+    only on an open account of the rule's workspace that no bank connection keeps, since a provider balance may
+    already hold the charge (#39). ``due`` and ``today`` are for per-occurrence rules (provisions, #99).
+    """
+    return (
+        account is not None
+        and not account.is_closed
+        and account.workspace_id == rule.workspace_id
+        and account.connection_id is None
+    )
+
+
+async def overdue_gate(session, rules, today: date):
+    """`overdue_counts` as ``counts(rule, due)`` over ``rules`` (schedules or transfer legs: a leg's
+    ``account_id`` is its own account), the accounts read once."""
+    ids = {rule.account_id for rule in rules if rule.account_id}
+    accounts = (
+        {a.id: a for a in (await session.execute(select(Account).where(Account.id.in_(ids)))).scalars().all()}
+        if ids else {}
+    )
+
+    def counts(rule, due: date) -> bool:
+        return overdue_counts(rule, accounts.get(rule.account_id), due, today)
+
+    return counts
+
+
 async def overdue_occurrences(
     session, workspace_id, today, account_ids, *, before=None, include_transfer_like: bool = True,
 ) -> list[dict]:
     """Occurrences dated today or earlier that are not rows yet (#95, Q52), as `_get_recurring_projections` rows.
 
-    The same set as `recurring_lifecycle.overdue` (from each schedule's pointer, less what the ledger or a
-    linked row covers), so Record, Skip and Link take one out. Each row keeps its own (due) date; a balance
+    From each schedule's pointer, less what the ledger or a linked row covers, so Record, Skip and Link take one
+    out; only what `overdue_counts` lets through (the overdue list may show more, for the user to act on). Each row keeps its own (due) date; a balance
     view moves it tomorrow, the first projected day, like an overdue pending row (D-012). ``before`` (at
     most tomorrow) leaves out the days a caller already projects on their own date.
     """

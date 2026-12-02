@@ -175,6 +175,48 @@ async def test_overdue_occurrence_counts_from_tomorrow(session, test_user, test_
 
 
 @pytest.mark.asyncio
+async def test_overdue_occurrence_counts_in_baseline_mode(session, test_user, test_workspace, today):
+    """#95: the historical mean replaces the rules ahead, not money already owed (like overdue pending rows)."""
+    acct = await _checking(session, test_user, test_workspace)
+    await _rent(session, test_user, test_workspace, acct)
+    body = await _report(session, test_workspace, test_user, months=1, interval="daily", baseline=True)
+
+    f = _figures(body["summary"])
+    assert f["overdueScheduledExpenses"] == Decimal("120") and _adds_up(f)
+    assert body["meta"]["overdue_occurrences"]["outflow"] == "120.00"
+
+
+@pytest.mark.asyncio
+async def test_overdue_figure_and_meta_agree_past_the_listing_cap(session, test_user, test_workspace, today):
+    """#95: a weekly 10.00 missed since 2025-06-06 is 77 occurrences; the overdue list shows 60, the figure and
+    the meta count all 77."""
+    acct = await _checking(session, test_user, test_workspace)
+    rule = await data.recurring(session, test_user, test_workspace, acct, "10", date(2025, 6, 6))
+    rule.frequency, rule.auto_generate = "weekly", False
+    await session.commit()
+    body = await _report(session, test_workspace, test_user, months=1, interval="daily")
+
+    assert _figures(body["summary"])["overdueScheduledExpenses"] == Decimal("770")
+    assert (body["meta"]["overdue_occurrences"]["count"], body["meta"]["overdue_occurrences"]["outflow"]) == (
+        77, "770.00",
+    )
+    assert len(await recurring_lifecycle.overdue(session, test_workspace.id, today)) == 60
+
+
+@pytest.mark.asyncio
+async def test_overdue_occurrence_without_an_account_counts_nowhere(session, test_user, test_workspace, today):
+    """#95: a legacy schedule with no account is in no balance and not in the overdue list: not counted."""
+    acct = await _checking(session, test_user, test_workspace)
+    rule = await _rent(session, test_user, test_workspace, acct)
+    rule.account_id = None
+    await session.commit()
+    body = await _report(session, test_workspace, test_user, months=1, interval="daily")
+
+    assert "overdueScheduledExpenses" not in _figures(body["summary"])
+    assert body["meta"]["overdue_occurrences"] is None
+
+
+@pytest.mark.asyncio
 async def test_overdue_occurrence_recorded_leaves_the_report(session, test_user, test_workspace, today):
     acct = await _checking(session, test_user, test_workspace)
     rule = await _rent(session, test_user, test_workspace, acct)

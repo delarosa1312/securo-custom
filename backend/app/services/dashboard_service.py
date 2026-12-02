@@ -228,6 +228,11 @@ async def _get_recurring_projections(
         month_end,
     )
 
+    # Fork #95 (Q52): one dated today or earlier counts only where the shared gate says so.
+    from app.fork.projection_consistency import overdue_gate
+    today = app_today()
+    overdue_counts = await overdue_gate(session, recurring_list, today) if month_start <= today else None
+
     projections = []
     for rec in recurring_list:
         # Compute occurrences from the nominal pointer; linked rows are
@@ -250,6 +255,8 @@ async def _get_recurring_projections(
         )
         for occ_date, report_date in occurrences:
             if (rec.id, occ_date) in materialized_occurrences:
+                continue
+            if overdue_counts and occ_date <= today and not overdue_counts(rec, occ_date):
                 continue
             for part_category_id, part_amount in parts:
                 projections.append({
