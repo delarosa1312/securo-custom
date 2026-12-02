@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.group import GroupMember
 from app.services import transaction_service
 from app.services._query_filters import reporting_date_value
+from app.fork import installment_series as fork_installment_series  # fork #26
 from mcp_server.auth import CallContext
 from mcp_server.registry import ToolInputError, tool
 from mcp_server.tools._helpers import num, parse_date, parse_uuid, parse_uuid_list, resolve_workspace_id
@@ -75,6 +76,7 @@ def _normalize_tx_type(tx_type: str | None) -> str | None:
             },
             "category_ids": {"type": "array", "items": {"type": "string", "format": "uuid"}, "description": "Filter to specific categories"},
             "payee_id": {"type": "string", "format": "uuid", "description": "Filter to a single payee"},
+            "installments_of": {"type": "string", "format": "uuid", "description": "Every parcel of the installment purchase this transaction belongs to (any parcel's id), posted and pending, whatever their dates. Leave the dates out. Each row carries installment_number, total_installments, installment_total_amount and installment_series_id."},  # fork #26
             "group_id": {"type": "string", "format": "uuid", "description": "Filter to transactions split with this expense-sharing group (Splitwise-style). The id comes from `list_groups`. Use this — NOT a `search:'group_id:...'` hack — to ask 'show all transactions in group X'."},
             "from_date": {"type": "string", "format": "date", "description": "Inclusive lower bound (YYYY-MM-DD)"},
             "to_date": {"type": "string", "format": "date", "description": "Inclusive upper bound (YYYY-MM-DD)"},
@@ -152,6 +154,7 @@ async def list_transactions(
     accounting_mode: str | None = None,
     limit: int = 25,
     page: int = 1,
+    installments_of: str | None = None,  # fork #26
 ) -> dict[str, Any]:
     # Hard cap regardless of what the LLM asks — the schema says 50 but
     # not every provider enforces additionalProperties / maximum.
@@ -189,6 +192,9 @@ async def list_transactions(
         accounting_mode=accounting_mode,
         limit=int(limit),
         page=int(page),
+        transaction_ids=await fork_installment_series.parcel_ids(  # fork #26
+            session, ws_id, parse_uuid(installments_of) if installments_of else None
+        ),
     )
     # Resolve group + member metadata for any transaction with splits, in
     # one batched query — without this the agent has no way to tell that
@@ -273,6 +279,7 @@ async def list_transactions(
             "splits": _splits_summary(t),
             "category_lines": _category_lines_summary(t),
             "matched_amount": num(getattr(t, "matched_amount", None)),
+            **fork_installment_series.installment_fields(t),  # fork #26
         }
         for t in txs
     ]

@@ -59,6 +59,7 @@ import { useRecurringTabs } from '@/fork/recurring-lifecycle/tabs'
 import { useLifecycleActions } from '@/fork/recurring-lifecycle/lifecycle-actions'
 import { OverdueSection } from '@/fork/recurring-lifecycle/overdue-section'
 import type { LifecycleRecurring } from '@/fork/recurring-lifecycle/edit-scope'
+import { refusedEditMessage } from '@/fork/recurring-lifecycle/refused-edit'
 
 const TH = 'text-xs font-medium text-muted-foreground py-3'
 
@@ -241,7 +242,8 @@ function RecurringTab() {
       setEditing(null)
       toast.success(t('recurring.updated'))
     },
-    onError: (err: unknown, data) => toast.error(isTransferSchedule(data) ? extractApiError(err, t('common.error')) : t('common.error')),
+    // Fork #58: a refusal's reason (refusedEditMessage) for plain schedules too.
+    onError: (err: unknown, data) => toast.error(isTransferSchedule(data) ? extractApiError(err, t('common.error')) : refusedEditMessage(err, t('common.error'))),
   })
 
   const generateMutation = useMutation({

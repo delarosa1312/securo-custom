@@ -13,15 +13,17 @@ from collections.abc import Awaitable, Callable, Collection, Iterable
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import Decimal
-from typing import Any, Optional, cast
+from typing import Any, Optional, Sequence, cast
 
 from fastapi import HTTPException, status
 from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import lazyload
 
 from app.fork import discretionary_estimate as est
-from app.fork.budget_forecast import ZERO, BudgetForecastPlan
+from app.fork.budget_forecast import ZERO, BudgetForecastPlan, to_cents
+from app.fork.fx_projection import code
 from app.fork.discretionary_estimate_schemas import (
     DiscretionaryEstimateExplanation,
     EstimateHistoryMonth,
@@ -38,8 +40,11 @@ from app.models.account import Account
 from app.models.category import Category
 from app.models.recurring_transaction import RecurringTransaction
 from app.models.transaction import Transaction
+from app.models.transaction_split import TransactionSplit
 from app.services._query_filters import (
     counts_as_pnl,
+    counts_as_user_pnl,
+    forecast_owner_share_fractions,
     line_amount,
     line_amount_primary,
     line_category_id,
@@ -52,6 +57,8 @@ EXCLUDED_LIST_LIMIT = 50
 
 # (native amount, stored primary amount or None, currency, date) -> amount in the view's currency, or None
 Converter = Callable[[Decimal, Optional[Decimal], str, date], Awaitable[Optional[Decimal]]]
+# An amount at today's rate, or None when no rate is known (never a 1:1 stand-in).
+TodayConverter = Callable[[Decimal, str], Awaitable[Optional[Decimal]]]
 
 
 # ---------------------------------------------------------------------------
@@ -469,6 +476,24 @@ def _scope_filters(workspace_id: uuid.UUID, scope: HistoryScope) -> list:
     return filters
 
 
+async def _share_fractions(
+    session: AsyncSession, user_id: Optional[uuid.UUID], found: Sequence[Any], ahead: bool,
+) -> dict[uuid.UUID, Decimal]:
+    """The part of each split row that is ``user_id``'s cost, as `forecast_owner_share_fractions` gives it: their
+    own row less the other members' shares, another member's row at their share. Posted rows: debits only, as
+    budgets take shares off (`owner_split_offset_by_category` with the workspace). A row missing counts whole."""
+    if user_id is None:
+        return {}
+    # Only split rows have a share to take; the last column says whether a row has splits.
+    ids = {r[0] for r in found if r[-1] and (ahead or r[2] == "debit")}
+    if not ids:
+        return {}
+    rows = (await session.execute(
+        select(Transaction).where(Transaction.id.in_(ids)).options(lazyload("*"))
+    )).scalars().all()
+    return await forecast_owner_share_fractions(session, user_id, rows)
+
+
 async def read_history(
     session: AsyncSession,
     workspace_id: uuid.UUID,
@@ -481,27 +506,37 @@ async def read_history(
     skip_row: Optional[Callable[[str, Decimal], bool]] = None,
     horizon_end: Optional[date] = None,
     viewer: Optional[ViewerCurrency] = None,
+    user_id: Optional[uuid.UUID] = None,
+    convert_today: Optional[TodayConverter] = None,
 ) -> History:
     """Posted P&L lines from ``start`` to today in the view's currency, each marked with why it is left out.
 
     With ``horizon_end``, also the rows the projection already holds (pending, or dated after today, as
     card purchases billed later are in accrual mode), in ``History.ahead``, each dated in the month it
-    counts in (overdue pending rows count this month, from tomorrow).
+    counts in (overdue pending rows count this month, from tomorrow). With ``convert_today``, such a row in its
+    account's currency reads at today's rate, as the projections read it (D-019). Otherwise ``convert`` decides: the
+    Cash Flow's keeps the saved conversion, as its balance walk does; the predictive forecast's reads the row's own
+    amount at its date's rate, as it did before #38. With ``user_id``, a split
+    row counts at that user's share, as budgets count it (#38, Q48), and settlement credits are left out (budgets'
+    `counts_as_user_pnl`); a rule's unlinked bill is still recognised by its whole amount.
     """
     date_col = scope.date_col if scope.date_col is not None else Transaction.date
     filters = _scope_filters(workspace_id, scope)
+    pnl = counts_as_user_pnl if user_id is not None else counts_as_pnl
+    account_currency = select(Account.currency).where(Account.id == Transaction.account_id).scalar_subquery()
+    has_splits = select(TransactionSplit.id).where(TransactionSplit.transaction_id == Transaction.id).exists()
     first_spending = (
         await session.execute(
             with_category_lines(select(func.min(date_col)).select_from(Transaction)).where(
                 *filters, Transaction.status == "posted", Transaction.type == "debit",
-                counts_as_pnl(line_category_id()), date_col <= today,
+                pnl(line_category_id()), date_col <= today,
             )
         )
     ).scalar_one_or_none()
     history = History(lines=[], first_spending=first_spending, rows=[])
     running_series = await running_installment_series(session, workspace_id, today)
 
-    async def collect(*where) -> list[_Row]:
+    async def collect(*where, ahead: bool = False) -> list[_Row]:
         result = await session.execute(
             with_category_lines(
                 select(
@@ -516,14 +551,24 @@ async def read_history(
                     Transaction.installment_series_id,
                     Transaction.description,
                     Transaction.payee,
+                    account_currency,
+                    has_splits,
                 ).select_from(Transaction)
-            ).where(*filters, counts_as_pnl(line_category_id()), *where)
+            ).where(*filters, pnl(line_category_id()), *where)
         )
+        found = result.all()
+        shares = await _share_fractions(session, user_id, found, ahead)
         by_transaction: dict[uuid.UUID, list[_Row]] = {}
-        for tx_id, on, tx_type, amount, amount_primary, currency, category_id, rule_id, series_id, description, payee in result.all():
+        for (tx_id, on, tx_type, amount, amount_primary, currency, category_id, rule_id, series_id, description, payee,
+             acct_currency, _split) in found:
             native = abs(Decimal(str(amount or 0)))
             primary = abs(Decimal(str(amount_primary))) if amount_primary is not None else None
-            converted = await convert(native, primary, currency, min(on, today))
+            converted = None
+            if ahead and convert_today is not None and code(currency or acct_currency) == code(acct_currency):
+                # Today's rate, as the projections read a row ahead (D-019, Q32), when one is known.
+                converted = await convert_today(native, currency or acct_currency)
+            if converted is None:
+                converted = await convert(native, primary, currency, min(on, today))
             if converted is None:
                 history.unconverted_currencies.add(currency)
                 continue
@@ -544,13 +589,19 @@ async def read_history(
                 description=description or "", name=(payee or description or ""), left_out=reason,
             ))
         rows: list[_Row] = []
-        for group in by_transaction.values():
+        for tx_id, group in by_transaction.items():
             if skip_row is not None and not group[0].is_credit:
                 total = sum((r.amount for r in group), ZERO)
                 if skip_row(group[0].name, total):
                     for r in group:
                         if r.left_out is None:
                             r.left_out = "scheduled"
+            if tx_id in shares:
+                # After the rule check, which compares the whole bill with the rule's amount.
+                for r in group:
+                    r.amount = to_cents(r.amount * shares[tx_id])
+                # A row whose share is nothing is not the user's spending (as a zero amount is skipped above).
+                group = [r for r in group if r.amount]
             rows.extend(group)
         return rows
 
@@ -569,6 +620,7 @@ async def read_history(
         ahead = await collect(
             or_(Transaction.status == "pending", and_(Transaction.status == "posted", date_col > today)),
             date_col <= horizon_end,
+            ahead=True,
         )
         history.ahead = [line(r, max(r.on, current)) for r in ahead]
     return history
@@ -702,6 +754,8 @@ async def build_plan(
     scheduled_rule_ids: Collection[uuid.UUID],
     budget_plan: Optional[BudgetForecastPlan] = None,
     skip_row: Optional[Callable[[str, Decimal], bool]] = None,
+    user_id: Optional[uuid.UUID] = None,
+    convert_today: Optional[TodayConverter] = None,
 ) -> EstimateResult:
     """The estimate of a view whose settings chose a method (not `securo`)."""
     method = settings.method
@@ -723,6 +777,8 @@ async def build_plan(
         horizon_end=horizon_end,
         # Another member's rows are stamped in their display currency (upstream #1849).
         viewer=await viewer_currency(session, currency),
+        user_id=user_id,
+        convert_today=convert_today,
     )
     window = est.window_months(today, settings.lookback_months, history.first_spending)
     fixed_amount: Optional[Decimal] = None

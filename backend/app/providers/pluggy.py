@@ -1391,6 +1391,12 @@ class PluggyProvider(BankProvider):
 
         return bills
 
+    def parse_raw_transaction(self, raw: dict, payee_source: str = "auto") -> Optional[TransactionData]:
+        # fork #39 (B3): lets the same-id path take the bank's corrected amount (app/fork/bank_settle.py).
+        from app.fork.bank_settle import parse_pluggy_raw
+
+        return parse_pluggy_raw(raw, payee_source)
+
     @staticmethod
     def _extract_payee(txn: dict, txn_type: str, payee_source: str = "auto") -> Optional[str]:
         """Extract payee name based on configured source."""

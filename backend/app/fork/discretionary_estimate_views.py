@@ -108,7 +108,7 @@ async def cash_flow_explanation(
     budget_plan = None
     if budget_forecast or settings.method == "budgets":
         budget_plan = await build_budget_forecast(session, workspace_id, user_id, today, end)
-    estimate = CashFlowEstimate(settings=settings, baseline=True)
+    estimate = CashFlowEstimate(settings=settings, baseline=True, user_id=user_id)
     await estimate.add(
         session, workspace_id, today, end, primary, to_primary, account_ids, mode, budget_plan,
         lambda *_: None, lambda *_: None, {},

@@ -343,5 +343,21 @@
     "similar": "Parecidas em até 3 dias",
     "addAnyway": "Adicionar mesmo assim",
     "addAnywayNote": "Uma transação idêntica já está registrada. \"Adicionar mesmo assim\" registra uma segunda."
+  },
+  "installmentSeries": {
+    "bought": "Comprado em {{date}} · {{total}} no total",
+    "totalOnly": "{{total}} no total",
+    "countAmount": "{{count}} · {{amount}}",
+    "listLabel": "Parcelas",
+    "open_one": "{{position}}, ver a {{count}} parcela desta compra",
+    "open_other": "{{position}}, ver as {{count}} parcelas desta compra",
+    "position": "Parcela {{number}} de {{count}}",
+    "positionTotal": "{{total}} no total",
+    "seeAll_one": "Ver a parcela",
+    "seeAll_other": "Ver as {{count}} parcelas",
+    "title_one": "{{description}}: {{count}} parcela",
+    "title_other": "{{description}}: {{count}} parcelas",
+    "recorded_one": "{{count}} de {{total}} parcelas registrada no Securo.",
+    "recorded_other": "{{count}} de {{total}} parcelas registradas no Securo."
   }
 }

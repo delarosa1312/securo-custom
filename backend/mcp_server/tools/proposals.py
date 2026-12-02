@@ -46,6 +46,7 @@ from app.models.recurring_transaction import RecurringTransaction
 from app.models.transaction import Transaction
 from app.models.user import User
 from app.fiscal.registry import TaxIdKind, normalise_and_validate
+from app.fork import recurring_part_guard  # fork #58
 from app.fork import repeat_guard  # fork #33
 from app.schemas.budget import (
     BudgetCreate,
@@ -79,6 +80,7 @@ from app.services import (
 )
 from mcp_server.auth import CallContext
 from mcp_server.registry import tool
+from mcp_server.tools.fork_end_date import CLEAR_END_DATE_FIELD, refuse_end_date_and_clear  # fork #36
 from mcp_server.tools._helpers import (
     like_literal,
     num,
@@ -1281,6 +1283,7 @@ async def propose_create_recurring_transaction(
             },
             "day_of_month": {"type": "integer", "minimum": 1, "maximum": 31},
             "end_date": {"type": "string", "format": "date"},
+            "clear_end_date": CLEAR_END_DATE_FIELD,  # fork #36
             "category_id": {"type": "string", "format": "uuid"},
             "is_active": {"type": "boolean"},
             "apply": _APPLY_FIELD,
@@ -1302,10 +1305,13 @@ async def propose_update_recurring_transaction(
     weekend_adjustment: str | None = None,
     day_of_month: int | None = None,
     end_date: str | None = None,
+    clear_end_date: bool = False,  # fork #36
     category_id: str | None = None,
     is_active: bool | None = None,
     apply: bool = False,
 ) -> dict[str, Any]:
+    if refused := refuse_end_date_and_clear(end_date, clear_end_date):  # fork #36
+        return refused
     ws_id = await resolve_workspace_id(session, ctx)
     rid = parse_uuid(recurring_id)
     rt = (
@@ -1344,6 +1350,8 @@ async def propose_update_recurring_transaction(
     if end_date is not None:
         parsed_end = parse_date(end_date)
         changes["end_date"] = parsed_end.isoformat() if parsed_end else None
+    if clear_end_date and rt.end_date is not None:  # fork #36: no end date, nothing to remove
+        changes["end_date"] = None
     if cat is not None:
         changes["category_id"] = str(cat.id)
     if is_active is not None:
@@ -1351,6 +1359,8 @@ async def propose_update_recurring_transaction(
 
     if not changes:
         return {"error": "no changes provided"}
+    if refused := await recurring_part_guard.refusal(session, rt, changes):  # fork #58
+        return {"error": refused}
 
     preview = {
         "kind": "update_recurring_transaction",
@@ -1362,6 +1372,7 @@ async def propose_update_recurring_transaction(
             "frequency": rt.frequency,
             "weekend_adjustment": rt.weekend_adjustment,
             "day_of_month": rt.day_of_month,
+            "end_date": rt.end_date.isoformat() if rt.end_date else None,  # fork #36
             "is_active": bool(getattr(rt, "is_active", True)),
         },
         "changes": changes,
@@ -1388,9 +1399,12 @@ async def propose_update_recurring_transaction(
             update_data["category_id"] = parse_uuid(changes["category_id"])
         if "is_active" in changes:
             update_data["is_active"] = changes["is_active"]
-        updated = await recurring_transaction_service.update_recurring_transaction(
-            session, rt.id, ws_id, RecurringTransactionUpdate(**update_data)
-        )
+        try:
+            updated = await recurring_transaction_service.update_recurring_transaction(
+                session, rt.id, ws_id, RecurringTransactionUpdate(**update_data)
+            )
+        except recurring_part_guard.PartOverlap as exc:  # fork #58: split after the preview
+            return {**preview, "error": str(exc)}
         if updated is None:
             return {**preview, "error": "recurring transaction not found"}
         return {**preview, "applied": True, "id": str(updated.id)}
@@ -1440,6 +1454,8 @@ async def propose_cancel_recurring_transaction(
     if rt is None:
         return {"error": "recurring transaction not found"}
 
+    if mode != "delete" and (refused := await recurring_part_guard.refusal(session, rt, {"is_active": False})):  # fork #58
+        return {"error": refused}
     if mode == "delete":
         endpoint = f"DELETE /api/recurring-transactions/{rt.id}"
     else:
@@ -1468,9 +1484,12 @@ async def propose_cancel_recurring_transaction(
                 return {**preview, "error": "recurring transaction not found"}
             return {**preview, "applied": True, "deleted": True}
         # deactivate path
-        updated = await recurring_transaction_service.update_recurring_transaction(
-            session, rt.id, ws_id, RecurringTransactionUpdate(is_active=False)
-        )
+        try:
+            updated = await recurring_transaction_service.update_recurring_transaction(
+                session, rt.id, ws_id, RecurringTransactionUpdate(is_active=False)
+            )
+        except recurring_part_guard.PartOverlap as exc:  # fork #58: split after the preview
+            return {**preview, "error": str(exc)}
         if updated is None:
             return {**preview, "error": "recurring transaction not found"}
         return {**preview, "applied": True, "id": str(updated.id), "is_active": False}

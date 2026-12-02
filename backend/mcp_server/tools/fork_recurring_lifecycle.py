@@ -16,9 +16,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.app_clock import app_today
+from app.core.money import bounded_money
 from app.fork import recurring_lifecycle as lifecycle
 from app.fork import recurring_series as series
 from app.fork.api.recurring_lifecycle import impact_read
+from app.fork.recurring_amounts import bounded_destination_amount
 from app.models.recurring_transaction import RecurringTransaction
 from app.schemas.recurring_transaction import RecurringTransactionUpdate
 from app.services.recurring_transaction_service import RecurringConflictError
@@ -264,6 +266,9 @@ async def propose_record_occurrence(
         return {"error": lifecycle.ALREADY_HANDLED}
     try:
         new_amount, received = _decimal(amount), _decimal(destination_amount)
+        # Refused in the preview already, with the route's bounds (#43).
+        new_amount = bounded_money(new_amount) if new_amount is not None else None
+        received = bounded_destination_amount(received)
     except ValueError as exc:
         return {"error": str(exc)}
     on = _date(date) if date else None

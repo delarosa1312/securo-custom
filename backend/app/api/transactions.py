@@ -32,6 +32,7 @@ from app.services.admin_service import get_credit_card_accounting_mode
 from app.services.transaction_calendar_service import get_transaction_calendar
 from app.services._query_filters import reporting_date_value
 from app.services.viewer_currency import viewer_currency
+from app.fork import installment_series as fork_installment_series  # fork #26
 
 router = APIRouter(prefix="/api/transactions", tags=["transactions"])
 
@@ -292,6 +293,7 @@ async def list_transactions(
     max_amount: Optional[float] = Query(None, ge=0, description="Filter to transactions with absolute amount <= this value (primary currency)."),
     sort_by: Optional[str] = Query(None, description="Column to sort by (date|amount|description|payee|category|account|type|status|flag_due_date). Default: date desc."),
     sort_dir: str = Query("desc", pattern="^(asc|desc)$"),
+    installments_of: Optional[uuid.UUID] = Query(None, description="Every parcel of this transaction's installment purchase, posted and pending, whatever their dates"),  # fork #26
     ctx: WorkspaceContext = Depends(current_workspace),
     session: AsyncSession = Depends(get_async_session),
 ):
@@ -326,6 +328,7 @@ async def list_transactions(
         include_running_balance=include_running_balance,
         primary_currency=ctx.user.primary_currency,
         workspace_only=workspace_only,
+        transaction_ids=await fork_installment_series.parcel_ids(session, ctx.workspace.id, installments_of),  # fork #26
     )
     primary_currency = ctx.user.primary_currency
     items = await _read_all_in_viewer_currency(session, primary_currency, transactions)

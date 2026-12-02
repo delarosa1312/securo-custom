@@ -22,6 +22,7 @@ from app.core.workspace_context import WorkspaceContext, current_workspace, curr
 from app.fork import recurring_lifecycle as lifecycle
 from app.fork import recurring_series as series
 from app.fork.models import RecurringOccurrence
+from app.fork.recurring_part_guard import PartOverlap
 from app.fork.recurring_lifecycle_schemas import (
     ChangeFrom,
     ChangeResult,
@@ -53,6 +54,8 @@ def _http(exc: Exception) -> HTTPException:
         return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
     if isinstance(exc, (lifecycle.LifecycleConflict, RecurringConflictError)):
         return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
+    if isinstance(exc, PartOverlap):
+        return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc))
     return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
 
 
