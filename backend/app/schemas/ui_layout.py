@@ -2,8 +2,10 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_serializer
 
+from app.fork.account_scope import AccountScope, AccountScopesSurface
+
 #: The surfaces someone can arrange from the library.
-Surface = Literal["dashboard", "reports"]
+Surface = Literal["dashboard", "reports"] | AccountScopesSurface
 
 #: A library item: a built-in id (`balance-flow`) or, later, a plugin's
 #: (`plugin:owner/name:key`). The frontend owns the registry.
@@ -22,6 +24,8 @@ class LayoutItem(BaseModel):
     id: str = Field(pattern=ITEM_ID_PATTERN)
     #: How wide the item is; none is the item's own default width.
     span: Span | None = None
+    #: Fork #96: the accounts a view shows (surface `account_scopes` only).
+    scope: AccountScope | None = None
 
     @model_serializer(mode="wrap")
     def _without_default_span(self, handler):
@@ -29,6 +33,8 @@ class LayoutItem(BaseModel):
         data = handler(self)
         if data.get("span") is None:
             data.pop("span", None)
+        if data.get("scope") is None:
+            data.pop("scope", None)
         return data
 
 
@@ -49,3 +55,12 @@ class LayoutsRead(BaseModel):
 
     dashboard: list[LayoutItem] | None = None
     reports: list[LayoutItem] | None = None
+    #: Fork #96: each view's account selection; left out when none is saved.
+    account_scopes: list[LayoutItem] | None = None
+
+    @model_serializer(mode="wrap")
+    def _without_unsaved_scopes(self, handler):
+        data = handler(self)
+        if data.get("account_scopes") is None:
+            data.pop("account_scopes", None)
+        return data
