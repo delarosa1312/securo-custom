@@ -79,7 +79,6 @@
       "open": "Actions for {{description}}",
       "edit": "Edit",
       "occurrences": "Occurrences",
-      "priceHistory": "Price history",
       "pause": "Pause",
       "resume": "Resume",
       "end": "End series...",
@@ -124,7 +123,16 @@
       "record": "Record",
       "link": "Link a transaction",
       "skipped": "Occurrence skipped",
-      "unskipped": "Skip undone"
+      "unskipped": "Skip undone",
+      "changedFrom": "Changed from {{date}}: {{amount}} {{frequency}}",
+      "every": {
+        "weekly": "weekly",
+        "biweekly": "every 2 weeks",
+        "monthly": "monthly",
+        "quarterly": "quarterly",
+        "semiannual": "every 6 months",
+        "yearly": "yearly"
+      }
     },
     "record": {
       "titleEdit": "Edit the {{date}} occurrence",
@@ -335,6 +343,53 @@
     "similar": "Alike within 3 days",
     "addAnyway": "Add anyway",
     "addAnywayNote": "An identical transaction is already recorded. \"Add anyway\" records a second one."
+  },
+  "installmentSeries": {
+    "bought": "Bought {{date}} · {{total}} in total",
+    "totalOnly": "{{total}} in total",
+    "countAmount": "{{count}} · {{amount}}",
+    "listLabel": "Installments",
+    "open_one": "{{position}}, see the {{count}} installment of this purchase",
+    "open_other": "{{position}}, see all {{count}} installments of this purchase",
+    "position": "Installment {{number}} of {{count}}",
+    "positionTotal": "{{total}} total",
+    "seeAll_one": "See the installment",
+    "seeAll_other": "See all {{count}} installments",
+    "title_one": "{{description}}: {{count}} installment",
+    "title_other": "{{description}}: {{count}} installments",
+    "recorded_one": "{{count}} of {{total}} installments recorded in Securo.",
+    "recorded_other": "{{count}} of {{total}} installments recorded in Securo."
+  },
+  "installmentPayoff": {
+    "action": "Pay off remaining",
+    "title": "Pay off remaining installments",
+    "paidOn": "Paid on",
+    "amount": "Amount paid",
+    "invalidAmount": "Enter an amount greater than zero, with at most two decimals.",
+    "hint_one": "Installment {{parcels}} is {{total}}. Enter less if you got a discount.",
+    "hint_other": "Installments {{parcels}} add up to {{total}}. Enter less if you got a discount.",
+    "range": "{{from}} to {{to}}",
+    "removed": "Removed",
+    "after_one": "After: {{description}} {{parcel}}, {{count}} charge totaling {{total}}.",
+    "after_other": "After: {{description}} {{parcel}}, {{count}} charges totaling {{total}}.",
+    "before_one": "Installment {{parcels}} does not change.",
+    "before_other": "Installments {{parcels}} do not change.",
+    "confirm": "Pay off",
+    "done": "Installments paid off",
+    "paymentWarning": {
+      "group_split": "Split with a group: the shares follow the amount paid."
+    },
+    "lead": "{{description}} on {{account}}.",
+    "leadNoAccount": "{{description}}.",
+    "body": "Installment {{parcel}} is posted with the amount paid; the installments after it that are still to come are removed.",
+    "bodyNothingRemoved": "Installment {{parcel}} is posted with the amount paid. No installment after it is still to come.",
+    "futureDate": "The payment date cannot be after today.",
+    "beforePurchase": "The payment date cannot be before the purchase date.",
+    "held": {
+      "posted": "Posted, so it stays.",
+      "paid": "Marked paid, so it stays. Delete it on its own if the payoff covers it too.",
+      "past_dated": "Dated {{date}}, today or earlier: it may already be on a bill, so it stays. Delete it on its own if the payoff covers it too."
+    }
   },
   "installmentRecognition": {
     "open": "Recognize installments",

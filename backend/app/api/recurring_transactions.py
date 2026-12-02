@@ -14,6 +14,7 @@ from app.core.workspace_context import (
     current_workspace,
     current_writable_workspace,
 )
+from app.fork.recurring_part_guard import PartOverlap  # fork #58
 from app.schemas.recurring_price_change import (
     RecurringPriceChangeHistoryRead,
     RecurringPriceChangeRead,
@@ -125,6 +126,8 @@ async def update_recurring_transaction(
             session, recurring_id, ctx.workspace.id, data
         )
     except MoneyOutOfRange as e:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(e))
+    except PartOverlap as e:  # fork #58
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))

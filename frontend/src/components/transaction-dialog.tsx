@@ -66,6 +66,9 @@ import {
 import { toast } from 'sonner'
 import { ForecastExclusionBox } from '@/fork/discretionary-estimate/ForecastExclusionBox'
 import { useForecastExclusion, type ForecastExclusionState } from '@/fork/discretionary-estimate/use-forecast-exclusion'
+import { InstallmentSeriesLink } from '@/fork/installment-series/series-link' // fork #26
+import { PayOffInstallmentsAction } from '@/fork/installment-payoff/pay-off-action' // fork #27
+import { HandCoins } from 'lucide-react' // fork #27
 
 export type SaveAction = 'save' | 'saveAndNew' | 'saveAndDuplicate' | 'saveAndNext'
 
@@ -158,6 +161,7 @@ export function TransactionDialog({
   formResetKey = 0,
   defaultAccountId,
   hasNext = false,
+  onOpenParcel, // fork #26
 }: {
   open: boolean
   onClose: () => void
@@ -180,6 +184,8 @@ export function TransactionDialog({
   defaultAccountId?: string
   /** Offer "Save & next" (the `saveAndNext` action) when the host has another row queued. */
   hasNext?: boolean
+  /** Fork #26: open another parcel of the same purchase from the "See all installments" list. */
+  onOpenParcel?: (tx: Transaction) => void
 }) {
   const { t } = useTranslation()
   const [preview, setPreview] = useState<AttachmentPreview | null>(null)
@@ -276,6 +282,7 @@ export function TransactionDialog({
                 {transaction ? t('common.edit') : t('transactions.addManual')}
               </DialogTitle>
             </DialogHeader>
+            <InstallmentSeriesLink transaction={transaction} onOpenParcel={onOpenParcel} /* fork #26 */ />
             <TransactionForm
               key={transaction?.id ?? `new-${formResetKey}`}
               transaction={transaction}
@@ -2202,6 +2209,13 @@ function TransactionForm({
               >
                 <CircleCheck className={isPaid ? 'text-emerald-600 dark:text-emerald-400' : undefined} />
               </FooterIconAction>
+              <PayOffInstallmentsAction /* fork #27 */ transaction={transaction} isPaid={isPaid} onDone={onCancel}>
+                {(label, open) => (
+                  <FooterIconAction label={label} active={false} onClick={open} disabled={loading}>
+                    <HandCoins />
+                  </FooterIconAction>
+                )}
+              </PayOffInstallmentsAction>
             </>
           )}
           {transaction && onCreateRule && (

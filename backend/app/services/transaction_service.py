@@ -30,6 +30,7 @@ from app.core.money import (
     bounded_money,
     check_zero_rate,
 )
+from app.fork import deferred_files as fork_deferred_files  # fork #27
 from app.fork import installment_lifecycle as fork_installments
 from app.fork import installment_recognition as fork_installment_recognition  # fork #28
 from app.core.shared_scope import (
@@ -2592,9 +2593,9 @@ async def update_transaction(
         rows = await _get_series_transactions(
             session, workspace_id, transaction, apply_to, for_update=True
         )
-        scoped_update = {
-            k: v for k, v in update_data.items() if k in installment_scoped_fields
-        }
+        scoped_update = fork_installments.scoped_fields(  # fork #27 (Q45)
+            transaction, {k: v for k, v in update_data.items() if k in installment_scoped_fields}
+        )
 
     # Validate every scoped row before any mutation, including unsplitting.
     # Mortgage principal entries remain owned by their payment breakdown.
@@ -3374,8 +3375,6 @@ async def bulk_delete_transactions(
     workspace_id: uuid.UUID,
     transaction_ids: list[uuid.UUID],
 ) -> int:
-    from app.services.attachment_service import cleanup_attachment_files
-
     result = await session.execute(
         select(Transaction.id, Transaction.transfer_pair_id, Transaction.source)
         .where(
@@ -3406,7 +3405,7 @@ async def bulk_delete_transactions(
 
     # Storage files must go before the rows: the DB cascade removes the
     # attachment records, and after that their storage keys are unreachable.
-    await cleanup_attachment_files(session, valid_ids + paired_ids)
+    await fork_deferred_files.cleanup_attachment_files(session, valid_ids + paired_ids)  # fork #27
 
     touched_series = await fork_installments.series_to_resync(session, workspace_id, valid_ids + paired_ids)
     await session.execute(

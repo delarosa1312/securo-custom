@@ -13,6 +13,7 @@ import { isTransferTransaction } from '@/lib/transaction-transfer'
 import { transactionDescription } from '@/lib/transaction-description'
 import { ReportingDateBadge } from '@/components/reporting-date-badge'
 import { PaybackBadge } from '@/components/payback-badge'
+import { InstallmentBadge } from '@/fork/installment-series/installment-badge' // fork #26
 
 /** Keep long merchant references on one line when there are no word breaks. */
 function hasWordBreaks(text: string): boolean {
@@ -212,9 +213,11 @@ export function MobileTransactionRow({
               </span>
             )}
             {showInstallmentBadge && (
-              <span className="text-[9px] font-bold tabular-nums text-amber-700 dark:text-amber-400 bg-amber-100 dark:bg-amber-500/20 border border-amber-200 dark:border-amber-500/30 px-1 py-0.5 rounded-full shrink-0">
-                {tx.installment_number}/{tx.total_installments}
-              </span>
+              <InstallmentBadge /* fork #26 */
+                tx={tx}
+                onOpenParcel={canWrite && !virtual ? onClick : undefined}
+                className="text-[9px] font-bold tabular-nums text-amber-700 dark:text-amber-400 bg-amber-100 dark:bg-amber-500/20 border border-amber-200 dark:border-amber-500/30 px-1 py-0.5 rounded-full shrink-0"
+              />
             )}
             {showPendingBadge && (
               <span

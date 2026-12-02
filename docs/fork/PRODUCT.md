@@ -79,7 +79,7 @@ wait. Between currencies the schedule needs the amount received each time (`dest
 applied. Editing, deactivating, end dates and deleting work as for any schedule and never change transfers
 already generated; a transfer whose account was closed can still be deactivated, end-dated or deleted. Known
 limits: a bank or statement row for the same move is not matched to a generated leg, so it shows beside it until
-the user deletes one; the dashboard balance chart moves with transfer schedules once F-006 (#8) lands. Example:
+the user deletes one (once its date has passed, the generated leg of a connected account no longer moves a projection, #39); the dashboard balance chart moves with transfer schedules once F-006 (#8) lands. Example:
 200 from Checking (1,000) to Savings (1,000) on the 10th of every month: on the 10th
 Checking 800, Savings 1,200, total balance 2,000, monthly income and expenses unchanged.
 
@@ -112,8 +112,9 @@ February stay 1,500 in every report and March on projects 1,550; a March rent al
 own amount keeps it.
 On screen: the Recurring page has Active, Inactive and Deleted tabs (Active first; a series changed from a date
 shows once, under its current part), the amber overdue section above them, and a menu on each row (Edit,
-Occurrences, Price history, Pause or Resume, End series..., Delete; on a deleted one Restore and Delete
-permanently, for the whole series). Saving a changed amount, account, category or rule asks "Apply the
+Occurrences, Pause or Resume, End series..., Delete; on a deleted one Restore and Delete permanently, for
+the whole series; price history stays on upstream's History button). Occurrences of a series changed from a date
+list every part in date order, with a line where the values change. Saving a changed amount, account, category or rule asks "Apply the
 change from when?" with what happens to rows already recorded; End and Delete offer to delete the scheduled rows
 after the date, ticked and listed. The dashboard's Upcoming widget shows one line when occurrences are overdue,
 linking to the section. The assistant's lifecycle proposals apply from the chat card like the others.

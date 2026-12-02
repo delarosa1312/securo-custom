@@ -10,8 +10,10 @@ issue #10, F-007). Example throughout: "Synthetic Laptop", 10 monthly parcels of
   number of installments (10) and the frequency. The first parcel takes the status in the form; the others are
   created pending. Over REST: `POST /api/transactions/installments`.
 - **See it**: each parcel is its own row with an `n/N` badge; the badge's tooltip gives the count and total
-  ("10 charges totaling 1500"). The Transactions page shows the current month by default, so search for the
-  purchase and widen the date range to see every parcel.
+  ("10 charges totaling 1500"). Click the badge, or "See all 10 installments" under the title of a parcel's edit
+  dialog, to list every parcel of the purchase whatever their dates: number, date, status and amount, with the
+  posted and pending totals (issue #26). Click a parcel in that list to open it. Over REST and MCP,
+  `installments_of=<any parcel id>` on the transaction list does the same.
 - **Edit the remaining parcels**: open the first parcel not paid yet, change it, and choose "This and future". A
   later parcel already posted (paid ahead) keeps its amount and its split across categories (Q25); its
   description, category, payee, notes, type and account still follow. "All installments" changes every parcel,
@@ -52,11 +54,15 @@ issue #10, F-007). Example throughout: "Synthetic Laptop", 10 monthly parcels of
   credit on the same account and in the purchase's category, then cancel the pending parcels. Example: 4 parcels,
   75.04 and 75.03 paid, 74.90 and 74.90 pending. Two credits (150.07) and the two pending parcels cancelled
   (149.80) leave "2 charges totaling 150.07" and a net cost of 0.00; nothing of the purchase is projected any more.
-- **Pay off early** (no single action yet, issue #27 proposes one): first delete the parcels being paid off with
-  "This and future" from the one after the payment, then open the parcel that carries the payment, set its amount
-  to what was paid and its status to Posted, and save it with "This one". Example on 5 x 100.00 paid off at
-  parcel 2 with 400.00: delete parcel 3 with "This and future", then set parcel 2 to 400.00, Posted, "This one".
-  The series reads 2/2, "2 charges totaling 500".
+- **Pay off early** (issue #27): open the first parcel still to come (pending, dated after today) and click "Pay off
+  remaining" (the hand with coins in the dialog's footer). The dialog shows the payment date (today) and the
+  amount paid, by default that parcel plus the ones after it; enter less for a discount. It lists the parcels
+  removed and, with the reason, any that stay (marked paid, or dated today or earlier). "Pay off" posts the parcel
+  on that date with that amount and removes the others. Example on 5 x 100.00, parcel 2 due next month, paid off
+  with 350.00: "Installments 2 to 5 add up to 400.00", then the series reads 2/2, "2 charges totaling 450.00", and
+  parcel 1 does not change. The action is not offered on a parcel dated today or earlier (it may already be on a
+  bill: pay off from the next one), on a posted or paid parcel, or on a purchase from a bank. A split with a group
+  or across categories follows the amount paid. The assistant does the same with `propose_pay_off_installments`.
 
 ## Imported and synchronized parcels
 
@@ -94,7 +100,7 @@ issue #10, F-007). Example throughout: "Synthetic Laptop", 10 monthly parcels of
   then one purchase at a time with its `transaction_ids` and `estimated_total`, or `undo_series_id`.
 - Parcels from a bank connection (Pluggy) carry the bank's number, count, total and purchase date but no series
   id, so the screens edit and delete them one at a time (over REST `apply_to` still finds the siblings by account,
-  purchase date and count; a delete with a scope keeps them, since a synchronized row arrives marked paid). Their amount and date belong to the bank. Upstream issue #633 tracks the screen side.
+  purchase date and count; a delete with a scope finds nothing still to come, since a synchronized row arrives marked paid, so it is refused and removes nothing). Their amount and date belong to the bank. Upstream issue #633 tracks the screen side.
 
 ## Projections and the assistant
 
@@ -107,5 +113,8 @@ issue #10, F-007). Example throughout: "Synthetic Laptop", 10 monthly parcels of
   (from one parcel on, or the ones named). A posted parcel, or a pending one dated today or earlier (it may already
   be on a bill), stays; there is no "all installments" scope. A parcel that is a transfer leg, pays an invoice,
   matches a recurring bill or came from a bank is deleted on its own instead, where the preview says what else
-  changes. Listing a purchase's parcels and editing
-  them with a scope come with issue #26.
+  changes.
+- The assistant also lists a purchase's parcels (`list_transactions` with `installments_of`) and, previewed first,
+  creates a purchase in installments (`propose_create_installments`), edits it with the screen's scopes
+  (`propose_update_installments`: this, this and future, all; a posted later parcel keeps its amount) and confirms a
+  pending parcel today (`propose_post_installment`) (issue #26).

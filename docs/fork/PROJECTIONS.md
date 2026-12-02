@@ -25,11 +25,12 @@ where "Kept differences" below says otherwise.
 | --- | --- |
 | Posted rows | on their date, at the full amount, including transfer legs and rows excluded from P&L (they move a balance even when they stay out of income and expense bars) |
 | Pending rows and future-dated posted rows (installments, rows generated ahead) | on their own date, even when a bill date or a reporting date lists them later; one dated today or earlier is not in the balance yet and counts tomorrow, the first projected day |
+| An installment purchase paid off (#27) | the payment is a posted row on the day paid, at the amount paid (a discount is simply a smaller row); the parcels removed count nowhere. On a card it joins the bill open on that day, so in accrual mode it is due with that bill, even when the bill holding the earlier parcels has closed and is not due yet |
 | Recurring occurrences | on their date while the rule is active, from the day after today; one dated today or earlier counts only once it is a row (Q12), in balances, month totals and budgets alike; an occurrence that already exists as a row counts once, as that row. F-005: a skipped occurrence never counts; one edited on its own counts as its row (its amount, its date); a series changed from a date on counts each part on its own dates; a deleted series counts nowhere |
 | Rules treated as transfers ("Investments", one account only) | move the balance on their date; never in income and expense bars |
 | Rules on a closed account, rules in an ignored category, ignored rows | never |
 | Open invoices (claims) | on the due date, all accounts only (a claim has no account until it is paid); the calendar lists each one as "Invoice <number> (expected)" (Q13; "Invoice (expected)" for an agreement period not invoiced yet) |
-| Connected accounts | the provider's balance is taken as it is; our own recurring placeholder rows always count; the provider's own pending rows dated today or earlier never count (the provider figure may already hold them), later ones count on their date |
+| Connected accounts | the provider's balance is taken as it is; a pending row dated today or earlier never counts, whether the provider's own (its figure may already hold it) or a placeholder or transfer leg generated from a schedule (#39: by then the bank's own row for it is usually in the figure, often beside it, since a bank row with another amount or wording is not matched to it); later pending rows count on their date. Trade-off: a charge the bank has not made yet by its date is not projected; the placeholder stays a pending row in Transactions for the user to delete. Budgets still count the placeholder as the month's scheduled spending, so the bank's row is not counted twice there either |
 | Foreign currency | into the viewer's currency by one rule (#20, D-019, "Exchange rates" below): a day before today at that day's rate, today and every later day at today's rate |
 
 Shared code: `dashboard_service._get_recurring_projections` (with `on_open_account`),
@@ -191,7 +192,7 @@ recurring 100, remaining 460.
 
 - `backend/tests/fork/test_projection_reconciliation.py`: one synthetic base plus one component at a time; every
   view read at the same seven dates, all accounts and checking only, cash and accrual mode (F-005 adds skipped,
-  edited, split and deleted series). `MOVES` lists what each
+  edited, split and deleted series; #27 adds a payoff with a discount and one on a card whose bill has closed). `MOVES` lists what each
   component should do; `LEFT_OUT` and `CASH_FLOW_BILL_DATE` list the kept differences above. `_projection_data.py` builds the components,
   `_projection_views.py` reads the views.
 - Exchange rates (#20): `test_fx_reconciliation.py` (three currencies with moving rates, a cross-currency transfer
@@ -205,6 +206,11 @@ recurring 100, remaining 460.
 - `test_discretionary_estimate_reconciliation.py`: the same harness with an F-003 method chosen (fixed, median):
   views without the estimate unchanged; with it, the Cash Flow and predictive move by exactly the estimate their
   explanation reports.
+- `test_bank_synced.py` (#39): a synthetic Pluggy bank through the real provider parser and sync (no live
+  provider): connected balances, pending rows, a schedule and a recurring transfer beside the bank's rows, synced
+  parcels, a later sync and an idempotent one, a switched-off account, the calendar's past days, a card schedule in
+  accrual mode, a stale pending read, a pending row the bank re-dates, a Mercado Pago parcel posting; the gaps found
+  (B1 to B3) are fixed, each with its case.
 - `test_predictive_scheduled.py` (detected pattern against a pending row, switched-off account, overdue rows, card
   spending, refunds and bill payments, detector scope), `test_projection_rate_lookups.py`,
   `test_projection_reconciliation_postgres.py` (the harness on PostgreSQL),
