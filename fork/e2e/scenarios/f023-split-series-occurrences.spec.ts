@@ -81,7 +81,7 @@ test('Split series occurrences: every part, the change line, undo skip on the ea
   await expect(dialog).toHaveCount(0)
 
   // Upstream's History button still opens the price history.
-  await page.getByRole('button', { name: 'View price history' }).first().click()
+  await page.locator('tr', { hasText: RENT }).getByRole('button', { name: 'View price history' }).click()
   await expect(page.getByRole('dialog')).toContainText('Price history')
   await screenshot(page, 'f023.screen.history-button')
   saveEvidence('f023.rest-mcp.json', { listed, mcpListed, after })
