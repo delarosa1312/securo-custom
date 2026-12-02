@@ -15,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.app_clock import app_today
-from app.fork import recurring_transfers, transfer_conversion
+from app.fork import recurring_part_guard, recurring_transfers, transfer_conversion
 from app.fork.api.recurring_transfers import serialize
 from app.models.account import Account
 from app.models.recurring_transaction import RecurringTransaction
@@ -274,6 +274,7 @@ async def propose_update_recurring_transfer(
         await recurring_transfers.check_update(
             session, ws_id, rec, data.model_dump(exclude_unset=True), None
         )
+        await recurring_part_guard.refuse_overlap(session, rec, data.model_dump(exclude_unset=True))
     except (ValueError, ValidationError) as exc:
         return {"error": str(exc)}
 
