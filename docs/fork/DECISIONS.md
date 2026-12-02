@@ -525,3 +525,31 @@ confirmation per series; the screen tells apart the original count, the parcels 
 Consequence: recognition writes only the installment fields of rows the user picked, and Undo returns them to what
 they were. Not done: an import-time column mapping for installment fields (the issue's optional idea); the badge's
 tooltip shows the stored total without saying it is estimated (an upstream component).
+
+## D-032 MCP covers the everyday writes REST has: pending create, one-off transfer, `auto_generate` (2026-12-02, #87)
+
+Context: the owner runs his finances through an assistant over external MCP. The 2026-12-02 review (findings H, I)
+found that MCP posted a row dated in 30 days (it counted in balances until a second call made it pending), could
+make a transfer only from two creates and a link (three applies, not atomic), and could not set `auto_generate`.
+REST `POST /api/recurring-transactions` stored any frequency (`biennial`) and then ran it monthly.
+
+Decision:
+- **Pending create**: `propose_create_transaction` takes `status` (posted, pending) and `is_paid`, shows both in the
+  preview and passes them to upstream's `TransactionCreate`. Left out: posted and unpaid, upstream's contract.
+- **One-off transfer**: fork tool `propose_create_transfer` calls the service REST `POST /api/transactions/transfer`
+  calls, so both legs are written in one commit. Posted only, as REST (no pending transfers: new semantics REST does
+  not have). The preview shows both legs and the available balance before and after, summed as
+  `get_available_balance` sums it; a transfer dated after today changes nothing today, since the current balance
+  leaves future rows out. Between currencies without `destination_amount` the preview uses the stored rate (no
+  fetch, so it writes nothing) and says the apply converts at the market rate of the date.
+- **Repeat guard on the transfer**: D-020's rule on the outgoing leg (same account, type, amount, currency, date and
+  description). The way through is `acknowledged`, the ids the preview listed (#53), not `allow_duplicate`: a retried
+  apply meets the copy it made and is refused again.
+- **`auto_generate`** on the plain and transfer recurring create and update tools, shown in the preview; left out:
+  true on create, unchanged on update.
+- **Frequency**: `RecurringTransactionCreate.frequency` is `RecurringFrequency`, as Update already is: an unknown
+  value gets 422 (MCP: an error) instead of a monthly schedule. Rows already stored with an unknown frequency are
+  not touched; an edit that builds a new part from one (change from a date) is now refused instead of copying it.
+
+Consequence: an assistant records a bill due later, a transfer and a schedule that waits for the real charge in one
+confirmed call each, with the same results as the screen and REST.
