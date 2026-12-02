@@ -69,6 +69,12 @@ function comparisonRow(categoryId: string, actual: number): BudgetVsActual {
   }
 }
 
+const history: Record<string, BudgetVsActual[]> = {
+  '2026-09-01': [comparisonRow('food', 300)],
+  '2026-08-01': [comparisonRow('food', 2000)],
+  '2026-07-01': [comparisonRow('food', 340)],
+}
+
 const rent: Budget = { id: 'b-rent', user_id: 'u', category_id: 'rent', amount: 900, month: '2026-08-01', is_recurring: true }
 const hiddenBudget: Budget = { id: 'b-hidden', user_id: 'u', category_id: 'hidden', amount: 120, month: '2026-08-01', is_recurring: true }
 const foodTombstone: Budget = { id: 'b-food-zero', user_id: 'u', category_id: 'food', amount: 0, month: '2026-09-01', is_recurring: true }
@@ -99,11 +105,7 @@ beforeEach(() => {
     }],
   })
   api.budgets.createBatch.mockResolvedValue([hiddenBudget])
-  api.budgets.comparison.mockImplementation(async (month: string) => ({
-    '2026-09-01': [comparisonRow('food', 300)],
-    '2026-08-01': [comparisonRow('food', 2000)],
-    '2026-07-01': [comparisonRow('food', 340)],
-  }[month] ?? []))
+  api.budgets.comparison.mockImplementation(async (month: string) => history[month] ?? [])
   api.budgets.update.mockResolvedValue(rent)
   api.budgets.create.mockResolvedValue(rent)
 })
@@ -198,18 +200,22 @@ function expectNoBudgetWrites() {
   expect(api.budgets.createBatch).not.toHaveBeenCalled()
 }
 
-function mockSpending(amount = 450) {
-  api.dashboard.spendingByCategory.mockResolvedValue([
-    { category_id: 'rent', total: 100, projected_total: amount },
-  ])
+// #38 (F1): with every account the page reads the budget comparison's projected amount for the shown month.
+function mockSpending(amount = 450, rows: BudgetVsActual[] = [comparisonRow('rent', amount)]) {
+  api.budgets.comparison.mockImplementation(async (month: string) => [...(history[month] ?? []), ...rows])
 }
+
+function failSpending() {
+  api.budgets.comparison.mockImplementation(async (month: string) => {
+    if (month === selectedMonth) throw new Error('unavailable')
+    return history[month] ?? []
+  })
+}
+const shownMonthCalls = () => api.budgets.comparison.mock.calls.filter(([month]) => month === selectedMonth).length
 
 describe('Budget spending in the inline editor', () => {
   it('uses projected spending, retains zero-activity budgets, and avoids repeating the editable limit', async () => {
-    api.dashboard.spendingByCategory.mockResolvedValue([
-      { category_id: 'rent', total: 100, projected_total: 450 },
-      { category_id: 'unbudgeted', total: 99, projected_total: 99 },
-    ])
+    mockSpending(450, [{ ...comparisonRow('rent', 100), projected_amount: 450 }, comparisonRow('unbudgeted', 99)])
     renderWithProviders(<BudgetsPage />)
 
     expect(await screen.findByText('$450.00')).toBeInTheDocument()
@@ -223,7 +229,8 @@ describe('Budget spending in the inline editor', () => {
     expect(screen.queryByText('$99.00')).not.toBeInTheDocument()
     expect(screen.queryByText(t('dashboard.ofBudget', { budget: '$900.00' }))).not.toBeInTheDocument()
     expect(screen.getByText(t('budgets.spendingDescription'))).toBeInTheDocument()
-    expect(api.dashboard.spendingByCategory).toHaveBeenCalledWith(selectedMonth, undefined)
+    expect(api.budgets.comparison).toHaveBeenCalledWith(selectedMonth)
+    expect(api.dashboard.spendingByCategory).not.toHaveBeenCalled()
   })
 
   it.each([true, false])('places regular-weight spending beside the limit on desktop and below the category on mobile (canWrite=%s)', async (canWrite) => {
@@ -410,7 +417,7 @@ describe('Budget spending in the inline editor', () => {
     mockSpending()
     const { user } = renderWithProviders(<BudgetsPage />, { route: '/budgets?month=2026-08' })
     await screen.findByText('$450.00')
-    expect(api.dashboard.spendingByCategory).toHaveBeenCalledWith('2026-08-01', undefined)
+    expect(api.budgets.comparison).toHaveBeenCalledWith('2026-08-01')
     await user.click(categoryTrigger('Rent', '2026-08'))
     await screen.findByText(t('dashboard.drillDownEmpty'))
     expect(api.transactions.list).toHaveBeenCalledWith(expect.objectContaining({
@@ -427,7 +434,7 @@ describe('Budget spending in the inline editor', () => {
     expect(budgetRow().getByRole('progressbar')).toHaveAttribute('aria-valuenow', '75')
 
     await user.click(screen.getByRole('button', { name: t('budgets.previousMonth') }))
-    await waitFor(() => expect(api.dashboard.spendingByCategory).toHaveBeenLastCalledWith('2026-09-01', undefined))
+    await waitFor(() => expect(api.budgets.comparison.mock.calls.filter(([month]) => month === '2026-09-01').length).toBeGreaterThan(1))
     expect(budgetInput()).toHaveValue('900')
     expect(screen.getByRole('button', { name: t('common.save') })).toBeDisabled()
     expectNoBudgetWrites()
@@ -532,7 +539,8 @@ describe('Budget spending in the inline editor', () => {
 
   it('does not show zero spending or a progress bar while spending is still loading', async () => {
     let resolveSpending!: (value: unknown[]) => void
-    api.dashboard.spendingByCategory.mockReturnValue(new Promise(resolve => { resolveSpending = resolve }))
+    const pending = new Promise<BudgetVsActual[]>(resolve => { resolveSpending = resolve as (value: unknown[]) => void })
+    api.budgets.comparison.mockImplementation(async (month: string) => (month === selectedMonth ? pending : history[month] ?? []))
     renderWithProviders(<BudgetsPage />)
     await screen.findByRole('textbox', { name: t('budgets.budgetFor', { category: 'Rent' }) })
     expect(budgetRow().queryByText('$0.00')).not.toBeInTheDocument()
@@ -540,13 +548,13 @@ describe('Budget spending in the inline editor', () => {
     expect(budgetRow().getByText('—')).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 
-    await act(async () => { resolveSpending([{ category_id: 'rent', projected_total: 450 }]) })
+    await act(async () => { resolveSpending([comparisonRow('rent', 450)]) })
     expect(await screen.findByText('$450.00')).toBeInTheDocument()
     expect(budgetRow().getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50')
   })
 
   it('reports a spending error instead of showing misleading zero totals, and allows retry', async () => {
-    api.dashboard.spendingByCategory.mockRejectedValue(new Error('unavailable'))
+    failSpending()
     const { user } = renderWithProviders(<BudgetsPage />)
     expect(await screen.findByRole('alert')).toHaveTextContent(t('budgets.spendingError'))
     expect(budgetRow().queryByText('$0.00')).not.toBeInTheDocument()
@@ -562,16 +570,16 @@ describe('Budget spending in the inline editor', () => {
   })
 
   it('ignores previous spending errors when selecting a collection with no accounts', async () => {
-    api.dashboard.spendingByCategory.mockRejectedValue(new Error('unavailable'))
+    failSpending()
     const { rerender } = renderWithProviders(<BudgetsPage />)
     expect(await screen.findByRole('alert')).toHaveTextContent(t('budgets.spendingError'))
-    const calls = api.dashboard.spendingByCategory.mock.calls.length
+    const calls = shownMonthCalls()
     api.activeAccountIds = []
     rerender(<BudgetsPage />)
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
     expect(budgetRow().getByText('$0.00')).toBeInTheDocument()
     expect(budgetRow().getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0')
-    expect(api.dashboard.spendingByCategory).toHaveBeenCalledTimes(calls)
+    expect(shownMonthCalls()).toBe(calls)
   })
 })
 

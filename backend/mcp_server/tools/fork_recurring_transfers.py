@@ -364,13 +364,10 @@ async def propose_convert_transfer_series(
     apply: bool = False,
 ) -> dict[str, Any]:
     ws_id = await resolve_workspace_id(session, ctx)
-    series_uuid = _uuid_or_none(series_id)
-    found = next(
-        (s for s in (await transfer_conversion.preview(session, ws_id)).series if s.series_id == series_uuid),
-        None,
-    )
-    if found is None:
-        return {"error": transfer_conversion.STALE_SERIES}
+    try:
+        found = await transfer_conversion.locate(session, ws_id, _uuid_or_none(series_id))
+    except (transfer_conversion.SeriesNotFound, transfer_conversion.ConversionConflict) as exc:
+        return {"error": str(exc)}
     parsed_end = parse_date(end_date) if end_date else None
     if open_ended and parsed_end is not None:
         return {"error": "Give an end date or open_ended, not both"}
@@ -391,7 +388,7 @@ async def propose_convert_transfer_series(
             schedule, linked = await transfer_conversion.apply(
                 session, ws_id, ctx.user_id, found.series_id, end_date=parsed_end, open_ended=open_ended
             )
-        except (ValueError, transfer_conversion.ConversionConflict) as exc:
+        except (ValueError, transfer_conversion.ConversionConflict, transfer_conversion.SeriesNotFound) as exc:
             return {**preview, "error": str(exc)}
         return {**preview, "applied": True, "id": str(schedule.id), "linked_transfers": linked}
     return preview

@@ -25,7 +25,9 @@ from sqlalchemy import and_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.money import bounded_money
 from app.fork.models import RecurringOccurrence
+from app.fork.recurring_amounts import bounded_destination_amount
 from app.fork.recurring_transfers import is_transfer_schedule, usable
 from app.models.account import Account
 from app.models.recurring_transaction import RecurringTransaction
@@ -495,6 +497,9 @@ async def record(
     for value in (amount, received):
         if value is not None and value <= 0:
             raise ValueError(POSITIVE)
+    # The route's schema bounds both already; MCP calls land here directly (#43).
+    amount = bounded_money(amount) if amount is not None else None
+    received = bounded_destination_amount(received)
     scheduled_on = effective(rec, nominal)
     day = on or scheduled_on
     edited = (amount is not None and amount != rec.amount) or day != scheduled_on or (

@@ -92,6 +92,7 @@ import { useLibrary } from '@/contexts/library-context'
 import { isIncludedInAvailable } from '@/fork/available-balance/available-account'
 import { InstallmentDeleteScopeDialog } from '@/fork/installments/delete-scope'
 import { useInstallmentDelete } from '@/fork/installments/use-installment-delete'
+import { InstallmentBadge } from '@/fork/installment-series/installment-badge' // fork #26
 
 function formatDate(dateStr: string, locale = 'pt-BR') {
   return new Date(dateStr + 'T00:00:00').toLocaleDateString(locale)
@@ -232,6 +233,7 @@ export default function DashboardPage() {
     setSearchParams(params, { replace: true })
   }, [selectedMonth, txViewMode, calendarSelectedDate, setSearchParams])
   const [editingTx, setEditingTx] = useState<Transaction | null>(null)
+  const openParcel = (tx: Transaction) => { setEditingTx(tx); setDialogOpen(true) } // fork #26
   // Snapshot of the drill-down rows for "Save & next", so rows a save removes don't shift "next".
   const [editQueue, setEditQueue] = useState<Transaction[]>([])
   const nextInQueue = (id: string) => {
@@ -1712,10 +1714,12 @@ export default function DashboardPage() {
                             {row.isProjected && (
                               <ProjectedTransactionBadge />
                             )}
-                            {row.installmentNumber != null && row.totalInstallments != null && (
-                              <span className="inline-flex items-center text-[9px] font-bold tabular-nums text-amber-700 dark:text-amber-400 bg-amber-100 dark:bg-amber-500/20 border border-amber-200 dark:border-amber-500/30 px-1 py-0.5 rounded-full shrink-0">
-                                {row.installmentNumber}/{row.totalInstallments}
-                              </span>
+                            {row.installmentNumber != null && row.totalInstallments != null && row.txRef && (
+                              <InstallmentBadge /* fork #26 */
+                                tx={row.txRef}
+                                onOpenParcel={openParcel}
+                                className="inline-flex items-center text-[9px] font-bold tabular-nums text-amber-700 dark:text-amber-400 bg-amber-100 dark:bg-amber-500/20 border border-amber-200 dark:border-amber-500/30 px-1 py-0.5 rounded-full shrink-0"
+                              />
                             )}
                             {row.showPendingBadge && (
                               <span
@@ -1832,10 +1836,12 @@ export default function DashboardPage() {
                                   {row.isProjected && (
                                     <ProjectedTransactionBadge />
                                   )}
-                                  {row.installmentNumber != null && row.totalInstallments != null && (
-                                    <span className="inline-flex items-center text-[10px] font-bold tabular-nums text-amber-700 dark:text-amber-400 bg-amber-100 dark:bg-amber-500/20 border border-amber-200 dark:border-amber-500/30 px-1.5 py-0.5 rounded-full shrink-0">
-                                      {row.installmentNumber}/{row.totalInstallments}
-                                    </span>
+                                  {row.installmentNumber != null && row.totalInstallments != null && row.txRef && (
+                                    <InstallmentBadge /* fork #26 */
+                                      tx={row.txRef}
+                                      onOpenParcel={openParcel}
+                                      className="inline-flex items-center text-[10px] font-bold tabular-nums text-amber-700 dark:text-amber-400 bg-amber-100 dark:bg-amber-500/20 border border-amber-200 dark:border-amber-500/30 px-1.5 py-0.5 rounded-full shrink-0"
+                                    />
                                   )}
                                   {row.showPendingBadge && (
                                     <span
@@ -2104,6 +2110,7 @@ export default function DashboardPage() {
         open={dialogOpen}
         onClose={closeEditDialog}
         transaction={editingTx}
+        onOpenParcel={openParcel} // fork #26
         hasNext={!!editingTx && !!nextInQueue(editingTx.id)}
         categories={categoriesList ?? []}
         categoryGroups={categoryGroupsList ?? []}

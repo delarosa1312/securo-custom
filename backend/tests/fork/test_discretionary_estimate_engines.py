@@ -57,7 +57,7 @@ async def _upstream_report(session, ws, user, monkeypatch, **kwargs):
     """The same report with every F-003 hook made inert: upstream's own result."""
     class Inert(hooks.CashFlowEstimate):
         @classmethod
-        async def start(cls, session, workspace_id, baseline):
+        async def start(cls, session, workspace_id, baseline, user_id=None):
             return cls(settings=service.Settings(), baseline=baseline)
 
     monkeypatch.setattr(hooks, "CashFlowEstimate", Inert)
