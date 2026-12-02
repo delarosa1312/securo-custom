@@ -10,7 +10,8 @@ const VALUE_FIELDS = [
   'category_id', 'frequency', 'day_of_month', 'weekend_adjustment', 'auto_generate',
 ] as const
 // Fields that belong to the whole series: never split.
-const SERIES_FIELDS = ['start_date', 'end_date', 'is_active'] as const
+// #99: is_provision too (a split's new part takes it after the change, as the backend's CHANGEABLE leaves it out).
+const SERIES_FIELDS = ['start_date', 'end_date', 'is_active', 'is_provision'] as const
 
 function same(a: unknown, b: unknown): boolean {
   if (a == null || a === '') return b == null || b === ''

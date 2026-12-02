@@ -446,5 +446,18 @@
     "twin": "Another purchase in this list has the same parcels at the same amounts: the file may have been imported twice. Apply only one of them.",
     "duplicateRefused": "A parcel of this purchase is already in Securo, so it was not applied. The list is up to date now.",
     "recognizedEstimate": "{{count}} of {{total}} parcels in Securo, {{amount}} total (estimated)"
+  },
+  "recurringProvision": {
+    "switch": "Provision",
+    "help": "A monthly allowance for this category. Never written as a transaction: each month counts only what is left after that month's spending in the category.",
+    "badge": "Provision",
+    "badgeHelp": "Counts only what is left of the month in its category",
+    "used": "Provision, {{amount}} used",
+    "blocked": {
+      "notExpense": "Only an expense can be a provision.",
+      "noCategory": "Choose a category to make this a provision.",
+      "split": "A provision needs one category, not a split.",
+      "severalAMonth": "A provision cannot repeat weekly or every two weeks."
+    }
   }
 }

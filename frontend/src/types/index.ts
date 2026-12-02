@@ -1366,6 +1366,8 @@ export interface RecurringTransaction {
   /** Fork F-004: set on a recurring transfer; destination_amount only between currencies. */
   destination_account_id?: string | null
   destination_amount?: number | string | null
+  /** Fork #99: counts only what is left of its month in its category; never generated. */
+  is_provision?: boolean
 }
 
 // Read-only price-change projections. Derived from linked transaction
