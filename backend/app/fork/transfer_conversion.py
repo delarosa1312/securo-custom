@@ -31,11 +31,16 @@ _FREQUENCIES = ("monthly", "weekly", "biweekly", "quarterly", "semiannual", "yea
 _WEEKEND = ("none", "previous_friday", "next_monday")
 _SERIES_NAMESPACE = uuid.UUID("6f0c5a52-3c55-4a4f-9a54-1f6e0b7f2a04")
 
-STALE_SERIES = "This series changed since it was previewed (or does not exist): preview again"
+STALE_SERIES = "This series changed since it was previewed: preview again"
+SERIES_NOT_FOUND = "Transfer series not found"
 
 
 class ConversionConflict(Exception):
-    """The series is gone or changed, or the schedule would duplicate an existing one."""
+    """The series changed since its preview, or the schedule would duplicate an existing one."""
+
+
+class SeriesNotFound(LookupError):
+    """No transfers of this workspace ever made this series (unknown id, or another workspace's)."""
 
 
 @dataclass
@@ -74,6 +79,30 @@ class Preview:
 
 def _normalized(description: str) -> str:
     return " ".join((description or "").lower().split())
+
+
+def _workspace_half(workspace_id: uuid.UUID) -> bytes:
+    """First half of a series id: the workspace that previewed it, whatever its transfers became since.
+
+    An id with this workspace's half that no current series has was previewed here and changed (409); any
+    other id never came from this workspace (404). The variant and version bits of a UUIDv8 are set here and
+    in ``_series_id``.
+    """
+    head = bytearray(uuid.uuid5(_SERIES_NAMESPACE, f"workspace|{workspace_id}").bytes[:8])
+    head[6] = (head[6] & 0x0F) | 0x80
+    return bytes(head)
+
+
+def _series_id(workspace_id: uuid.UUID, pairs: list[Pair]) -> uuid.UUID:
+    """The workspace half, then a hash of everything the preview shows: any change gives another id."""
+    shown = sorted(
+        f"{p.pair_id}|{p.debit.date}|{p.debit.amount}|{p.credit.amount}|{p.debit.account_id}|"
+        f"{p.credit.account_id}|{p.debit.description}"
+        for p in pairs
+    )
+    tail = bytearray(uuid.uuid5(_SERIES_NAMESPACE, ",".join(shown)).bytes[8:])
+    tail[0] = (tail[0] & 0x3F) | 0x80
+    return uuid.UUID(bytes=_workspace_half(workspace_id) + bytes(tail))
 
 
 def _fit(dates: list[date]) -> Optional[tuple[str, str, date, list[date]]]:
@@ -137,7 +166,8 @@ async def preview(session: AsyncSession, workspace_id: uuid.UUID) -> Preview:
         for account in (
             await session.execute(
                 select(Account).where(
-                    Account.id.in_({p.debit.account_id for p in pairs} | {p.credit.account_id for p in pairs})
+                    Account.workspace_id == workspace_id,
+                    Account.id.in_({p.debit.account_id for p in pairs} | {p.credit.account_id for p in pairs}),
                 )
             )
         ).scalars().all()
@@ -168,10 +198,9 @@ async def preview(session: AsyncSession, workspace_id: uuid.UUID) -> Preview:
             continue
         frequency, weekend, nominal_start, nominal = fitted
         cross = source.currency != destination.currency
-        ids = sorted(str(p.pair_id) for p in members)
         series.append(
             Series(
-                series_id=uuid.uuid5(_SERIES_NAMESPACE, ",".join(ids)),
+                series_id=_series_id(workspace_id, members),
                 description=members[0].debit.description,
                 source=source,
                 destination=destination,
@@ -187,6 +216,27 @@ async def preview(session: AsyncSession, workspace_id: uuid.UUID) -> Preview:
         )
     series.sort(key=lambda s: (s.start_date, s.description))
     return Preview(series=series, left_alone=left_alone)
+
+
+def _as_previewed(row: Transaction) -> tuple:
+    """What a series is made of in a row: a change to any of it since the read makes the series stale."""
+    return (row.workspace_id, row.account_id, row.type, row.amount, row.currency, row.date, row.description,
+            row.transfer_pair_id)
+
+
+async def locate(session: AsyncSession, workspace_id: uuid.UUID, series_id: Optional[uuid.UUID]) -> Series:
+    """The previewed series with this id, as it is now.
+
+    Raises ``ConversionConflict`` when this workspace previewed the id but its transfers changed since, and
+    ``SeriesNotFound`` for any other id (made up, another workspace's, or from before #37).
+    """
+    if series_id is not None:
+        found = next((s for s in (await preview(session, workspace_id)).series if s.series_id == series_id), None)
+        if found is not None:
+            return found
+        if series_id.bytes[:8] == _workspace_half(workspace_id):
+            raise ConversionConflict(STALE_SERIES)
+    raise SeriesNotFound(SERIES_NOT_FOUND)
 
 
 async def apply(
@@ -212,22 +262,23 @@ async def apply(
         _find_duplicate_recurring,
     )
 
-    found = next((s for s in (await preview(session, workspace_id)).series if s.series_id == series_id), None)
-    if found is None:
-        raise ConversionConflict(STALE_SERIES)
+    found = await locate(session, workspace_id, series_id)
     if open_ended and end_date is not None:
         raise ValueError("Give an end date or open_ended, not both")
     if end_date is not None and end_date < found.last_nominal:
         raise ValueError(f"The end date cannot be before the series' last transfer ({found.last_nominal})")
     rows = [row for pair in found.pairs for row in (pair.debit, pair.credit)]
-    # Lock the rows and check nobody linked them since the preview.
+    seen = {row.id: _as_previewed(row) for row in rows}
+    # Lock the rows and check nobody linked or changed them since they were read.
     locked = (
         await session.execute(
-            select(Transaction).where(Transaction.id.in_([row.id for row in rows])).with_for_update()
+            select(Transaction).where(Transaction.id.in_(list(seen))).with_for_update()
             .execution_options(populate_existing=True)
         )
     ).scalars().all()
-    if len(locked) != len(rows) or any(row.recurring_transaction_id is not None for row in locked):
+    if len(locked) != len(rows) or any(
+        row.recurring_transaction_id is not None or _as_previewed(row) != seen[row.id] for row in locked
+    ):
         raise ConversionConflict(STALE_SERIES)
 
     data = RecurringTransactionCreate.model_validate(

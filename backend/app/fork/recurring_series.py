@@ -26,13 +26,17 @@ from sqlalchemy import update as sql_update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.fork.models import RecurringOccurrence
+from app.fork.recurring_part_guard import refuse_overlap
 from app.fork.recurring_lifecycle import (
     DELETED,
+    MAX_LISTED,
     LifecycleConflict,
     LifecycleNotFound,
+    Occurrence,
     advance_past_handled,
     effective,
     intended_day,
+    list_occurrences,
     lock,
     nominal_dates,
 )
@@ -104,32 +108,48 @@ def move_pointer_back(rec: RecurringTransaction, floor: date) -> None:
         rec.next_occurrence = upcoming[0]
 
 
-async def chain(session: AsyncSession, rec: RecurringTransaction) -> list[RecurringTransaction]:
-    """Every part of rec's series, oldest first, rows locked (one series is small)."""
+async def chain(
+    session: AsyncSession, rec: RecurringTransaction, *, for_update: bool = True
+) -> list[RecurringTransaction]:
+    """Every part of rec's series, oldest first, rows locked unless only read (one series is small)."""
     parts = {rec.id: rec}
     frontier = {rec.id}
     while frontier:
-        found = (
-            await session.execute(
-                select(RecurringTransaction)
-                .where(
-                    RecurringTransaction.workspace_id == rec.workspace_id,
-                    or_(
-                        RecurringTransaction.predecessor_id.in_(frontier),
-                        RecurringTransaction.id.in_(
-                            [p.predecessor_id for p in parts.values() if p.id in frontier and p.predecessor_id]
-                        ),
-                    ),
-                )
-                .with_for_update()
-                .execution_options(populate_existing=True)
-            )
-        ).scalars().all()
+        query = select(RecurringTransaction).where(
+            RecurringTransaction.workspace_id == rec.workspace_id,
+            or_(
+                RecurringTransaction.predecessor_id.in_(frontier),
+                RecurringTransaction.id.in_(
+                    [p.predecessor_id for p in parts.values() if p.id in frontier and p.predecessor_id]
+                ),
+            ),
+        )
+        if for_update:
+            query = query.with_for_update().execution_options(populate_existing=True)
+        found = (await session.execute(query)).scalars().all()
         frontier = {part.id for part in found} - set(parts)
         for part in found:
             parts.setdefault(part.id, part)
     ordered = sorted(parts.values(), key=lambda part: (part.start_date, part.created_at or datetime.min))
     return ordered
+
+
+async def series_occurrences(
+    session: AsyncSession, rec: RecurringTransaction, start: date, end: date, today: date
+) -> tuple[list[RecurringTransaction], list[Occurrence]]:
+    """The occurrences of every part of rec's series in ``[start, end)``, in date order (#23).
+
+    Each carries its own part's id, amount and state, so an action on it goes to that part. A series that was
+    never split lists exactly what ``list_occurrences`` lists for it.
+    """
+    parts = await chain(session, rec, for_update=False)
+    if len(parts) == 1:
+        return parts, await list_occurrences(session, rec, start, end, today)
+    listed: list[Occurrence] = []
+    for part in parts:
+        listed.extend(await list_occurrences(session, part, start, end, today))
+    listed.sort(key=lambda item: item.nominal_date)
+    return parts, listed[:MAX_LISTED]
 
 
 def current_part(parts: list[RecurringTransaction]) -> RecurringTransaction:
@@ -394,7 +414,10 @@ async def whole_series_impact(
 ) -> Impact:
     """What "correct the whole series" does to rows still to come (they follow the new values)."""
     rec = await lock(session, workspace_id, recurring_id)
+    if rec.deleted_at is not None:
+        raise LifecycleConflict(DELETED)
     changes = update.model_dump(exclude_unset=True)
+    await refuse_overlap(session, rec, changes)
     dates_change = any(key in changes and changes[key] != getattr(rec, key) for key in DATE_FIELDS)
     impact, *_ = await classify(
         session, [rec], date.min, dates_change=dates_change, shape_change=becomes_other_shape(rec, changes)

@@ -16,9 +16,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.app_clock import app_today
+from app.core.money import bounded_money
 from app.fork import recurring_lifecycle as lifecycle
 from app.fork import recurring_series as series
 from app.fork.api.recurring_lifecycle import impact_read
+from app.fork.recurring_amounts import bounded_destination_amount
 from app.models.recurring_transaction import RecurringTransaction
 from app.schemas.recurring_transaction import RecurringTransactionUpdate
 from app.services.recurring_transaction_service import RecurringConflictError
@@ -86,6 +88,7 @@ def _target(rec: RecurringTransaction) -> dict[str, Any]:
 
 def _occurrence(item: lifecycle.Occurrence) -> dict[str, Any]:
     return {
+        "recurring_id": str(item.recurring_id),
         "nominal_date": item.nominal_date.isoformat(),
         "date": item.date.isoformat(),
         "amount": num(item.amount),
@@ -107,7 +110,9 @@ async def _state(session: AsyncSession, rec: RecurringTransaction, nominal: date
         "transaction), edited (recorded ahead with its own amount or date), skipped, removed "
         "(recorded, then its transaction was deleted), scheduled, overdue (dated today or earlier, "
         "not recorded: counts in no total until recorded) or past. Default window: three months "
-        "back to a year ahead, at most 60. Use nominal_date to act on one occurrence."
+        "back to a year ahead, at most 60. A series changed from a date on is one series in parts: "
+        "every part's occurrences are listed, each with its part's recurring_id, and `parts` lists the parts. "
+        "Act on one occurrence with its recurring_id and nominal_date."
     ),
     parameters={
         "type": "object",
@@ -128,8 +133,11 @@ async def list_recurring_occurrences(
     today = app_today()
     start = _date(from_date) or today - timedelta(days=92)
     end = (_date(to_date) or today + timedelta(days=366)) + timedelta(days=1)
-    items = await lifecycle.list_occurrences(session, rec, start, end, today)
-    return {"recurring": _target(rec), "items": [_occurrence(item) for item in items]}
+    parts, items = await series.series_occurrences(session, rec, start, end, today)
+    listed: dict[str, Any] = {"recurring": _target(rec), "items": [_occurrence(item) for item in items]}
+    if len(parts) > 1:
+        listed["parts"] = [{**_target(part), "start_date": part.start_date.isoformat()} for part in parts]
+    return listed
 
 
 @tool(
@@ -258,6 +266,9 @@ async def propose_record_occurrence(
         return {"error": lifecycle.ALREADY_HANDLED}
     try:
         new_amount, received = _decimal(amount), _decimal(destination_amount)
+        # Refused in the preview already, with the route's bounds (#43).
+        new_amount = bounded_money(new_amount) if new_amount is not None else None
+        received = bounded_destination_amount(received)
     except ValueError as exc:
         return {"error": str(exc)}
     on = _date(date) if date else None

@@ -10,8 +10,10 @@ issue #10, F-007). Example throughout: "Synthetic Laptop", 10 monthly parcels of
   number of installments (10) and the frequency. The first parcel takes the status in the form; the others are
   created pending. Over REST: `POST /api/transactions/installments`.
 - **See it**: each parcel is its own row with an `n/N` badge; the badge's tooltip gives the count and total
-  ("10 charges totaling 1500"). The Transactions page shows the current month by default, so search for the
-  purchase and widen the date range to see every parcel.
+  ("10 charges totaling 1500"). Click the badge, or "See all 10 installments" under the title of a parcel's edit
+  dialog, to list every parcel of the purchase whatever their dates: number, date, status and amount, with the
+  posted and pending totals (issue #26). Click a parcel in that list to open it. Over REST and MCP,
+  `installments_of=<any parcel id>` on the transaction list does the same.
 - **Edit the remaining parcels**: open the first parcel not paid yet, change it, and choose "This and future". A
   later parcel already posted (paid ahead) keeps its amount and its split across categories (Q25); its
   description, category, payee, notes, type and account still follow. "All installments" changes every parcel,
@@ -70,7 +72,7 @@ issue #10, F-007). Example throughout: "Synthetic Laptop", 10 monthly parcels of
   one series at a time.
 - Parcels from a bank connection (Pluggy) carry the bank's number, count, total and purchase date but no series
   id, so the screens edit and delete them one at a time (over REST `apply_to` still finds the siblings by account,
-  purchase date and count; a delete with a scope keeps them, since a synchronized row arrives marked paid). Their amount and date belong to the bank. Upstream issue #633 tracks the screen side.
+  purchase date and count; a delete with a scope finds nothing still to come, since a synchronized row arrives marked paid, so it is refused and removes nothing). Their amount and date belong to the bank. Upstream issue #633 tracks the screen side.
 
 ## Projections and the assistant
 
@@ -83,5 +85,8 @@ issue #10, F-007). Example throughout: "Synthetic Laptop", 10 monthly parcels of
   (from one parcel on, or the ones named). A posted parcel, or a pending one dated today or earlier (it may already
   be on a bill), stays; there is no "all installments" scope. A parcel that is a transfer leg, pays an invoice,
   matches a recurring bill or came from a bank is deleted on its own instead, where the preview says what else
-  changes. Listing a purchase's parcels and editing
-  them with a scope come with issue #26.
+  changes.
+- The assistant also lists a purchase's parcels (`list_transactions` with `installments_of`) and, previewed first,
+  creates a purchase in installments (`propose_create_installments`), edits it with the screen's scopes
+  (`propose_update_installments`: this, this and future, all; a posted later parcel keeps its amount) and confirms a
+  pending parcel today (`propose_post_installment`) (issue #26).

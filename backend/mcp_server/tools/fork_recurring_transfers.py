@@ -15,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.app_clock import app_today
-from app.fork import recurring_transfers, transfer_conversion
+from app.fork import recurring_part_guard, recurring_transfers, transfer_conversion
 from app.fork.api.recurring_transfers import serialize
 from app.models.account import Account
 from app.models.recurring_transaction import RecurringTransaction
@@ -274,6 +274,7 @@ async def propose_update_recurring_transfer(
         await recurring_transfers.check_update(
             session, ws_id, rec, data.model_dump(exclude_unset=True), None
         )
+        await recurring_part_guard.refuse_overlap(session, rec, data.model_dump(exclude_unset=True))
     except (ValueError, ValidationError) as exc:
         return {"error": str(exc)}
 
@@ -364,13 +365,10 @@ async def propose_convert_transfer_series(
     apply: bool = False,
 ) -> dict[str, Any]:
     ws_id = await resolve_workspace_id(session, ctx)
-    series_uuid = _uuid_or_none(series_id)
-    found = next(
-        (s for s in (await transfer_conversion.preview(session, ws_id)).series if s.series_id == series_uuid),
-        None,
-    )
-    if found is None:
-        return {"error": transfer_conversion.STALE_SERIES}
+    try:
+        found = await transfer_conversion.locate(session, ws_id, _uuid_or_none(series_id))
+    except (transfer_conversion.SeriesNotFound, transfer_conversion.ConversionConflict) as exc:
+        return {"error": str(exc)}
     parsed_end = parse_date(end_date) if end_date else None
     if open_ended and parsed_end is not None:
         return {"error": "Give an end date or open_ended, not both"}
@@ -391,7 +389,7 @@ async def propose_convert_transfer_series(
             schedule, linked = await transfer_conversion.apply(
                 session, ws_id, ctx.user_id, found.series_id, end_date=parsed_end, open_ended=open_ended
             )
-        except (ValueError, transfer_conversion.ConversionConflict) as exc:
+        except (ValueError, transfer_conversion.ConversionConflict, transfer_conversion.SeriesNotFound) as exc:
             return {**preview, "error": str(exc)}
         return {**preview, "applied": True, "id": str(schedule.id), "linked_transfers": linked}
     return preview

@@ -433,6 +433,33 @@ Decision:
 Consequence: a release whose migrations commit on their own must say so in its record, and its rollback is
 Rollback B. The custom path on v0.23.0 was tested with #25's migration files before that sync was merged.
 
+## D-024 One installment purchase is listed and written as a series, on screen and over MCP (2026-11-30, #26)
+
+A parcel showed only its `n/N` badge: the other parcels of its purchase could be found only by searching and widening
+the dates, and an assistant saw each parcel as a plain transaction. Nothing new is stored; the series is the one
+upstream already finds:
+
+- `installments_of=<any parcel id>` on `GET /api/transactions` and MCP `list_transactions` lists every parcel of
+  that purchase, posted and pending, whatever the date range, through upstream's `_get_series_transactions` (the
+  series id, or the bank's fingerprint for synchronized parcels that have none). A row that is not a parcel lists
+  itself; an id from another workspace lists nothing. Upstream's fingerprint matches account, purchase date and
+  count only; the list also matches the total and the type, as the sync does, so two bank purchases on one card the
+  same day stay apart.
+- On screen (Q42) the `n/N` badge and a "See all N installments" link under the edit dialog's title open one dialog
+  with every parcel, its date, status and amount, and the posted and pending totals; a row opens that parcel's edit
+  dialog where the page can open one (not for a viewer on Transactions, nor a row shared from another workspace).
+  The header gives the purchase's stored total and, when Securo holds fewer rows than its count (a bank purchase,
+  or parcels deleted), how many are recorded. Events from the dialog stop at the badge, so the row under it neither
+  opens nor shows its menu.
+- MCP writes go through the screen's services with the usual preview then apply: `propose_create_installments`
+  (upstream's "Repeat as installments", with #33's repeat guard on the first parcel), `propose_update_installments`
+  (the screen's This / This and future / All scopes and F-007's rule that a posted later parcel keeps its amount,
+  Q25; a parcel from a bank only with "this", as on screen, since upstream's scope would reach a purchase made the
+  same day; a split later parcel is refused in the preview, as the apply would), `propose_post_installment` (upstream's "post today"; refused for a posted or bank-synchronized parcel).
+
+Consequence: the list and the tools read the series exactly as the edit and delete scopes find it, so what the
+dialog shows is what a scoped edit or delete reaches.
+
 ## D-025 Paying off an installment purchase: one parcel carries the payment, the parcels still to come go (2026-11-30, #27)
 
 Paying off early took two steps by hand (delete the later parcels, then edit the one that carries the payment). One

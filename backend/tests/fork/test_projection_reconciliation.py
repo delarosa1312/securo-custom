@@ -51,8 +51,9 @@ MOVES: dict[str, list[tuple[date, str, str]]] = {
     "foreign_rate_moved": [(D(2026, 9, 1), "500", "usd"), (D(2026, 11, 20), "100", "usd"), (D(2026, 11, 25), "-60", "usd")],
     # Not in the balance yet: counted from tomorrow, the first projected day.
     "pending_overdue_and_today": [(D(2026, 11, 21), "-50", "checking"), (D(2026, 11, 21), "-20", "checking")],
-    # The provider's 300 holds its own pending 15; our recurring placeholder of 25 is not in it.
-    "connected_pending": [(D(2026, 9, 1), "300", "bank"), (D(2026, 11, 21), "-25", "bank")],
+    # The provider's 300 holds its own pending 15; our recurring placeholder of 25, dated before today, moves no
+    # projection either (#39: the bank's own row for it is usually in that figure).
+    "connected_pending": [(D(2026, 9, 1), "300", "bank")],
     "month_edges": [
         (D(2026, 11, 30), "-20", "checking"), (D(2026, 11, 30), "-5", "checking"),
         (D(2026, 12, 1), "-10", "checking"), (D(2026, 12, 1), "-7", "checking"), (D(2026, 12, 30), "-20", "checking"),
