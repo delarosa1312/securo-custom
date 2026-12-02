@@ -49,8 +49,12 @@ export function useLifecycleActions({
   })
 
   const handle = (rt: LifecycleRecurring, action: RowAction) => {
-    // The row may show the series' state (#70): the form edits the stored part.
-    if (action === 'edit') onEdit(schedules.find((stored) => stored.id === rt.id) ?? rt)
+    // The row shows the series' state (#70): the form edits the stored part, with the series' activity, which
+    // it sends back on every save (the part's own could pause the series).
+    if (action === 'edit') {
+      const stored = schedules.find((other) => other.id === rt.id)
+      onEdit(stored ? { ...stored, is_active: rt.is_active } : rt)
+    }
     else if (action === 'occurrences') setOccurrencesOf(rt)
     else if (action === 'pause' || action === 'resume') setActive.mutate({ rt, active: action === 'resume' })
     else setSeries({ rt, action })

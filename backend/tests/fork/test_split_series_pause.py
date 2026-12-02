@@ -320,3 +320,37 @@ async def test_end_before_the_change_on_a_transfer_schedule(session, test_user, 
     await series.end_series(session, test_workspace.id, later, month_day(1, 20), delete_scheduled=True, preview=False)
     rows = await linked_rows(session, [earlier, later])
     assert [(row.date, row.type) for row in rows] == [(month_day(1, 10), "debit"), (month_day(1, 10), "credit")]
+
+
+@pytest.mark.asyncio
+async def test_the_edit_form_sending_the_series_activity_back_changes_nothing(
+    client, auth_headers, session, test_user, test_workspace
+):
+    """Re-check #70: after an End before the change the form sends is_active true (the row's) with any edit."""
+    earlier, later = await _split(session, test_user, test_workspace)
+    await series.end_series(session, test_workspace.id, later, month_day(2, 20), delete_scheduled=True, preview=False)
+    r = await client.patch(
+        f"/api/recurring-transactions/{later}", json={"description": "Synthetic Rent", "is_active": True},
+        headers=auth_headers,
+    )
+    assert r.status_code == 200, r.text
+    assert [a for a, _ in await _flags(session, earlier, later)] == [True, False]
+
+
+@pytest.mark.asyncio
+async def test_clearing_the_end_and_resuming_in_one_save(client, auth_headers, ext_ctx, session, test_user, test_workspace):
+    """Re-check #70: an ended current part resumes when the same save clears its end, as a plain series does."""
+    earlier, later = await _split(session, test_user, test_workspace)
+    await recurring_transaction_service.generate_pending(
+        session, test_user.id, up_to=month_day(4, 10), workspace_id=test_workspace.id
+    )
+    await series.end_series(session, test_workspace.id, later, month_day(4, 20), delete_scheduled=True, preview=False)
+    assert await _flags(session, later) == [(False, month_day(4, 20))]
+    tool = REGISTRY["propose_update_recurring_transaction"].handler
+    preview = await tool(session=session, ctx=ext_ctx, recurring_id=str(later), clear_end_date=True, is_active=True)
+    assert [(p["id"], p["becomes_active"]) for p in preview["series_parts"]] == [(str(later), True)]
+    r = await client.patch(
+        f"/api/recurring-transactions/{later}", json={"end_date": None, "is_active": True}, headers=auth_headers
+    )
+    assert r.status_code == 200 and r.json()["is_active"] is True, r.text
+    assert await _flags(session, earlier, later) == [(False, month_day(3, 9)), (True, None)]

@@ -91,3 +91,13 @@ describe('The list row of a split series', () => {
     expect(seriesView(plain, [plain])).toBe(plain)
   })
 })
+
+describe('An ended split series', () => {
+  it('shows the values of the last part with occurrences, not the cancelled ones', () => {
+    const ended = part('rec-b', 1600, '2099-01-10', { predecessor_id: 'rec-a', end_date: '2098-03-20', is_active: false, frequency: 'yearly' })
+    const finished = part('rec-a', 1500, '2098-01-10', { end_date: '2098-03-20', is_active: false, next_occurrence: '2098-04-10' })
+    expect(seriesView(ended, [finished, ended])).toMatchObject({
+      id: 'rec-b', is_active: false, amount: 1500, frequency: 'monthly', next_occurrence: '2098-04-10',
+    })
+  })
+})

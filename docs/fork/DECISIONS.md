@@ -580,11 +580,13 @@ whole-series pause and resume, and End before the change date.
   start or today (its default never cancels a change to come), and names the first values a date cancels.
 - **The list row** of a split series stays its current part (every action goes there) but reads as the series:
   Active while any part runs, the earliest next occurrence of a running part, and after an End before a change date
-  the amount of the part that still runs. Edit opens the stored current part.
+  the values of the part that still runs. Edit opens the stored current part with the series' activity (the form
+  sends it back on every save). After an End before a change, Edit still opens the current part, whose values no
+  longer run (a known limit: the running part's values are corrected before ending).
 - **Not done:** an End cannot be undone on a split series (the earlier part's shortened end is refused by #58, as an
   End of a plain series is undone only by editing its end date); "change from a date" recreates the later values.
 
 Options weighed: pausing only the earlier part through a second request from the screen (MCP and REST clients would
 still leave it running), a "paused" column per series (a migration for state the parts already hold), deleting the
 later parts on End (a deletion of a schedule the user did not ask for). Existing series paused before this keep their
-rows as they are: nothing is repaired automatically; Resume then Pause brings every part in line.
+rows as they are: nothing is repaired automatically; such a series now reads Active and Pause stops every part.

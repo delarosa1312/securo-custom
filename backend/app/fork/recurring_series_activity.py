@@ -12,6 +12,7 @@ and no state column is needed. A series that was never split is left to upstream
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date
 from typing import Any, Mapping, Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,12 +26,17 @@ class PartActivity:
     active: bool
 
 
-def has_occurrences_left(part: RecurringTransaction) -> bool:
-    return part.end_date is None or part.next_occurrence <= part.end_date
+_KEEP = object()
+
+
+def has_occurrences_left(part: RecurringTransaction, end_date: Any = _KEEP) -> bool:
+    """``end_date``: the end an update is about to set (clearing it and resuming is one save)."""
+    end = part.end_date if end_date is _KEEP else end_date
+    return end is None or part.next_occurrence <= end
 
 
 async def plan(
-    session: AsyncSession, rec: RecurringTransaction, active: bool, *, for_update: bool
+    session: AsyncSession, rec: RecurringTransaction, active: bool, *, for_update: bool, end_date: Any = _KEEP
 ) -> Optional[list[PartActivity]]:
     """Every part whose activity a pause or resume of ``rec`` sets, rec included; None unless rec is the
     current part of a split series (a part with no predecessor is never split, or an earlier part whose
@@ -46,11 +52,12 @@ async def plan(
     # no occurrence left while the earlier one runs.
     if active == any(part.is_active for part in parts):
         return []
-    return [
-        PartActivity(part, active and has_occurrences_left(part))
-        for part in parts
-        if bool(part.is_active) != (active and has_occurrences_left(part)) or part.id == rec.id
-    ]
+    items = []
+    for part in parts:
+        target = active and has_occurrences_left(part, end_date if part.id == rec.id else _KEEP)
+        if bool(part.is_active) != target or part.id == rec.id:
+            items.append(PartActivity(part, target))
+    return items
 
 
 async def follow(session: AsyncSession, rec: RecurringTransaction, changes: dict[str, Any]) -> None:
@@ -61,7 +68,8 @@ async def follow(session: AsyncSession, rec: RecurringTransaction, changes: dict
     value = changes.get("is_active")
     if value is None:
         return
-    items = await plan(session, rec, bool(value), for_update=True)
+    end = changes.get("end_date", _KEEP)
+    items = await plan(session, rec, bool(value), for_update=True, end_date=end)
     if items is None:
         return
     for item in items:
@@ -69,7 +77,7 @@ async def follow(session: AsyncSession, rec: RecurringTransaction, changes: dict
             changes["is_active"] = item.active
         else:
             item.part.is_active = item.active
-    if value and not has_occurrences_left(rec):
+    if value and not has_occurrences_left(rec, end):
         changes["is_active"] = False
 
 
@@ -78,7 +86,10 @@ async def preview(session: AsyncSession, rec: RecurringTransaction, changes: Map
     value = changes.get("is_active")
     if value is None:
         return []
-    items = await plan(session, rec, bool(value), for_update=False)
+    end = changes.get("end_date", _KEEP)
+    if isinstance(end, str):  # MCP previews carry dates as ISO strings
+        end = date.fromisoformat(end)
+    items = await plan(session, rec, bool(value), for_update=False, end_date=end)
     if not items:
         return []
     items.sort(key=lambda item: item.part.id != rec.id)
