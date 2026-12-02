@@ -41,15 +41,27 @@ const unchangedReads = (savingsId: string) => [
 // Upstream's net-worth report reads accounts without ORDER BY, so any account update (a rename too) can reorder
 // its lists; compare that report as multisets, every value still checked.
 const ORDER_FREE = '/api/reports/net-worth'
+const byJson = (a: unknown, b: unknown) => JSON.stringify(a).localeCompare(JSON.stringify(b))
 function canonical(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(canonical).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))
+  if (Array.isArray(value)) return value.map(canonical).sort(byJson)
   if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, canonical(v)]))
+  return value
+}
+// Upstream does not promise an order for the income and expense composition (#35): those lists are compared sorted
+// on both sides, so a missing, extra or changed item still fails; every other list keeps its order.
+function sortedCompositions(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sortedCompositions)
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [
+      k, k === 'composition' && Array.isArray(v) ? v.map(sortedCompositions).sort(byJson) : sortedCompositions(v),
+    ]))
+  }
   return value
 }
 function expectSameReads(actual: Record<string, unknown>, expected: Record<string, unknown>) {
   for (const [path, body] of Object.entries(expected)) {
     if (path === ORDER_FREE) expect(canonical(actual[path]), path).toEqual(canonical(body))
-    else expect(actual[path], path).toEqual(body)
+    else expect(sortedCompositions(actual[path]), path).toEqual(sortedCompositions(body))
   }
 }
 
@@ -173,4 +185,19 @@ test('Available balance setting: screen, REST and MCP', async ({ page }) => {
   await page.goto('/')
   await expect(headline(page)).toBeVisible()
   expect(digits(await headline(page).textContent())).toBe(cents(checking + savings))
+})
+
+test('Composition is compared in any order, never loosely (#35)', () => {
+  const item = (key: string, value: number) => ({ key, label: key, value, color: '#000', group: 'expenses' })
+  const read = (composition: unknown[]) => ({
+    '/api/reports/income-expenses': { summary: { primary_value: 1 }, trend: [{ date: '2026-11', composition }], composition },
+  })
+  const before = read([item('food', 10), item('rent', 20)])
+  expectSameReads(read([item('rent', 20), item('food', 10)]), before)
+  for (const changed of [[item('food', 10)], [item('food', 10), item('rent', 20), item('fuel', 5)], [item('food', 10), item('rent', 21)]]) {
+    expect(() => expectSameReads(read(changed), before)).toThrow()
+  }
+  // Other lists keep their order.
+  const trend = (dates: string[]) => ({ '/api/reports/cash-flow': { trend: dates.map((date) => ({ date })) } })
+  expect(() => expectSameReads(trend(['2026-12', '2026-11']), trend(['2026-11', '2026-12']))).toThrow()
 })
