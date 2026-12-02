@@ -79,6 +79,7 @@ from app.services import (
 )
 from mcp_server.auth import CallContext
 from mcp_server.registry import tool
+from mcp_server.tools.fork_end_date import CLEAR_END_DATE_FIELD, refuse_end_date_and_clear  # fork #36
 from mcp_server.tools._helpers import (
     like_literal,
     num,
@@ -1281,6 +1282,7 @@ async def propose_create_recurring_transaction(
             },
             "day_of_month": {"type": "integer", "minimum": 1, "maximum": 31},
             "end_date": {"type": "string", "format": "date"},
+            "clear_end_date": CLEAR_END_DATE_FIELD,  # fork #36
             "category_id": {"type": "string", "format": "uuid"},
             "is_active": {"type": "boolean"},
             "apply": _APPLY_FIELD,
@@ -1302,10 +1304,13 @@ async def propose_update_recurring_transaction(
     weekend_adjustment: str | None = None,
     day_of_month: int | None = None,
     end_date: str | None = None,
+    clear_end_date: bool = False,  # fork #36
     category_id: str | None = None,
     is_active: bool | None = None,
     apply: bool = False,
 ) -> dict[str, Any]:
+    if refused := refuse_end_date_and_clear(end_date, clear_end_date):  # fork #36
+        return refused
     ws_id = await resolve_workspace_id(session, ctx)
     rid = parse_uuid(recurring_id)
     rt = (
@@ -1344,6 +1349,8 @@ async def propose_update_recurring_transaction(
     if end_date is not None:
         parsed_end = parse_date(end_date)
         changes["end_date"] = parsed_end.isoformat() if parsed_end else None
+    if clear_end_date and rt.end_date is not None:  # fork #36: no end date, nothing to remove
+        changes["end_date"] = None
     if cat is not None:
         changes["category_id"] = str(cat.id)
     if is_active is not None:
@@ -1362,6 +1369,7 @@ async def propose_update_recurring_transaction(
             "frequency": rt.frequency,
             "weekend_adjustment": rt.weekend_adjustment,
             "day_of_month": rt.day_of_month,
+            "end_date": rt.end_date.isoformat() if rt.end_date else None,  # fork #36
             "is_active": bool(getattr(rt, "is_active", True)),
         },
         "changes": changes,
