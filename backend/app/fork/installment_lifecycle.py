@@ -27,6 +27,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.fork import installment_recognition
 from app.models.transaction import Transaction
 
 logger = logging.getLogger(__name__)
@@ -107,7 +108,9 @@ async def series_to_resync(
             Transaction.source == "sync",
         )
     )
-    return ids - set(synced.scalars().all())
+    left = ids - set(synced.scalars().all())
+    # A series recognized from imported rows keeps the count and total the export named (#28), as a bank's does.
+    return left - await installment_recognition.recognized_among(session, left)
 
 
 async def resync_after_delete(

@@ -1,0 +1,119 @@
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { ChevronDown, ChevronRight } from 'lucide-react'
+
+import { Button } from '@/components/ui/button'
+import { useDateLocale, useDisplayLocale } from '@/hooks/use-display-locale'
+import { usePrivacyMode } from '@/hooks/use-privacy-mode'
+import { formatCurrency } from '@/lib/format'
+import { showDate } from '@/fork/recurring-lifecycle/format'
+
+import { showMonth } from './format'
+import type { Candidate } from './types'
+
+const KEY = 'fork.installmentRecognition'
+
+/** One candidate purchase: the count the export names, what is recorded, what comes after the last recorded parcel
+ * and what it adds up to, kept apart (Matheus, #28). Apply asks once more before it writes. */
+export function CandidateCard({
+  candidate, asOf, canWrite, busy, onApply,
+}: { candidate: Candidate; asOf: string; canWrite: boolean; busy: boolean; onApply: (ids: string[]) => void }) {
+  const { t } = useTranslation()
+  const locale = useDisplayLocale()
+  const dateLocale = useDateLocale()
+  const { mask } = usePrivacyMode()
+  const [open, setOpen] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+  const c = candidate
+  const money = (value: string) => mask(formatCurrency(Number(value), c.currency, locale))
+  const ids = c.apply_body?.transaction_ids ?? []
+  const lastPassed = c.remaining_count > 0 && c.last_expected < asOf
+  const range = c.first_number === c.last_number ? `${c.last_number}` : t(`${KEY}.range`, { from: c.first_number, to: c.last_number })
+
+  return (
+    <li className="rounded-lg border p-3 space-y-2" data-testid="recognition-candidate">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="font-medium truncate">{c.description}</div>
+          <div className="text-xs text-muted-foreground">
+            {[c.account, t(c.type === 'credit' ? `${KEY}.credit` : `${KEY}.debit`)].filter(Boolean).join(' · ')}
+          </div>
+        </div>
+        {canWrite && !c.refusal && !confirming && (
+          <Button size="sm" onClick={() => setConfirming(true)} disabled={busy}>{t(`${KEY}.apply`)}</Button>
+        )}
+      </div>
+
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+        <dt className="text-muted-foreground">{t(`${KEY}.originalCount`)}</dt>
+        <dd>{t(`${KEY}.installments`, { count: c.total_installments })}</dd>
+        <dt className="text-muted-foreground">{t(`${KEY}.recorded`)}</dt>
+        <dd>
+          {t(`${KEY}.recordedValue`, { count: c.recorded_count, range, amount: money(c.recorded_amount) })}
+          {c.missing_before_last.length > 0 && (
+            <div className="text-xs text-muted-foreground">
+              {t(`${KEY}.notRecorded`, { count: c.missing_before_last.length, numbers: c.missing_before_last.join(', ') })}
+            </div>
+          )}
+        </dd>
+        <dt className="text-muted-foreground">{t(`${KEY}.remaining`)}</dt>
+        <dd data-testid="recognition-remaining">
+          {c.remaining_count === 0
+            ? t(`${KEY}.remainingNone`)
+            : t(`${KEY}.remainingValue`, {
+              count: c.remaining_count, last: `${c.last_number}/${c.total_installments}`, amount: money(c.remaining_amount),
+            })}
+          {c.remaining_count > 0 && (
+            <div className="text-xs text-muted-foreground">
+              {t(lastPassed ? `${KEY}.lastPassed` : `${KEY}.lastExpected`, { month: showMonth(c.last_expected, dateLocale) })}
+            </div>
+          )}
+        </dd>
+        <dt className="text-muted-foreground">{t(`${KEY}.total`)}</dt>
+        <dd>{c.total_is_estimate ? t(`${KEY}.totalEstimated`, { amount: money(c.estimated_total) }) : money(c.estimated_total)}</dd>
+      </dl>
+
+      {c.duplicates.map((d) => (
+        <p key={d.id} role="alert" className="text-xs text-amber-700 dark:text-amber-300">
+          {t(`${KEY}.duplicate`, {
+            parcel: `${d.installment_number}/${c.total_installments}`,
+            description: d.existing_description,
+            date: showDate(d.existing_date, dateLocale, true),
+          })}
+        </p>
+      ))}
+
+      <button
+        type="button"
+        className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
+        {open ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+        {t(`${KEY}.rows`, { count: c.parcels.length })}
+      </button>
+      {open && (
+        <ul className="text-xs space-y-0.5" aria-label={t(`${KEY}.rowsLabel`)}>
+          {c.parcels.map((p) => (
+            <li key={p.id} className="flex justify-between gap-3">
+              <span className="truncate">
+                {`${p.installment_number}/${c.total_installments} · ${showDate(p.date, dateLocale, true)} · ${p.description}`}
+              </span>
+              <span className="tabular-nums shrink-0">{money(p.amount)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {confirming && (
+        <div className="rounded-md bg-muted/50 p-2 text-sm space-y-2" data-testid="recognition-confirm">
+          <p>{t(`${KEY}.confirm`, { count: ids.length, range, total: c.total_installments })}</p>
+          <div className="flex gap-2 justify-end">
+            <Button size="sm" variant="outline" onClick={() => setConfirming(false)} disabled={busy}>{t(`${KEY}.cancel`)}</Button>
+            <Button size="sm" onClick={() => onApply(ids)} disabled={busy}>{t(`${KEY}.confirmApply`)}</Button>
+          </div>
+        </div>
+      )}
+    </li>
+  )
+}

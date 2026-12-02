@@ -31,6 +31,7 @@ from app.core.money import (
     check_zero_rate,
 )
 from app.fork import installment_lifecycle as fork_installments
+from app.fork import installment_recognition as fork_installment_recognition  # fork #28
 from app.core.shared_scope import (
     in_bound_workspace,
     invited_group_member_ids,
@@ -2154,6 +2155,8 @@ async def _resync_installment_series_total(
     must preserve the stored total even when a synced row retains a series id.
     """
     if tx.installment_series_id is None:
+        return
+    if await fork_installment_recognition.keeps_own_figures(session, tx.installment_series_id):  # fork #28
         return
     result = await session.execute(
         select(Transaction).where(

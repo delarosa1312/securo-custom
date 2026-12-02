@@ -62,8 +62,30 @@ issue #10, F-007). Example throughout: "Synthetic Laptop", 10 monthly parcels of
 
 - CSV, OFX, QIF and CAMT imports store no installment data: a marker such as "PARC 03/10" stays in the
   description and the row is an ordinary transaction. Rows brought over by the migration keep the number only as a
-  note line (`Parcela (...): 3/10`). Nothing converts them; issue #28 proposes a preview-first recognition applied
-  one series at a time.
+  note line (`Parcela (...): 3/10`). Nothing converts them on its own.
+- **Recognize installments** (issue #28), on the Import page beside the title, lists purchases found in those
+  markers: "PARC 03/10", "PARC03/10", "Parcela 2 de 6", "Parcela 2/6", the migration's note line, and a bare
+  "3/10" at the end of the description only when two or more rows a month apart carry it. Rows of one account, one
+  purchase text (without the marker), one count, type and currency, about a month apart per parcel and with
+  amounts within 5% (at least 1.00), make one purchase. Each shows apart:
+  - **Original count**: the count the export names (10);
+  - **Recorded**: the parcels in Securo and what they add up to (3 parcels, 3 to 5, 135.00), and which earlier
+    ones are not in Securo (1 and 2);
+  - **Still to come**: the parcels after the last one recorded and what they add up to at its amount (5 parcels
+    after 5/10, 225.00), with the month the last one is expected; when that month has passed it says the rest may
+    be paid already and not imported;
+  - **Purchase total**: the recorded parcels plus the missing ones at the last parcel's amount (450.00, marked
+    estimated when parcels are missing).
+- **Apply** asks once more, then sets the parcel number, the count, the total and a new series id on exactly those
+  rows. Their description, amount, date, status and notes never change, and no row is created. The rows then show
+  the `n/N` badge and take "This and future" like a series made in Securo. A recognized series keeps the count and
+  total it was given, as a bank's does: deleting a parcel or editing an amount does not shrink them to the rows
+  recorded. **Undo** (under "Recognized here") clears what Apply set, and the rows show in the list again.
+- Never listed: rows already in a series or with a parcel number, rows from a bank connection, transfers and rows
+  without a marker. A purchase that repeats a parcel already in Securo (same account, count, number and amount
+  within 10 days, for example a bank's) is shown with that parcel and cannot be applied, so nothing is counted
+  twice. An assistant uses `propose_recognize_installments`: the same list, then one purchase at a time with its
+  `transaction_ids`, or `undo_series_id`.
 - Parcels from a bank connection (Pluggy) carry the bank's number, count, total and purchase date but no series
   id, so the screens edit and delete them one at a time (over REST `apply_to` still finds the siblings by account,
   purchase date and count; a delete with a scope keeps them, since a synchronized row arrives marked paid). Their amount and date belong to the bank. Upstream issue #633 tracks the screen side.

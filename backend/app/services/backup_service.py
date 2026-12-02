@@ -60,6 +60,7 @@ from app.models.reconciliation import (
 )
 from app.fork.models import RecurringOccurrence  # fork F-005
 from app.fork.models import ForecastCategoryExclusion, ForecastSettings, ForecastTransactionExclusion  # fork F-003
+from app.fork.models import RecognizedInstallmentSeries  # fork #28: series recognized from imported rows
 from app.fork.recurring_series import predecessors_first  # fork F-005
 from app.models.recurring_transaction import RecurringTransaction
 from app.models.recurring_transaction_category_line import RecurringTransactionCategoryLine
@@ -174,6 +175,7 @@ RESTORE_ORDER: list[str] = [
     "transactions",
     "recurring_occurrences",  # fork F-005: skipped and individually edited occurrences
     "forecast_transaction_exclusions",  # fork F-003: estimate settings and exclusions
+    "recognized_installment_series",  # fork #28: series recognized from imported rows
     "transaction_category_lines",
     "mortgage_payment_allocations",
     "transaction_splits",
@@ -228,6 +230,7 @@ MODEL_SPECS: dict[str, EntitySpec] = {
     "forecast_settings": EntitySpec("forecast_settings", ForecastSettings),  # fork F-003: estimate settings and exclusions
     "forecast_category_exclusions": EntitySpec("forecast_category_exclusions", ForecastCategoryExclusion),  # fork F-003: estimate settings and exclusions
     "forecast_transaction_exclusions": EntitySpec("forecast_transaction_exclusions", ForecastTransactionExclusion),  # fork F-003: estimate settings and exclusions
+    "recognized_installment_series": EntitySpec("recognized_installment_series", RecognizedInstallmentSeries),  # fork #28: series recognized from imported rows
     "transaction_category_lines": EntitySpec(
         "transaction_category_lines", TransactionCategoryLine
     ),
@@ -338,6 +341,7 @@ DATA_NAMES = [
     "transactions",
     "recurring_occurrences",  # fork F-005: skipped and individually edited occurrences
     "forecast_transaction_exclusions",  # fork F-003: estimate settings and exclusions
+    "recognized_installment_series",  # fork #28: series recognized from imported rows
     "forecast_settings",  # fork F-003: estimate settings and exclusions
     "forecast_category_exclusions",  # fork F-003: estimate settings and exclusions
     "transaction_category_lines",
@@ -1678,6 +1682,7 @@ async def _clear_workspace_entities(
         "transaction_splits",
         "mortgage_payment_allocations",
         "transaction_category_lines",
+        "recognized_installment_series",  # fork #28: series recognized from imported rows
         "forecast_transaction_exclusions",  # fork F-003: estimate settings and exclusions
         "forecast_category_exclusions",  # fork F-003: estimate settings and exclusions
         "forecast_settings",  # fork F-003: estimate settings and exclusions

@@ -1,0 +1,73 @@
+import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
+
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { useWorkspace } from '@/contexts/workspace-context'
+
+import '@/fork/i18n'
+
+import { applyRecognition, undoRecognition, useRecognition, useRecognitionWrite } from './api'
+import { CandidateCard } from './candidate-card'
+import { refusalStatus } from './format'
+import { RecognizedList } from './recognized-list'
+
+const KEY = 'fork.installmentRecognition'
+
+/** #28: candidate installment purchases among imported rows. Nothing is written until one is applied, on its own. */
+export function RecognitionDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const { t } = useTranslation()
+  const { canWrite } = useWorkspace()
+  const preview = useRecognition(open)
+  const apply = useRecognitionWrite(applyRecognition)
+  const undo = useRecognitionWrite(undoRecognition)
+  const busy = apply.isPending || undo.isPending
+  const data = preview.data
+
+  const refused = (error: unknown) =>
+    toast.error(t(refusalStatus(error) === 409 ? `${KEY}.changed` : `${KEY}.failed`))
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-2xl max-h-[85vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{t(`${KEY}.title`)}</DialogTitle>
+          <DialogDescription>{t(`${KEY}.description`)}</DialogDescription>
+        </DialogHeader>
+        {preview.isLoading && <p className="text-sm text-muted-foreground">{t(`${KEY}.loading`)}</p>}
+        {preview.isError && <p role="alert" className="text-sm text-destructive">{t(`${KEY}.failed`)}</p>}
+        {data && (
+          <div className="space-y-4">
+            {data.candidates.length === 0 ? (
+              <p className="text-sm text-muted-foreground" data-testid="recognition-empty">{t(`${KEY}.empty`)}</p>
+            ) : (
+              <ul className="space-y-3" aria-label={t(`${KEY}.candidatesLabel`)}>
+                {data.candidates.map((c) => (
+                  <CandidateCard
+                    key={c.parcels[0].id}
+                    candidate={c}
+                    asOf={data.as_of}
+                    canWrite={canWrite}
+                    busy={busy}
+                    onApply={(ids) => apply.mutate(ids, {
+                      onSuccess: () => toast.success(t(`${KEY}.applied`)),
+                      onError: refused,
+                    })}
+                  />
+                ))}
+              </ul>
+            )}
+            <RecognizedList
+              series={data.recognized}
+              canWrite={canWrite}
+              busy={busy}
+              onUndo={(id) => undo.mutate(id, {
+                onSuccess: () => toast.success(t(`${KEY}.undone`)),
+                onError: refused,
+              })}
+            />
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}

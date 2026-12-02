@@ -432,3 +432,31 @@ Decision:
 
 Consequence: a release whose migrations commit on their own must say so in its record, and its rollback is
 Rollback B. The custom path on v0.23.0 was tested with #25's migration files before that sync was merged.
+
+## D-026 Imported installments: recognized from their markers, preview first, applied one purchase at a time (2026-12-02, #28)
+
+Rows from a file import or the migration keep their parcel only in the text ("PARC 03/10", a note
+`Parcela (...): 3/10`). Matheus's rules (phase 4): preview first, never duplicate, never rewrite history, an explicit
+confirmation per series; the screen tells apart the original count, the parcels still to come and the obligation.
+
+- **Markers**: a keyword ("PARC 03/10", "PARC03/10", "Parcela 2 de 6", "Parcela 2/6") or the migration's note line
+  names a parcel on its own; a bare "3/10" ending the description could be a date or a size, so it counts only in a
+  run of two or more rows. Count from 2 to 72, number from 1 to the count.
+- **One purchase**: same account, description without the marker (case ignored), count, type and currency; each
+  parcel 20 to 40 days per number after the previous one, amount within 5% (at least 1.00). Two purchases of the
+  same store and count at other amounts stay apart.
+- **Never proposed**: rows with a series id or a parcel number, `source = sync`, transfers, rows without a marker.
+- **Never duplicate**: no row is ever created; a run that repeats a parcel Securo already holds (same account, count
+  and number, amount within 0.01, date within 10 days) is shown with it and refused on apply.
+- **Apply** (REST `POST /api/installments/recognition/apply`, MCP `propose_recognize_installments`): the rows asked
+  for are locked, the candidates are found again, and exactly that set must still be one candidate; any change
+  refuses with nothing written. It sets `installment_number`, `total_installments`, `installment_total_amount`
+  (recorded parcels plus the missing ones at the last parcel's amount) and a new `installment_series_id`. No other
+  field changes. `installment_purchase_date` stays empty: the export does not give it.
+- **A recognized series keeps its figures**: a fork table (`recognized_installment_series`, migration `f005`) lists
+  the series applied here. Upstream's amount resync and F-007's resync after a delete leave them alone, as they do
+  a bank's: the export's count includes parcels never imported. Undo clears the four fields and the record.
+
+Consequence: recognition writes only the installment fields of rows the user picked, and Undo returns them to what
+they were. Not done: an import-time column mapping for installment fields (the issue's optional idea).
+

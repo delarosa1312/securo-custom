@@ -1,0 +1,83 @@
+"""Fork #28 MCP tool: recognize installment purchases among imported rows, preview first, one series at a time.
+
+The same preview, apply and undo as the REST routes (`app/fork/installment_recognition.py`).
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.fork import installment_recognition as recognition
+from mcp_server.auth import CallContext
+from mcp_server.registry import tool
+from mcp_server.tools._helpers import resolve_workspace_id
+from mcp_server.tools.fork_transaction_delete import _plain, _uuid
+from mcp_server.tools.proposals import _APPLY_FIELD, _PROPOSAL_PREFACE, _can_apply
+
+_ID = {"type": "string", "format": "uuid"}
+
+
+@tool(
+    name="propose_recognize_installments",
+    description=_PROPOSAL_PREFACE
+    + (
+        "Find installment purchases among imported rows whose description or note carries the parcel "
+        "(\"PARC 03/10\", \"Parcela 2 de 6\", a note line \"Parcela (...): 3/10\"), as the Recognize installments "
+        "screen does. Without transaction_ids it lists every candidate (rows of one account, one purchase text "
+        "and one count, a month apart) with the count the export names, the parcels recorded, the parcels "
+        "after the last recorded and what they add up to, and the series recognized so far. Nothing is ever "
+        "converted on its own: to apply one candidate call again with apply=true and transaction_ids set to "
+        "that candidate's apply_body.transaction_ids; only the installment fields and a series id are set on "
+        "exactly those rows. To undo a recognized series pass undo_series_id with apply=true. Rows already "
+        "in a series, synchronized rows and rows without a marker are never proposed."
+    ),
+    parameters={
+        "type": "object",
+        "properties": {
+            "transaction_ids": {"type": "array", "items": _ID, "minItems": 1},
+            "undo_series_id": _ID,
+            "apply": _APPLY_FIELD,
+        },
+        "additionalProperties": False,
+    },
+    is_proposal=True,
+    tags=["propose", "transactions"],
+)
+async def propose_recognize_installments(
+    *,
+    session: AsyncSession,
+    ctx: CallContext,
+    transaction_ids: list[str] | None = None,
+    undo_series_id: str | None = None,
+    apply: bool = False,
+) -> dict[str, Any]:
+    ws_id = await resolve_workspace_id(session, ctx)
+    found = _plain(await recognition.preview(session, ws_id))
+    if transaction_ids is not None and undo_series_id is not None:
+        return {"error": "Pass transaction_ids to apply a candidate or undo_series_id to undo, not both"}
+    if undo_series_id is not None:
+        series_id = _uuid(undo_series_id)
+        target = next((s for s in found["recognized"] if s["series_id"] == str(series_id)), None)
+        if series_id is None or target is None:
+            return {"error": recognition.NOT_RECOGNIZED}
+        if not _can_apply(ctx, apply is True):
+            return {"undo": target}
+        try:
+            return await recognition.undo(session, ws_id, series_id)
+        except ValueError as exc:
+            return {"undo": target, "error": str(exc)}
+    if transaction_ids is None:
+        return found
+    ids = [_uuid(value) for value in transaction_ids]
+    wanted = {str(value) for value in ids if value is not None}
+    candidate = next((c for c in found["candidates"] if set(c["apply_body"]["transaction_ids"]) == wanted), None)
+    if None in ids or candidate is None or len(wanted) != len(ids):
+        return {"error": recognition.CHANGED}
+    if not _can_apply(ctx, apply is True):
+        return {"candidate": candidate, "apply_endpoint": recognition.APPLY_ENDPOINT}
+    try:
+        return _plain(await recognition.apply(session, ws_id, [value for value in ids if value is not None]))
+    except ValueError as exc:
+        return {"candidate": candidate, "error": str(exc)}
