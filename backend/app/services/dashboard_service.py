@@ -1999,6 +1999,7 @@ async def _accrual_straddle_adjustment(
             and_(
                 Account.connection_id.is_not(None),
                 Transaction.status == "pending",
+                Transaction.source != "recurring",  # fork #39: our placeholder is not in the bank's figure
             ),
         )
         if cutoff >= today
@@ -2444,7 +2445,7 @@ async def get_balance_history(
                     and tx.account.connection_id
                     and tx.status == "pending"
                     and tx.date <= today
-                    and _balance_history_tx_date(tx, accounting_mode) <= today
+                    and (_balance_history_tx_date(tx, accounting_mode) <= today or tx.source == "recurring")  # fork #39
                 ):
                     continue
                 current_start += await _signed_forecast_amount_primary(
@@ -2477,7 +2478,7 @@ async def get_balance_history(
                 and tx.account.connection_id
                 and tx.status == "pending"
                 and tx.date <= today
-                and _balance_history_tx_date(tx, accounting_mode) <= today
+                and (_balance_history_tx_date(tx, accounting_mode) <= today or tx.source == "recurring")  # fork #39
             ):
                 continue
             converted, _ = await rates.convert(

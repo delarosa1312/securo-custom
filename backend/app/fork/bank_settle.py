@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal, InvalidOperation
-from typing import Optional
+from typing import Callable, Optional
 
 from app.providers.base import TransactionData
 from app.services.credit_card_service import apply_effective_date
@@ -80,7 +80,10 @@ def _back_to_purchase(previous_raw: dict, new_raw) -> bool:
 def take_bank_date(provider, transaction, txn_data, account, payee_source: str) -> None:
     """The bank's new date for a pending synced row it sends again under its own id. Must run before
     `_merge_sync_metadata`, while ``raw_data`` still holds the payload the bank sent last."""
-    if transaction.source != "sync" or transaction.status != "pending":
+    from app.providers.pluggy import PluggyProvider
+
+    # Pluggy only (#39's decision): other providers keep upstream's dates.
+    if not isinstance(provider, PluggyProvider) or transaction.source != "sync" or transaction.status != "pending":
         return
     if txn_data.date == transaction.date or not isinstance(transaction.raw_data, dict):
         return
@@ -93,3 +96,19 @@ def take_bank_date(provider, transaction, txn_data, account, payee_source: str) 
     transaction.date = txn_data.date
     if transaction.bill_id is None:
         apply_effective_date(transaction, account)
+
+
+def keep_posted_payload(transaction, txn_data) -> Callable[[], None]:
+    """A posted row the bank sends again as pending keeps the posted payload and text: they are what later reads
+    compare against (`_refresh_provider_values`), so a stale read must not become the row's "last sent". Call the
+    returned function after `_merge_sync_metadata`."""
+    if not (transaction.status == "posted" and txn_data.status == "pending"):
+        return lambda: None
+    raw = dict(transaction.raw_data) if isinstance(transaction.raw_data, dict) else transaction.raw_data
+    description, original = transaction.description, transaction.original_description
+
+    def restore() -> None:
+        transaction.raw_data = raw
+        transaction.description, transaction.original_description = description, original
+
+    return restore

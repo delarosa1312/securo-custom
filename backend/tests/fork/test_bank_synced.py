@@ -275,6 +275,14 @@ async def test_calendar_past_days_follow_the_bank(scenario):
     # A past month's grid walks back through the same rows: October, before the ledger starts, stays at 0.00.
     assert (await _calendar(s, "2026-10-01", "chk"))["2026-10-31"] == money(0)
 
+    # The usual case, a ledger that starts before the grid: an older bank row moves the opening row to September,
+    # and November reads the same from its first day.
+    s.bank.row("chk", "t-old", "2026-09-05", "-10", "PADARIA SINTETICA")
+    await s.sync()
+    days = await _calendar(s, "2026-11-01", "chk")
+    assert [days[f"2026-11-{d}"] for d in ("01", "14", "15", "18", "19", "20")] == [
+        money("3861.20"), money("3861.20"), money(3760), money(3110), money(3000), money(3000)]
+
 
 @pytest.mark.asyncio
 async def test_accrual_card_placeholder_counts_once(scenario):
@@ -293,10 +301,12 @@ async def test_accrual_card_placeholder_counts_once(scenario):
     await admin_service.set_app_setting(s.session, "credit_card_accounting_mode", "accrual")
     placeholder = next(t for t in await s.rows() if t.description == "Synthetic Streaming" and t.status == "pending")
     assert placeholder.date.isoformat() == "2026-11-15"
-    with_placeholder = (await s.get(DAILY))["trend"]
+    chart = f"/api/dashboard/balance-history?month=2026-12-01&account_ids={s.ids['card']}"
+    with_placeholder = (await s.get(DAILY))["trend"], await s.get(chart)
     await s.session.execute(update(Transaction).where(Transaction.id == placeholder.id).values(is_ignored=True))
     await s.session.commit()
-    assert (await s.get(DAILY))["trend"] == with_placeholder
+    # The Cash Flow and the Balance Evolution chart (December, card only) read as if the placeholder was not there.
+    assert ((await s.get(DAILY))["trend"], await s.get(chart)) == with_placeholder
 
 
 @pytest.mark.asyncio
@@ -310,6 +320,14 @@ async def test_posted_row_ignores_a_stale_pending_read(scenario):
     await s.sync()
     b = await s.row("t-b")
     assert (money(b.amount), b.date.isoformat(), b.status) == (money("82.50"), "2026-11-20", "posted")
+    assert [(t.date, money(t.amount)) for t in await s.rows() if t.source == "opening_balance"] == opening
+    # The bank then corrects the posted amount to 83.00 (balance 2,997.00): the row takes it, as the stale read did
+    # not become what the bank sent last.
+    s.bank.row("chk", "t-b", "2026-11-20", "-83", "PADARIA SINTETICA")
+    s.bank.accounts["chk"]["balance"] = 2997.00
+    await s.sync()
+    b = await s.row("t-b")
+    assert (money(b.amount), b.status) == (money(83), "posted")
     assert [(t.date, money(t.amount)) for t in await s.rows() if t.source == "opening_balance"] == opening
 
 
