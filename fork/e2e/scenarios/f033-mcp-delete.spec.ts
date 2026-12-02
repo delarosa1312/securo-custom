@@ -151,6 +151,6 @@ test('Returned purchase through MCP: refunds, preview, cancellation, nothing lef
   await loginInBrowser(page)
   await page.goto(`/transactions?q=${encodeURIComponent(ITEM)}&from=2020-01-01&to=2030-12-31`)
   await expect(page.getByText(`Refund ${ITEM} 1/4`).first()).toBeVisible()
-  await expect(page.getByText('2/2').first()).toBeVisible()
+  await expect(page.getByText('2/2', { exact: true }).first()).toBeVisible()
   await screenshot(page, 'f033.transactions-after')
 })
