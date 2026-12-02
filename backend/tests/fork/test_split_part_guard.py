@@ -419,3 +419,71 @@ async def test_mcp_apply_returns_a_refusal_raised_under_the_lock(
     result = await REGISTRY[tool].handler(session=session, ctx=ext_ctx, recurring_id=str(earlier), apply=True, **args)
     assert result.get("error") == continued and "applied" not in result, result
     assert await _stored(session, earlier, later) == before
+
+
+# --- repairing a part that already overlaps (decision 1) ------------------------------------------
+
+
+async def _reopened(session, earlier, end):
+    """The earlier part as an edit before this guard left it: no end, or an end past the split."""
+    row = await session.get(RecurringTransaction, earlier)
+    row.end_date = end
+    await session.commit()
+
+
+@pytest.mark.asyncio
+async def test_a_part_reopened_with_no_end_can_be_ended_before_the_split(
+    client, auth_headers, session, test_user, test_workspace
+):
+    earlier, later, _, _ = await _split(session, test_user, test_workspace)
+    await _reopened(session, earlier, None)
+    no_end = (
+        'This part of "Synthetic Rent" has no end date; the series continues from '
+        f"{_day(month_day(3, 10))}. End it on {_day(month_day(3, 9))} or earlier."
+    )
+    for body in ({"end_date": month_day(3, 10).isoformat()}, {"is_active": False}, {"end_date": month_day(5, 9).isoformat()}):
+        refused = await client.patch(f"/api/recurring-transactions/{earlier}", json=body, headers=auth_headers)
+        assert refused.status_code == 422, (body, refused.text)
+        assert refused.json()["detail"] == no_end
+    repaired = await client.patch(
+        f"/api/recurring-transactions/{earlier}", json={"end_date": month_day(3, 9).isoformat()}, headers=auth_headers
+    )
+    assert repaired.status_code == 200, repaired.text
+    [row] = await _stored(session, earlier)
+    assert row["end_date"] == month_day(3, 9)
+    # Repaired, it is an ordinary continued part again: its end no longer moves.
+    again = await client.patch(
+        f"/api/recurring-transactions/{earlier}", json={"end_date": month_day(2, 9).isoformat()}, headers=auth_headers
+    )
+    assert again.status_code == 422, again.text
+
+
+@pytest.mark.asyncio
+async def test_a_part_ending_after_the_split_can_be_pulled_back(client, auth_headers, session, test_user, test_workspace):
+    earlier, _, _, _ = await _split(session, test_user, test_workspace)
+    await _reopened(session, earlier, month_day(5, 9))
+    still = await client.patch(
+        f"/api/recurring-transactions/{earlier}", json={"end_date": month_day(4, 9).isoformat()}, headers=auth_headers
+    )
+    assert still.status_code == 422, still.text
+    assert still.json()["detail"] == CONTINUED.format(
+        name="Synthetic Rent", end=_day(month_day(5, 9)), start=_day(month_day(3, 10))
+    )
+    repaired = await client.patch(
+        f"/api/recurring-transactions/{earlier}", json={"end_date": month_day(2, 20).isoformat()}, headers=auth_headers
+    )
+    assert repaired.status_code == 200, repaired.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("transfer", [False, True], ids=["plain", "transfer"])
+async def test_mcp_repairs_a_reopened_part(session, ext_ctx, test_user, test_workspace, transfer):
+    earlier, _, _, _ = await _split(session, test_user, test_workspace, transfer=transfer)
+    await _reopened(session, earlier, None)
+    tool = REGISTRY["propose_update_recurring_transfer" if transfer else "propose_update_recurring_transaction"]
+    result = await tool.handler(
+        session=session, ctx=ext_ctx, recurring_id=str(earlier), end_date=month_day(3, 9).isoformat(), apply=True
+    )
+    assert result.get("applied") is True, result
+    [row] = await _stored(session, earlier)
+    assert row["end_date"] == month_day(3, 9)

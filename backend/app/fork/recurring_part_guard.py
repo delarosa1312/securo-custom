@@ -19,6 +19,9 @@ from app.models.recurring_transaction import RecurringTransaction
 CONTINUED = (
     'This part of "{name}" ends on {end}; the series continues from {start}. Change the end date on that part.'
 )
+NO_END = (
+    'This part of "{name}" has no end date; the series continues from {start}. End it on {last} or earlier.'
+)
 STARTS_TOO_EARLY = 'The earlier part of "{name}" ends on {end}; this part cannot start before {start}.'
 
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
@@ -51,7 +54,9 @@ async def refuse_overlap(session: AsyncSession, rec: RecurringTransaction, chang
     """Raise PartOverlap when ``changes`` (the fields an update sets) would run two parts at once.
 
     Values equal to the stored ones are not changes: the edit form sends every field back. A deleted
-    series is left to F-005's own refusal, so preview and apply answer alike.
+    series is left to F-005's own refusal, so preview and apply answer alike. The one end change allowed on
+    a continued part is the repair of a part that already overlaps (reopened before this guard): an end
+    before the later part starts.
     """
     if rec.deleted_at is not None:
         return
@@ -63,10 +68,20 @@ async def refuse_overlap(session: AsyncSession, rec: RecurringTransaction, chang
     if ends or pauses:
         successor = await _successor(session, rec)
         if successor is not None:
-            end = rec.end_date or successor.start_date - timedelta(days=1)
-            raise PartOverlap(
-                CONTINUED.format(name=rec.description, end=_day(end), start=_day(successor.start_date))
-            )
+            overlapping = rec.end_date is None or rec.end_date >= successor.start_date
+            new_end = changes.get("end_date")
+            repairs = ends and not pauses and overlapping and new_end is not None and new_end < successor.start_date
+            if not repairs:
+                if rec.end_date is None:
+                    raise PartOverlap(
+                        NO_END.format(
+                            name=rec.description, start=_day(successor.start_date),
+                            last=_day(successor.start_date - timedelta(days=1)),
+                        )
+                    )
+                raise PartOverlap(
+                    CONTINUED.format(name=rec.description, end=_day(rec.end_date), start=_day(successor.start_date))
+                )
     start = changes.get("start_date")
     if start is not None and start != rec.start_date and rec.predecessor_id is not None:
         predecessor = (
