@@ -61,6 +61,13 @@ alone offers 24 months. Example: restaurant budget 250,
 posted 100, pending 40 on the 25th, today the 20th of a 30-day month: 110 more spending, 11.00 a day from the 21st.
 Transition from provision schedules: `docs/fork/guides/provisions-to-budgets.md`.
 
+Spending provisions (#99, D-038). A recurring expense switched to "Provision" is a monthly allowance for its
+category: it is never written as a transaction, and each month it counts only what is left after that month's
+posted and pending spending in the category (refunds net, never below zero), in every projection; a chosen
+spending estimate leaves the category out. Example: Leisure 300 with 120 spent counts 180 for the rest of the
+month and 300 next month; with 350 spent it counts nothing. Screen: the switch in the recurring dialog and a
+"Provision" badge; REST and MCP `is_provision`.
+
 Installment purchases (F-007) use upstream's series; what already works, what the fork changed and the workarounds
 are in `docs/fork/guides/installments.md`. After any delete in a series the parcels left store the highest parcel
 number left as the count and their sum as the total (10 x 150 cancelled from parcel 8: 7/7, 7 charges totaling
