@@ -156,7 +156,7 @@ class UpcomingRead(BaseModel):
     payables: UpcomingTotals
     receivables: UpcomingTotals
     net: float  # receivables - payables
-    internal_transfers: float  # between two selected accounts: listed, not in either total
+    internal_transfers: float  # between two selected accounts, both legs counted: listed, not in either total
     fx_adjustment: float  # "Exchange rate adjustment": what the items move the balance by, less their shown amounts
     unconverted_currencies: list[str]
     item_count: int  # every item, before ``limit``

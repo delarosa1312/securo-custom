@@ -94,6 +94,8 @@ import { readCalendarDateBasis } from '@/lib/transaction-calendar'
 import { ReportingDateBadge } from '@/components/reporting-date-badge'
 import { listDate } from '@/lib/list-date'
 import { InstallmentBadge } from '@/fork/installment-series/installment-badge' // fork #26
+import { LedgerView } from '@/fork/ledger/ledger-page' // fork #97
+import { readTransactionsView } from '@/fork/ledger/view-mode' // fork #97
 
 type TransactionUpdatePayload = TransactionEditPayload & {
   apply_to_transfer_pair?: boolean
@@ -201,9 +203,7 @@ export default function TransactionsPage() {
   // Manual installment-series scoped delete. Scoped edits are handled by the
   // shared TransactionDialog so account detail and dashboard behave the same.
   const [pendingSeriesDeleteId, setPendingSeriesDeleteId] = useState<string | null>(null)
-  const [viewMode, setViewMode] = useState<'list' | 'calendar'>(() => (
-    searchParams.get('view') === 'calendar' ? 'calendar' : 'list'
-  ))
+  const [viewMode, setViewMode] = useState<'list' | 'calendar' | 'ledger'>(() => readTransactionsView(searchParams.get('view')))  // fork #97
   const [calendarSelectedDate, setCalendarSelectedDate] = useState<string>(() => searchParams.get('day') ?? '')
   const [calendarDateBasis, setCalendarDateBasis] = useState(readCalendarDateBasis)
   const [filterPayee, setFilterPayee] = useState<string>(searchParams.get('payee_id') ?? '')
@@ -314,7 +314,7 @@ export default function TransactionsPage() {
     prevSearchRef.current = search
 
     const nextQ = searchParams.get('q') ?? ''
-    setViewMode(searchParams.get('view') === 'calendar' ? 'calendar' : 'list')
+    setViewMode(readTransactionsView(searchParams.get('view')))  // fork #97
     setCalendarSelectedDate(searchParams.get('day') ?? '')
     setSearchInput(nextQ)
     setSearchQuery(nextQ)
@@ -359,7 +359,7 @@ export default function TransactionsPage() {
     const params = new URLSearchParams(
       [
         ['q', searchQuery],
-        ['view', viewMode === 'calendar' ? 'calendar' : ''],
+        ['view', viewMode === 'list' ? '' : viewMode],  // fork #97: ledger
         ['day', viewMode === 'calendar' ? calendarSelectedDate : ''],
         ['tags', tagFilters.join(',')],
         ['payee_id', filterPayee],
@@ -1735,6 +1735,7 @@ export default function TransactionsPage() {
               },
               listLabel: t('transactions.listView'),
               calendarLabel: t('transactions.calendarView'),
+              ledgerLabel: t('fork.ledger.view'),  // fork #97
             }}
             columnPicker={viewMode === 'list' ? <TransactionsColumnPicker state={grid} /> : null}
             exportLabel={exportLabel}
@@ -1745,6 +1746,7 @@ export default function TransactionsPage() {
             onTransfer={canWrite ? () => setTransferDialogOpen(true) : undefined}
             onScanReceipt={canWrite && documentAiEnabled ? () => setReceiptDialogOpen(true) : undefined}
             onRefresh={noAccounts ? undefined : () => {
+              if (viewMode === 'ledger') return void queryClient.invalidateQueries({ queryKey: ['transactions', 'ledger'] })  // fork #97
               void refreshTransactionsView({
                 viewMode,
                 refetchList: refetch,
@@ -1886,6 +1888,33 @@ export default function TransactionsPage() {
           <Info size={12} className="mt-0.5 shrink-0" />
           <span>{t('dashboard.accrualNote')}</span>
         </div>
+      )}
+
+      {viewMode === 'ledger' && (  // fork #97: its own account selection (#96), the URL filter still wins
+        <LedgerView
+          from={filterFrom}
+          to={filterTo}
+          month={steppedMonth}
+          accountIds={filterAccountIds}
+          onScopeChange={() => setFilterAccountIds([])}
+          q={searchQuery}
+          categoryIds={filterCategoryIds}
+          tags={tagFilters}
+          payeeId={filterPayee}
+          type={filterType}
+          status={filterStatus}
+          minAmount={filterMinAmount}
+          maxAmount={filterMaxAmount}
+          canWrite={canWrite}
+          page={{
+            onOpenTransaction: openTransaction,
+            onDraft: (draft) => { setEditingTx(null); resetForm(draft); setDialogOpen(true) },
+            onDelete: (tx) => {
+              if (isManualInstallmentSeriesRow(tx)) setPendingSeriesDeleteId(tx.id)
+              else deleteMutation.mutate({ id: tx.id })
+            },
+          }}
+        />
       )}
 
       {viewMode === 'calendar' && (

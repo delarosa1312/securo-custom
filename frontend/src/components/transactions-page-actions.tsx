@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ArrowLeftRight, CalendarDays, Copy, Download, List, MoreHorizontal, RefreshCw, ScanText } from 'lucide-react'
+import { ArrowLeftRight, BookOpenText, CalendarDays, Copy, Download, List, MoreHorizontal, RefreshCw, ScanText } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { MonthStepper } from '@/components/month-stepper'
 import { TransactionsViewSwitcher, type TransactionsViewSwitcherProps } from '@/components/transactions-view-switcher'
@@ -93,7 +93,7 @@ function PrimaryAddAction({ onAdd }: { onAdd?: () => void }) {
 function MobileSecondaryMenu(props: TransactionsPageActionsProps) {
   const { t } = useTranslation()
   const changeView = (value: string) => {
-    if (value === 'list' || value === 'calendar') props.view.onChange(value)
+    if (value === 'list' || value === 'calendar' || value === 'ledger') props.view.onChange(value)  // fork #97: ledger
   }
   return (
     <DropdownMenu>
@@ -106,6 +106,7 @@ function MobileSecondaryMenu(props: TransactionsPageActionsProps) {
         <DropdownMenuRadioGroup value={props.view.value} onValueChange={changeView}>
           <DropdownMenuRadioItem value="list"><List />{props.view.listLabel}</DropdownMenuRadioItem>
           <DropdownMenuRadioItem value="calendar"><CalendarDays />{props.view.calendarLabel}</DropdownMenuRadioItem>
+          {props.view.ledgerLabel && <DropdownMenuRadioItem value="ledger"><BookOpenText />{props.view.ledgerLabel}</DropdownMenuRadioItem>}
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem disabled={props.exporting} onClick={props.onExport}><Download size={16} className="me-2" />{props.exportLabel}</DropdownMenuItem>

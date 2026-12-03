@@ -12,6 +12,7 @@ comparison: what every view counts, the differences kept on purpose and why, and
 | Dashboard chart | Dashboard; `GET /api/dashboard/balance-history` | open accounts except loans, or the collection's | user's primary | one month a day per point; the current month stops at today |
 | Cash Flow report | Reports; `GET /api/reports/cash-flow`; MCP `get_cash_flow` | every open account, or the filter's | user's primary | past months walked back from today, future months walked forward |
 | Calendar | Transactions calendar; `GET /api/transactions/calendar` | every open account, or the filter's | user's primary | the month's grid |
+| Ledger (#97) | Transactions, "Ledger" view; `GET /api/transactions/ledger`; MCP `get_ledger` | every open account, or the selection's | user's primary | any range up to 731 days |
 | Predictive forecast | MCP `get_cashflow_forecast` only (no screen) | included checking, savings and wallet accounts, plus open cards | workspace currency | today plus the horizon |
 | Budgets | Budgets page (with an account collection its spending is the dashboard's spending by category); `GET /api/budgets/comparison`, `/forecast`; MCP `get_budget_vs_actual` | every account | user's primary | per month |
 | Upcoming | Dashboard widget; `GET /api/dashboard/projected-transactions` | every open account | item's own, plus primary | from the workspace's today for 30 days, `to` inclusive |
@@ -313,6 +314,43 @@ The **Exchange Rate Adjustment** is the gap between a foreign row's saved conver
 (#20). The Cash Flow summary shows it too (`fxAdjustment`, only when not zero). Code: `app/fork/account_projection.py`,
 `upcoming_items.py`, `month_flow.py`, `category_breakdown.py`; tests `test_dashboard_views.py` (Scenario A) and
 `test_dashboard_reconciliation.py` (every harness component, all accounts and checking, cash and accrual).
+
+## Transactions ledger (#97, D-036)
+
+The ledger is the calendar as a list: opening balance, every row of the range in order, the balance after each
+row, and a summary that adds up. Its day-end balances are the calendar's (`projection_consistency.projected_seed`
+plus the posted rows), so for the same accounts and month the last balance of each day equals the calendar's for
+that day (`test_ledger.py` checks every day).
+
+    Net = Income - Expenses + Transfers in - Transfers out + Internal + Other + Adjustment
+    Opening + Net = Closing = the last row's running balance
+
+- **Opening**: the projected balance at the end of the day before the range (the seed). Confirmed column: posted
+  rows dated today or earlier only, through today or the range's end.
+- **Income and Expenses** net each category over the range (a refund credited to an expense category lowers that
+  expense; a category whose net is a credit counts as income). Uncategorized rows count by their sign; a split row
+  counts each part in its category.
+- **Transfers**: a leg whose other account is also selected is internal (net zero, shown only when not zero);
+  otherwise in or out. Rules treated as transfers count as transfers. **Other**: rows kept out of P&L and opening
+  balance rows, and split lines in an ignored category (the row moves the balance; the line is no spending).
+- **Rows dated today or earlier that are not in the balance yet** (overdue pending rows, and occurrences that are
+  not rows, Q52) sit on tomorrow, where they move the balance, and show their due date; when tomorrow is outside
+  the range they are listed on their due date and move nothing in it ("counts from" names the day).
+- **Adjustment rows**: where the rows do not add up to the calendar's day-end balance (a past day revalued at its
+  own exchange rate, #20), an explicit row carries the difference, so nothing is hidden. With one currency there is
+  none.
+- **Filters and pages** never change a balance: each row keeps the running balance of the full selection, and the
+  summary covers every row of the range.
+
+Kept differences:
+
+- **Per-account balances** in the summary leave out open invoices (a claim has no account until paid) and
+  adjustment rows; the invoices show as their own line, with all accounts only.
+- Viewing writes nothing: no generation and no rate fetch. It converts with stored rates only (`stored_rates_only`), so on a day no view or sync has stored today's rate yet it uses the closest stored one, where the calendar may fetch today's first.
+
+Code: `app/fork/ledger.py` (rows and truth), `app/fork/ledger_calc.py` (walk, figures, filters, pages),
+`app/fork/ledger_schemas.py`, `app/fork/api/ledger.py`, `mcp_server/tools/fork_ledger.py`.
+
 
 ## Tests
 

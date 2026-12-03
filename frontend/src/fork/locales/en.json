@@ -521,5 +521,212 @@
       "none": "No accounts",
       "some": "{{count}} of {{total}} accounts"
     }
+  },
+  "ledger": {
+    "summary": {
+      "title": "Summary",
+      "confirmed": "Confirmed",
+      "projected": "Projected",
+      "account": "Account",
+      "invoices": "Invoices (no account yet)",
+      "figure": "Figure",
+      "none": "None"
+    },
+    "figures": {
+      "opening": "Opening balance",
+      "income": "Income",
+      "expense": "Expenses",
+      "transfers_in": "Transfers in",
+      "transfers_out": "Transfers out",
+      "transfers_internal": "Transfers between selected accounts",
+      "other": "Kept out of reports",
+      "adjustment": "Exchange-rate and bank adjustment",
+      "net": "Net",
+      "closing": "Closing balance"
+    },
+    "columns": {
+      "date": "Date",
+      "description": "Description",
+      "account": "Account",
+      "category": "Category",
+      "amount": "Amount",
+      "balance": "Balance",
+      "actions": "Actions"
+    },
+    "opening": "Opening balance on {{date}} (day before)",
+    "due": "due {{date}}",
+    "adjustment": "Exchange-rate and bank adjustment",
+    "adjustmentHelp": "The part of this day's balance no row explains: money in another currency valued at this day's rate, or a bank's own balance.",
+    "empty": "Nothing in this period for these accounts.",
+    "more": "Show more",
+    "hiddenNote_one": "{{count}} row hidden by the filters; balances still count it",
+    "hiddenNote_other": "{{count}} rows hidden by the filters; balances still count them",
+    "refundOf": "Refund: {{description}}",
+    "unskipped": "Occurrence back in the schedule",
+    "badges": {
+      "overdue": "Overdue, counts from tomorrow",
+      "countsFrom": "Overdue, counts from {{date}}",
+      "notCounted": "Overdue, not counted: the bank's balance may already hold it",
+      "pending": "Pending",
+      "projected": "Scheduled",
+      "skipped": "Skipped",
+      "invoice": "Expected",
+      "adjustment": "Adjustment",
+      "recurring": "Recurring",
+      "transfer_in": "From {{account}}",
+      "transfer_out": "To {{account}}",
+      "transfer_internal": "Between selected: {{account}}"
+    },
+    "options": {
+      "show": "Show",
+      "shows": {
+        "all": "All rows",
+        "confirmed": "Confirmed",
+        "pending": "Pending",
+        "projected": "Scheduled",
+        "overdue": "Overdue"
+      },
+      "recurring": "Recurring",
+      "recurringValues": {
+        "any": "Recurring: any",
+        "yes": "Recurring only",
+        "no": "Not recurring"
+      },
+      "installments": "Installments",
+      "installmentValues": {
+        "any": "Installments: any",
+        "yes": "Installments only",
+        "no": "No installments"
+      },
+      "transfers": "Transfers",
+      "transferValues": {
+        "any": "Transfers: any",
+        "in": "Transfers in",
+        "out": "Transfers out",
+        "internal": "Between selected"
+      }
+    },
+    "menu": {
+      "label": "Actions for {{description}}",
+      "confirm": "Confirm...",
+      "open": "Open",
+      "installments": "Installments...",
+      "refund": "Record refund",
+      "counterpart": "Open the other side",
+      "delete": "Delete...",
+      "record": "Record...",
+      "link": "Link to a transaction...",
+      "skip": "Skip",
+      "unskip": "Undo skip",
+      "changeFrom": "Change from here...",
+      "end": "End..."
+    },
+    "confirm": {
+      "title": "Confirm transaction",
+      "body": "{{description}}, {{amount}}, becomes posted on the day it was paid.",
+      "expected": "Expected on",
+      "paidOn": "Paid on",
+      "submit": "Confirm",
+      "done": "Transaction confirmed"
+    },
+    "delete": {
+      "title": "Delete transaction?",
+      "body": "{{description}} on {{date}}, {{amount}}. Posted history of other rows stays as it is.",
+      "submit": "Delete"
+    },
+    "view": "Ledger"
+  },
+  "dashboardViews": {
+    "thisMonth": "This month",
+    "datesLine": "Confirmed {{confirmed}}, projected to {{projected}}",
+    "rangeLine": "{{from}} to {{to}}",
+    "account": "Account",
+    "confirmed": {
+      "today": "Today",
+      "closed": "Month end"
+    },
+    "confirmedShort": "Confirmed",
+    "projected": "Projected",
+    "seeAll": "See all",
+    "itemCount_one": "{{count}} item",
+    "itemCount_other": "{{count}} items",
+    "moreItems_one": "{{count}} more",
+    "moreItems_other": "{{count}} more",
+    "internalTransfers": "Transfers between the selected accounts: {{amount}} (in neither total)",
+    "notCounted": "for information",
+    "transfer": {
+      "in": "from {{account}}",
+      "out": "to {{account}}",
+      "internal": "with {{account}}"
+    },
+    "bucket": {
+      "overdue": "Overdue",
+      "today": "Today",
+      "tomorrow": "Tomorrow",
+      "next_7_days": "Next 7 days",
+      "later": "Later"
+    },
+    "accountBalances": {
+      "title": "Account balances",
+      "hint": "Each account's balance today and at the month's end",
+      "none": "No accounts in this selection.",
+      "reserved": "Reserved",
+      "availableTotal": "Available",
+      "reservedTotal": "Reserved",
+      "total": "Total",
+      "otherTotal": "Other",
+      "assetsTotal": "Assets",
+      "open_invoices": "Open invoices",
+      "unassigned": "Schedules without an account"
+    },
+    "payables": {
+      "title": "To pay",
+      "hint": "Bills, installments and transfers still to go out this month, overdue first",
+      "none": "Nothing left to pay in this period."
+    },
+    "receivables": {
+      "title": "To receive",
+      "hint": "Income and transfers still to come in this month",
+      "none": "Nothing left to receive in this period."
+    },
+    "cashFlow": {
+      "title": "Cash flow",
+      "hint": "The month's balance day by day: confirmed to today, projected after",
+      "opening": "Start ({{date}})",
+      "closing": "End ({{date}})",
+      "lowest": "Lowest ({{date}})",
+      "firstNegative": "Below zero on",
+      "balance": "Balance"
+    },
+    "results": {
+      "title": "Month results",
+      "hint": "Income, expenses, transfers and the balance at the month's end",
+      "toDate": "To {{date}}",
+      "toEnd": "To {{date}}",
+      "closed": "Month ({{date}})",
+      "opening": "Opening balance",
+      "income": "Income",
+      "expenses": "Expenses",
+      "net": "Net",
+      "transfers_in": "Transfers in",
+      "transfers_out": "Transfers out",
+      "other": "Other movements",
+      "fx_adjustment": "Exchange rate adjustment",
+      "closing": "Balance at month end"
+    },
+    "categories": {
+      "title": "By category",
+      "hint": "Income or expenses by category, confirmed and projected",
+      "income": "Income",
+      "expenses": "Expenses",
+      "total": "Confirmed {{confirmed}}, projected {{projected}}",
+      "uncategorized": "Uncategorized",
+      "none": {
+        "income": "No income this month.",
+        "expenses": "No expenses this month."
+      }
+    },
+    "unconverted": "Not in the total: no exchange rate for {{currencies}}",
+    "noAccounts": "No accounts in this view."
   }
 }

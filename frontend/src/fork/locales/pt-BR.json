@@ -521,5 +521,212 @@
       "none": "Nenhuma conta",
       "some": "{{count}} de {{total}} contas"
     }
+  },
+  "ledger": {
+    "summary": {
+      "title": "Resumo",
+      "confirmed": "Confirmado",
+      "projected": "Previsto",
+      "account": "Conta",
+      "invoices": "Faturas (ainda sem conta)",
+      "figure": "Item",
+      "none": "Nenhum"
+    },
+    "figures": {
+      "opening": "Saldo anterior",
+      "income": "Receitas",
+      "expense": "Despesas",
+      "transfers_in": "Transferências recebidas",
+      "transfers_out": "Transferências enviadas",
+      "transfers_internal": "Transferências entre contas selecionadas",
+      "other": "Fora dos relatórios",
+      "adjustment": "Ajuste de câmbio e do banco",
+      "net": "Resultado",
+      "closing": "Saldo final"
+    },
+    "columns": {
+      "date": "Data",
+      "description": "Descrição",
+      "account": "Conta",
+      "category": "Categoria",
+      "amount": "Valor",
+      "balance": "Saldo",
+      "actions": "Ações"
+    },
+    "opening": "Saldo anterior em {{date}} (dia anterior)",
+    "due": "vence {{date}}",
+    "adjustment": "Ajuste de câmbio e do banco",
+    "adjustmentHelp": "A parte do saldo deste dia que nenhuma linha explica: dinheiro em outra moeda avaliado pela cotação do dia, ou o saldo informado pelo banco.",
+    "empty": "Nada neste período para estas contas.",
+    "more": "Mostrar mais",
+    "hiddenNote_one": "{{count}} linha oculta pelos filtros; os saldos ainda a contam",
+    "hiddenNote_other": "{{count}} linhas ocultas pelos filtros; os saldos ainda as contam",
+    "refundOf": "Estorno: {{description}}",
+    "unskipped": "Ocorrência de volta à programação",
+    "badges": {
+      "overdue": "Atrasada, conta a partir de amanhã",
+      "countsFrom": "Atrasada, conta a partir de {{date}}",
+      "notCounted": "Atrasado, não contado: o saldo do banco pode já incluí-lo",
+      "pending": "Pendente",
+      "projected": "Programada",
+      "skipped": "Pulada",
+      "invoice": "Esperada",
+      "adjustment": "Ajuste",
+      "recurring": "Recorrente",
+      "transfer_in": "De {{account}}",
+      "transfer_out": "Para {{account}}",
+      "transfer_internal": "Entre selecionadas: {{account}}"
+    },
+    "options": {
+      "show": "Mostrar",
+      "shows": {
+        "all": "Todas as linhas",
+        "confirmed": "Confirmadas",
+        "pending": "Pendentes",
+        "projected": "Programadas",
+        "overdue": "Atrasadas"
+      },
+      "recurring": "Recorrentes",
+      "recurringValues": {
+        "any": "Recorrentes: todas",
+        "yes": "Só recorrentes",
+        "no": "Não recorrentes"
+      },
+      "installments": "Parcelas",
+      "installmentValues": {
+        "any": "Parcelas: todas",
+        "yes": "Só parcelas",
+        "no": "Sem parcelas"
+      },
+      "transfers": "Transferências",
+      "transferValues": {
+        "any": "Transferências: todas",
+        "in": "Recebidas",
+        "out": "Enviadas",
+        "internal": "Entre selecionadas"
+      }
+    },
+    "menu": {
+      "label": "Ações para {{description}}",
+      "confirm": "Confirmar...",
+      "open": "Abrir",
+      "installments": "Parcelas...",
+      "refund": "Registrar estorno",
+      "counterpart": "Abrir o outro lado",
+      "delete": "Excluir...",
+      "record": "Registrar...",
+      "link": "Vincular a uma transação...",
+      "skip": "Pular",
+      "unskip": "Desfazer pular",
+      "changeFrom": "Alterar a partir daqui...",
+      "end": "Encerrar..."
+    },
+    "confirm": {
+      "title": "Confirmar transação",
+      "body": "{{description}}, {{amount}}, passa a confirmada no dia em que foi paga.",
+      "expected": "Esperada em",
+      "paidOn": "Paga em",
+      "submit": "Confirmar",
+      "done": "Transação confirmada"
+    },
+    "delete": {
+      "title": "Excluir transação?",
+      "body": "{{description}} em {{date}}, {{amount}}. O histórico confirmado das outras linhas fica como está.",
+      "submit": "Excluir"
+    },
+    "view": "Extrato"
+  },
+  "dashboardViews": {
+    "thisMonth": "Este mês",
+    "datesLine": "Confirmado {{confirmed}}, previsto até {{projected}}",
+    "rangeLine": "{{from}} a {{to}}",
+    "account": "Conta",
+    "confirmed": {
+      "today": "Hoje",
+      "closed": "Fim do mês"
+    },
+    "confirmedShort": "Confirmado",
+    "projected": "Previsto",
+    "seeAll": "Ver tudo",
+    "itemCount_one": "{{count}} item",
+    "itemCount_other": "{{count}} itens",
+    "moreItems_one": "mais {{count}}",
+    "moreItems_other": "mais {{count}}",
+    "internalTransfers": "Transferências entre as contas selecionadas: {{amount}} (fora dos dois totais)",
+    "notCounted": "informativo",
+    "transfer": {
+      "in": "de {{account}}",
+      "out": "para {{account}}",
+      "internal": "com {{account}}"
+    },
+    "bucket": {
+      "overdue": "Vencido",
+      "today": "Hoje",
+      "tomorrow": "Amanhã",
+      "next_7_days": "Próximos 7 dias",
+      "later": "Depois"
+    },
+    "accountBalances": {
+      "title": "Saldos das contas",
+      "hint": "O saldo de cada conta hoje e no fim do mês",
+      "none": "Nenhuma conta nesta seleção.",
+      "reserved": "Reservada",
+      "availableTotal": "Disponível",
+      "reservedTotal": "Reservado",
+      "total": "Total",
+      "otherTotal": "Outras",
+      "assetsTotal": "Bens",
+      "open_invoices": "Faturas em aberto",
+      "unassigned": "Recorrências sem conta"
+    },
+    "payables": {
+      "title": "A pagar",
+      "hint": "Contas, parcelas e transferências que ainda saem neste mês, vencidas primeiro",
+      "none": "Nada a pagar neste período."
+    },
+    "receivables": {
+      "title": "A receber",
+      "hint": "Receitas e transferências que ainda entram neste mês",
+      "none": "Nada a receber neste período."
+    },
+    "cashFlow": {
+      "title": "Fluxo de caixa",
+      "hint": "O saldo do mês dia a dia: confirmado até hoje, previsto depois",
+      "opening": "Início ({{date}})",
+      "closing": "Fim ({{date}})",
+      "lowest": "Menor saldo ({{date}})",
+      "firstNegative": "Fica negativo em",
+      "balance": "Saldo"
+    },
+    "results": {
+      "title": "Resultado do mês",
+      "hint": "Receitas, despesas, transferências e o saldo no fim do mês",
+      "toDate": "Até {{date}}",
+      "toEnd": "Até {{date}}",
+      "closed": "Mês ({{date}})",
+      "opening": "Saldo inicial",
+      "income": "Receitas",
+      "expenses": "Despesas",
+      "net": "Resultado",
+      "transfers_in": "Transferências recebidas",
+      "transfers_out": "Transferências enviadas",
+      "other": "Outros movimentos",
+      "fx_adjustment": "Ajuste de câmbio",
+      "closing": "Saldo no fim do mês"
+    },
+    "categories": {
+      "title": "Por categoria",
+      "hint": "Receitas ou despesas por categoria, confirmadas e previstas",
+      "income": "Receitas",
+      "expenses": "Despesas",
+      "total": "Confirmado {{confirmed}}, previsto {{projected}}",
+      "uncategorized": "Sem categoria",
+      "none": {
+        "income": "Nenhuma receita neste mês.",
+        "expenses": "Nenhuma despesa neste mês."
+      }
+    },
+    "unconverted": "Fora do total: sem cotação para {{currencies}}",
+    "noAccounts": "Nenhuma conta nesta visão."
   }
 }

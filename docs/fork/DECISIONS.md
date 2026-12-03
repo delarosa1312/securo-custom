@@ -808,6 +808,36 @@ Decision:
 Consequence: every view's what-if selection survives reloads and devices, and the available-balance setting and
 Collections stay as they were.
 
+## D-036 Transactions ledger: the calendar's balances as a list that adds up (2026-12-02, #97)
+
+Context: the Transactions list shows no balance and the calendar shows day totals, not rows in order. The owner
+wants a statement: opening balance, each row with the balance after it, totals that add up to the closing balance,
+and the everyday actions on each row.
+
+Decision:
+- **One calculation**: `GET /api/transactions/ledger` (MCP `get_ledger`, same service) returns the rows, the
+  running balances, the confirmed and projected figures and the per-account balances. The screen does no money
+  math. The day-end balances are the calendar's (`projection_consistency.projected_seed`, #95), so ledger and
+  calendar agree on every day; a residual the rows do not explain (a past day revalued at its own rate) becomes an
+  explicit adjustment row instead of a silent jump.
+- **Overdue rows and occurrences** (F-006, Q52): they sit on tomorrow, the day they move the balance, and show their
+  due date. Options were listing them on the due date with the move on tomorrow (a running balance that does not
+  change at the row and jumps at no row) or on tomorrow (chosen: every balance change has its row). When tomorrow is
+  outside the range they are listed on their due date, moving nothing in it.
+- **Refunds**: income and expenses net per category over the range (Matheus's rule: a refund credited to an expense
+  category nets that expense). "Record refund" opens the transaction form prefilled as a credit in the purchase's
+  category.
+- **Confirm** asks the day it was paid (today unless changed) and shows the expected day; the row's date becomes
+  the paid day. No second date is stored and there is no reconciliation state.
+- **Filters and pages** keep the balances of the full selection; adjustment rows hide while any filter is active.
+- **Order**: date, then posted, pending, projected, then creation time; the cursor is that key, so pages never
+  repeat or skip a row.
+- **Accounts**: the ledger's own selection (#96, view `ledger`, default "available"), with the selector above the summary showing each account's confirmed balance; the page's explicit account filter (URL) wins, as on the list.
+- Viewing writes nothing: no generation, no rate fetch.
+
+Consequence: one number per day across calendar and ledger; a user or an assistant can read a month as a
+statement and act on each row from it.
+
 ## D-037 Dashboard control center: one projection, read per account and per day (2026-12-02, #98)
 
 Context: the dashboard showed one projected balance for the whole scope, no list of bills to pay or receive with
