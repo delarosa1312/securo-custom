@@ -485,6 +485,7 @@ action now does both in one database transaction, with a preview first:
 
 Consequence: no posted parcel and no parcel on a bill already is removed by a payoff, and history is never
 rewritten.
+
 ## D-026 Imported installments: recognized from their markers, preview first, applied one purchase at a time (2026-12-02, #28)
 
 Rows from a file import or the migration keep their parcel only in the text ("PARC 03/10", a note
@@ -695,6 +696,42 @@ Options weighed: pausing only the earlier part through a second request from the
 still leave it running), a "paused" column per series (a migration for state the parts already hold), deleting the
 later parts on End (a deletion of a schedule the user did not ask for). Existing series paused before this keep their
 rows as they are: nothing is repaired automatically; such a series now reads Active and Pause stops every part.
+
+## D-033 (#88) A recurring schedule repeats every N periods (2026-12-02, #88)
+
+Context: a licence renewed every two years, a review every three months or a fee every 18 months could only be
+kept as a yearly, monthly or quarterly rule that projected and generated occurrences that never come. Upstream has
+no interval.
+
+Decision:
+- **Column**: `interval` on `recurring_transactions` (fork migration `f006`), whole number from 1 to 24, default 1.
+  Rules saved before the migration read 1 and keep their schedule. REST and MCP refuse 0, 25 and an explicit null.
+- **Stepping**: the next date repeats upstream's one-period step N times, so month-end clamping (31 to 30 and back)
+  and 29 February keep upstream's rules. Generation, the recurring list, the calendar, Upcoming, the dashboard, the
+  month summary, matching, F-005 occurrences and both Cash Flow modes step the same way.
+- **Predictive forecast**: a span with a detector cadence maps to it (every 2 weeks: biweekly; every 3 months:
+  quarterly; every 6 months: semiannual; every 12 months: yearly). A longer span has none, so no detected item is
+  taken as that rule's twin.
+- **Editing**: the interval is a value of the schedule, like the frequency. A change of interval asks "from when?"
+  as any other value change (F-005); the new part starts on the first date of the new spacing counted from the
+  part's own start (every 2 years from 2024 changed to every 3 from mid-2024 continues in 2027). "Correct the whole
+  series" and a plain edit recompute the next occurrence from the start date.
+- **Pointer after a change**: a smaller interval can put a date before the old next occurrence (every 3 years to
+  every year). The next occurrence is then searched from the earlier of the old one and tomorrow, never before kept
+  history and never inside the period of the old rule's last date before its pointer (that date is covered, even
+  when a bank charge matched it early and left no occurrence row), and moves past dates already recorded or
+  skipped; past dates the new rule has are not made overdue. The
+  same holds for a change of frequency or day from a date or for the whole series (F-005 code), where a date could
+  be lost the same way; upstream's plain edit of frequency or day keeps its own rule.
+- **Occurrences list**: without a range it reaches at least the next occurrence, so a date two years ahead can be
+  skipped or recorded early; a part change line reads "every 2 years".
+- **Screen**: "Repeat every [N] years" under the frequency (unit follows the frequency, en and pt-BR); the list and
+  the price history read "Every 2 years" when N is more than 1 and upstream's label otherwise.
+- **MCP**: `interval` on the create and update tools for plain and transfer schedules and on change from a date,
+  shown in the preview; upstream's list already reports it. The in-app card applies the interval it previewed and
+  says "Every 2 years".
+
+Consequence: one rule projects and generates exactly the occurrences that happen; nothing stored before changes.
 
 ## D-035 Each view picks its own accounts, kept with the layouts (2026-12-02, #96)
 

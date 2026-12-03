@@ -19,6 +19,7 @@ import { isTransferSchedule } from '@/fork/recurring-transfers/transfer'
 import { recurringLifecycle } from './api'
 import type { LifecycleRecurring } from './edit-scope'
 import { showDate, signedAmount, useRefreshAfterLifecycle } from './format'
+import { frequencyText } from '@/fork/recurring-interval/interval'
 import type { Occurrence, OccurrenceState } from './types'
 
 /** One occurrence to record or link: its schedule's values and its nominal date. */
@@ -138,7 +139,10 @@ export function OccurrencesDialog({
                         {t('fork.recurringLifecycle.occurrences.changedFrom', {
                           date: showDate(shownPart(occurrence).start_date, dateLocale, true),
                           amount: mask(signedAmount(shownPart(occurrence).amount, shownPart(occurrence).currency, shownPart(occurrence).type, locale, transfer(occurrence))),
-                          frequency: t(`fork.recurringLifecycle.occurrences.every.${shownPart(occurrence).frequency}`),
+                          frequency: frequencyText(
+                            t, shownPart(occurrence).frequency, shownPart(occurrence).interval,
+                            t(`fork.recurringLifecycle.occurrences.every.${shownPart(occurrence).frequency}`), true,
+                          ),
                         })}
                       </td>
                     </tr>
