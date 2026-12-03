@@ -2004,6 +2004,7 @@ function TransactionForm({
           </p>
         )}
       </div>
+      </div>
         <div className="space-y-2 md:col-start-2 md:row-start-1">
           <Label htmlFor={`${id}-date`} id={`${id}-date-label`}>{isSynced ? t('transactions.bankDate') : t('transactions.date')}</Label>
           <DatePickerInput
@@ -2015,7 +2016,6 @@ function TransactionForm({
             className="w-full justify-start"
           />
         </div>
-      </div>
         {!isSynced && (
           <div className="space-y-2">
             <Label htmlFor={`${id}-account`}>{t('transactions.account')}</Label>

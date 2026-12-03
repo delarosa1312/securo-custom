@@ -948,3 +948,14 @@ transfer form saves through `transactions.createTransfer`, as the Transactions p
 transaction's type and the dialog still lets it change. The palette asks for the dialog with a DOM event, so no page
 needs a `?new=1` reader. The button sits under dialogs and fixed bottom bars (z-30) and the page content has
 bottom padding, so footers stay reachable. The sidebar "+" stays and opens the same dialog.
+
+Decision (#117): the one dialog gets Expense, Income and Transfer tabs (the Transfer tab is the transfer form hosted in the
+same shell and saved by `createTransfer`; the amount, description and date carry across a tab switch). The primary
+fields are amount, date, description, account and category; everything else is under "More" or, by the user's
+`transaction_fields` preference (always, collapsed, hidden, kept in the free-form `user.preferences`, no migration),
+in the form. A field that holds a value is never hidden, and hidden fields stay mounted, so an edit sends them
+unchanged. A new transaction takes its account's currency until a currency is chosen on purpose; an existing row
+keeps its own. The posted/pending status is a footer switch (a date after today starts pending until it is used);
+reconciled, scheduled and projected stay derived. One Repeat control: Once, Every N periods (the #88 interval) or
+Installments; provisions stay on the Recurring page. Closing with changes asks first, and an amount error shows
+after the field is left, not while typing.
