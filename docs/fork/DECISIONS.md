@@ -1090,3 +1090,15 @@ keeps its own. The posted/pending status is a footer switch (a date after today 
 reconciled, scheduled and projected stay derived. One Repeat control: Once, Every N periods (the #88 interval) or
 Installments; provisions stay on the Recurring page. Closing with changes asks first, and an amount error shows
 after the field is left, not while typing.
+
+## D-045 Group provisions: inner allowances in another currency and skipped inner occurrences (2026-12-03, #136)
+
+Context: D-042 made a group provision leave out what provisions of single categories inside its group already count.
+The deep review of #121 found two gaps: that deduction only matched inner provisions in the group's own currency, and
+it still deducted an inner occurrence that was skipped or already a row.
+
+Decision (backend only, no migration, no new setting): an inner provision in another currency is converted to the
+group's currency at today's rate (the way the group's spending is) before it is taken out (group 300 EUR, inner 100
+USD with 40 USD spent, 0.9 EUR per USD: 300 - 36 - 54 = 210.00 EUR). Without a rate the inner amount is not guessed:
+the group is not reduced by it and the currency is reported as unconverted, as for spending. An inner occurrence that
+is skipped or already a row counts nothing, so it leaves nothing out of the group. Same-currency figures are unchanged.
