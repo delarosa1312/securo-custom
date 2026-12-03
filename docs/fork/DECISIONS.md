@@ -485,6 +485,7 @@ action now does both in one database transaction, with a preview first:
 
 Consequence: no posted parcel and no parcel on a bill already is removed by a payoff, and history is never
 rewritten.
+
 ## D-026 Imported installments: recognized from their markers, preview first, applied one purchase at a time (2026-12-02, #28)
 
 Rows from a file import or the migration keep their parcel only in the text ("PARC 03/10", a note
@@ -763,3 +764,35 @@ Decision:
 
 Consequence: every view's what-if selection survives reloads and devices, and the available-balance setting and
 Collections stay as they were.
+
+## D-037 Dashboard control center: one projection, read per account and per day (2026-12-02, #98)
+
+Context: the dashboard showed one projected balance for the whole scope, no list of bills to pay or receive with
+totals, no daily balance for the month and no month results with transfers in and out. MCP's snapshot took no
+account list.
+
+Decision:
+- **One source**: balances per account read `get_summary`'s own pieces (posted balance at the cutoff, pending and
+  future rows, recurring occurrences with transfer legs, open invoices with no account filter only), so the totals
+  equal the card for the same month and scope (tested on every harness component; with no account filter the
+  asset values are a figure of their own, as on the card). Groups follow F-001: available,
+  reserved (checking, savings or wallet switched off), other (the rest, computed as the remainder so they add up).
+- **Bills to pay and receive** list pending and future rows, recurring occurrences, overdue rows and overdue
+  occurrences (Q52: an overdue occurrence keeps its due date and counts), open invoices (all accounts only) and
+  card bills as information only (their purchases are already items). Totals are over the whole list, not the
+  page shown. A transfer between two selected accounts is listed and counted in neither total. Overdue items show
+  in the current month, or in a past month's own list.
+- **Month flow** reads the calendar on movement dates (a bill or reporting date moves no money): opening, closing,
+  daily balance, confirmed and projected income, expenses, transfers in and out, other movements. Transfer
+  direction is relative to the selection. The lowest point and first negative day are taken from today on.
+  Committed figures only: no estimate or budget.
+- **Exchange Rate Adjustment**: a row in another currency than its account is shown at today's rate but moves the
+  account by its saved conversion (#20). The difference is its own figure in the bills totals, the month flow and
+  the Cash Flow summary (#85 F2), shown only when not zero, so each adds up.
+- **Income by category** nets a category's credits against its debits (a refund lowers spending, Q9, Q21).
+- **Calendar file untouched**: transfer in and out and the grouping are computed in fork code from the calendar's
+  items, since the calendar belongs to the projections lane.
+
+Consequence: REST `/api/dashboard/account-balances`, `/upcoming`, `/month-flow`, `/categories` and MCP
+`get_account_balances`, `get_upcoming`, `get_month_flow`, `get_category_breakdown` answer the same figures;
+`get_dashboard_snapshot` takes `account_ids`. Viewing writes nothing. No migration.

@@ -130,6 +130,8 @@ async def get_cash_flow(
         "type": "object",
         "properties": {
             "month": {"type": "string", "format": "date", "description": "Any date inside the target month"},
+            # fork #98: the dashboard's account selection (omitted = every account; [] = none)
+            "account_ids": {"type": "array", "items": {"type": "string", "format": "uuid"}},
         },
         "additionalProperties": False,
     },
@@ -140,10 +142,15 @@ async def get_dashboard_snapshot(
     session: AsyncSession,
     ctx: CallContext,
     month: str | None = None,
+    account_ids: list[str] | None = None,  # fork #98
 ) -> dict[str, Any]:
+    from mcp_server.tools.fork_dashboard import account_scope  # fork #98
+
     target = parse_date(month) or app_today().replace(day=1)
     ws_id = await resolve_workspace_id(session, ctx)
-    summary = await dashboard_service.get_summary(session, ws_id, ctx.user_id, month=target)
+    summary = await dashboard_service.get_summary(
+        session, ws_id, ctx.user_id, month=target, account_ids=account_scope(account_ids),  # fork #98
+    )
     if hasattr(summary, "model_dump"):
         return summary.model_dump(mode="json")
     return {"value": str(summary)}
