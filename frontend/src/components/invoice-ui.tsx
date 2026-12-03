@@ -80,7 +80,7 @@ export function StateBadge({ state }: { state: InvoiceState }) {
     <span
       data-testid={`invoice-state-${state}`}
       className={cn(
-        'text-[11px] font-semibold px-2 py-0.5 rounded-full border whitespace-nowrap',
+        'text-xs font-semibold px-2 py-0.5 rounded-full border whitespace-nowrap',
         STATE_TONE[state],
       )}
     >
@@ -129,7 +129,7 @@ export function Segmented<T extends string>({
               <span
                 data-testid={`${testIdPrefix}-${option.value}-count`}
                 className={cn(
-                  'tabular-nums text-[11px]',
+                  'tabular-nums text-xs',
                   active ? 'text-muted-foreground' : 'text-muted-foreground/70',
                 )}
               >

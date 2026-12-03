@@ -428,7 +428,7 @@ export function TransactionDrillDown({
         </div>
 
         {isAccrual && filter?.from && (
-          <div className="flex items-start gap-2 px-5 py-2.5 bg-muted/40 border-b border-border text-[11px] text-muted-foreground shrink-0">
+          <div className="flex items-start gap-2 px-5 py-2.5 bg-muted/40 border-b border-border text-xs text-muted-foreground shrink-0">
             <Info size={12} className="mt-0.5 shrink-0" />
             <span>{t('dashboard.accrualNote')}</span>
           </div>
@@ -545,7 +545,7 @@ export function TransactionDrillDown({
                         {item.transaction?.fx_fallback && (
                           <span title={t('transactions.fxFallbackTooltip')}><AlertTriangle size={11} className="text-amber-500 shrink-0" /></span>
                         )}
-                        <span className="text-[10px] text-muted-foreground tabular-nums">
+                        <span className="text-xs text-muted-foreground tabular-nums">
                           {mask(formatCurrency(Math.abs(item.amountPrimary), userCurrency, locale))}
                         </span>
                       </div>

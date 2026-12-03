@@ -63,11 +63,11 @@ export function LedgerSummary({ data }: { data: LedgerResponse }) {
         <span className="text-sm font-semibold">{t('fork.ledger.summary.title')}</span>
         <span className="flex items-center gap-4 text-sm tabular-nums md:hidden">
           <span>
-            <span className="block text-[11px] text-muted-foreground">{t('fork.ledger.summary.confirmed')}</span>
+            <span className="block text-xs text-muted-foreground">{t('fork.ledger.summary.confirmed')}</span>
             {money(data.confirmed.closing, true)}
           </span>
           <span>
-            <span className="block text-[11px] text-muted-foreground">{t('fork.ledger.summary.projected')}</span>
+            <span className="block text-xs text-muted-foreground">{t('fork.ledger.summary.projected')}</span>
             <span className="font-semibold">{money(data.projected.closing, true)}</span>
           </span>
           {open ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
@@ -80,11 +80,11 @@ export function LedgerSummary({ data }: { data: LedgerResponse }) {
               <th className="py-1 text-left font-normal"><span className="sr-only">{t('fork.ledger.summary.figure')}</span></th>
               <th className="py-1 text-right font-normal">
                 {t('fork.ledger.summary.confirmed')}
-                <span className="block text-[11px]">{confirmedDay}</span>
+                <span className="block text-xs">{confirmedDay}</span>
               </th>
               <th className="py-1 text-right font-normal">
                 {t('fork.ledger.summary.projected')}
-                <span className="block text-[11px]">{closingDay}</span>
+                <span className="block text-xs">{closingDay}</span>
               </th>
             </tr>
           </thead>

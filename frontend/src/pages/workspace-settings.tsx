@@ -310,17 +310,17 @@ export default function WorkspaceSettingsPage() {
               <h1 className="text-xl font-semibold truncate">{current.name}</h1>
               {/* Fixed at creation, so it reads as identity, not a control. */}
               {kindLabelKey && (
-                <Badge variant="outline" className="text-[11px]">
+                <Badge variant="outline" className="text-xs">
                   {t(kindLabelKey)}
                 </Badge>
               )}
               {current.role && (
-                <Badge variant="secondary" className="text-[11px]">
+                <Badge variant="secondary" className="text-xs">
                   {labelForRole(current.role, t)}
                 </Badge>
               )}
               {isManaged && (
-                <Badge variant="outline" className="text-[11px]">
+                <Badge variant="outline" className="text-xs">
                   {isManagerSelf
                     ? t('workspace.youManageThis')
                     : t('workspace.externallyManaged')}
@@ -364,7 +364,7 @@ export default function WorkspaceSettingsPage() {
             {canManage ? (
               <>
                 <div className="space-y-1.5">
-                  <Label className="text-[13px]">
+                  <Label className="text-[0.8125rem]">
                     {t('workspace.icon', 'Icon')}
                   </Label>
                   <Popover>
@@ -383,7 +383,7 @@ export default function WorkspaceSettingsPage() {
                   </Popover>
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="ws-color" className="text-[13px]">
+                  <Label htmlFor="ws-color" className="text-[0.8125rem]">
                     {t('groups.color', 'Color')}
                   </Label>
                   <input
@@ -402,7 +402,7 @@ export default function WorkspaceSettingsPage() {
               </div>
             )}
             <div className="space-y-1.5 flex-1">
-              <Label htmlFor="ws-name" className="text-[13px]">
+              <Label htmlFor="ws-name" className="text-[0.8125rem]">
                 {t('workspace.name')}
               </Label>
               <Input
@@ -419,7 +419,7 @@ export default function WorkspaceSettingsPage() {
           {/* Region row — currency, language, and where the workspace files */}
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
             <div className="space-y-1.5">
-              <Label htmlFor="ws-currency" className="text-[13px]">
+              <Label htmlFor="ws-currency" className="text-[0.8125rem]">
                 {t('workspace.defaultCurrency')}
               </Label>
               <Select
@@ -441,7 +441,7 @@ export default function WorkspaceSettingsPage() {
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="ws-locale" className="text-[13px]">
+              <Label htmlFor="ws-locale" className="text-[0.8125rem]">
                 {t('workspace.locale')}
               </Label>
               <Select
@@ -461,7 +461,7 @@ export default function WorkspaceSettingsPage() {
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="ws-jurisdiction" className="text-[13px]">
+              <Label htmlFor="ws-jurisdiction" className="text-[0.8125rem]">
                 {t('workspace.taxJurisdiction', 'Tax jurisdiction')}
               </Label>
               <Select
@@ -482,7 +482,7 @@ export default function WorkspaceSettingsPage() {
                   ))}
                 </SelectContent>
               </Select>
-              <p className="text-[11px] text-muted-foreground leading-relaxed">
+              <p className="text-xs text-muted-foreground leading-relaxed">
                 {t(
                   'workspace.taxJurisdictionHint',
                   'Decides which fiscal documents this workspace is offered. Separate from the interface language.',
@@ -490,7 +490,7 @@ export default function WorkspaceSettingsPage() {
               </p>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="ws-timezone" className="text-[13px]">
+              <Label htmlFor="ws-timezone" className="text-[0.8125rem]">
                 {t('workspace.timezone')}
               </Label>
               <TimezoneSelect
@@ -502,7 +502,7 @@ export default function WorkspaceSettingsPage() {
                 emptyOption={t('workspace.timezoneDefault', { zone: timezoneOptions?.default ?? 'UTC' })}
                 disabled={!canManage}
               />
-              <p className="text-[11px] text-muted-foreground leading-relaxed">
+              <p className="text-xs text-muted-foreground leading-relaxed">
                 {t('workspace.timezoneHint')}
               </p>
             </div>
@@ -516,7 +516,7 @@ export default function WorkspaceSettingsPage() {
           <div className="flex items-center gap-2">
             <Users className="h-4 w-4 text-muted-foreground" />
             <h2 className="text-base font-semibold">{t('workspace.members')}</h2>
-            <Badge variant="outline" className="text-[11px]">
+            <Badge variant="outline" className="text-xs">
               {members.length}
             </Badge>
           </div>
@@ -579,7 +579,7 @@ export default function WorkspaceSettingsPage() {
                       ))}
                     </select>
                   ) : (
-                    <Badge variant="secondary" className="text-[11px]">
+                    <Badge variant="secondary" className="text-xs">
                       {labelForRole(m.role, t)}
                     </Badge>
                   )}
@@ -661,7 +661,7 @@ export default function WorkspaceSettingsPage() {
           </DialogHeader>
           <div className="space-y-4 py-1">
             <div className="space-y-1.5">
-              <Label htmlFor="invite-email" className="text-[13px]">
+              <Label htmlFor="invite-email" className="text-[0.8125rem]">
                 {t('admin.users.email', 'Email')}
               </Label>
               <Input
@@ -675,7 +675,7 @@ export default function WorkspaceSettingsPage() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="invite-role" className="text-[13px]">
+              <Label htmlFor="invite-role" className="text-[0.8125rem]">
                 {t('workspace.role')}
               </Label>
               <select
@@ -693,7 +693,7 @@ export default function WorkspaceSettingsPage() {
             </div>
             {localAuthEnabled && (
               <div className="space-y-1.5">
-                <Label htmlFor="invite-password" className="text-[13px]">
+                <Label htmlFor="invite-password" className="text-[0.8125rem]">
                   {t('workspace.passwordForNewUsers')}
                 </Label>
                 <Input
@@ -704,7 +704,7 @@ export default function WorkspaceSettingsPage() {
                   className="h-10 rounded-lg"
                   placeholder=""
                 />
-                <p className="text-[11px] text-muted-foreground leading-relaxed">
+                <p className="text-xs text-muted-foreground leading-relaxed">
                   {t('workspace.passwordHint')}
                 </p>
               </div>
@@ -803,7 +803,7 @@ export default function WorkspaceSettingsPage() {
 function StatTile({ label, value }: { label: string; value: string }) {
   return (
     <div className="px-6 py-4">
-      <p className="text-[11px] uppercase tracking-wider text-muted-foreground">{label}</p>
+      <p className="text-xs uppercase tracking-wider text-muted-foreground">{label}</p>
       <p className="text-lg font-semibold mt-1">{value}</p>
     </div>
   )

@@ -99,7 +99,7 @@ export function InstallmentSeriesDialog({ from, onClose, onOpenParcel }: Install
                     <span className="flex-1">{showDate(row.date, dateLocale, true)}</span>
                     <span
                       className={cn(
-                        'rounded-full px-2 py-0.5 text-[11px]',
+                        'rounded-full px-2 py-0.5 text-xs',
                         posted
                           ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300'
                           : 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300',

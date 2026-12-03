@@ -85,7 +85,7 @@ export function ResultsWidget({ month, currency, config, onConfig }: {
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={bars} margin={{ top: 4, right: 4, bottom: 0, left: 0 }} barGap={2}>
                     <CartesianGrid vertical={false} stroke="var(--color-border)" />
-                    <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fontSize: 12, fill: 'var(--muted-foreground)' }} />
+                    <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fontSize: '0.75rem', fill: 'var(--muted-foreground)' }} />
                     <YAxis hide />
                     <Tooltip
                       cursor={{ fill: 'var(--color-muted)', opacity: 0.4 }}

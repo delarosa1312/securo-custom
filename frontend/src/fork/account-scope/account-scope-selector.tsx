@@ -69,7 +69,7 @@ export function AccountScopeSelector({ scope: given, balances, accountFilter = i
       aria-expanded={open}
       aria-label={t('fork.accountScope.triggerLabel', { summary })}
       data-testid={`account-scope-${scope.viewId}`}
-      className={cn('h-7 max-w-48 gap-1.5 px-2 text-[11px] font-medium', !scope.isDefault && 'border-primary/50', className)}
+      className={cn('h-7 max-w-48 gap-1.5 px-2 text-xs font-medium', !scope.isDefault && 'border-primary/50', className)}
       onClick={isMobile ? () => setOpen(true) : undefined}
     >
       <Wallet className="size-3.5 shrink-0" aria-hidden />
@@ -128,7 +128,7 @@ function ScopeBody({
 
   return (
     <div className="flex flex-col gap-3 text-sm">
-      <p className="text-[11px] text-muted-foreground">{t('fork.accountScope.hint')}</p>
+      <p className="text-xs text-muted-foreground">{t('fork.accountScope.hint')}</p>
       <div role="group" aria-label={t('fork.accountScope.shortcuts')} className="flex flex-wrap gap-1.5">
         <Shortcut pressed={scope.mode === 'all'} onClick={scope.selectAll}>
           {t('fork.accountScope.all')}
@@ -142,7 +142,7 @@ function ScopeBody({
       </div>
       {presets.length > 0 && (
         <div role="group" aria-label={t('fork.accountScope.collections')} className="flex flex-col gap-1">
-          <p className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/70">
+          <p className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground/70">
             {t('fork.accountScope.collections')}
           </p>
           <div className="flex flex-wrap gap-1.5">
@@ -151,7 +151,7 @@ function ScopeBody({
                 key={c.id}
                 type="button"
                 onClick={() => scope.applyCollection(c.id)}
-                className="inline-flex items-center gap-1.5 rounded-full border border-border px-2 py-0.5 text-[11px] hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+                className="inline-flex items-center gap-1.5 rounded-full border border-border px-2 py-0.5 text-xs hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
                 aria-label={t('fork.accountScope.usePreset', { name: c.name })}
               >
                 <span className="size-2 rounded-full" style={{ backgroundColor: c.color }} aria-hidden />
@@ -162,12 +162,12 @@ function ScopeBody({
         </div>
       )}
       {scope.mode !== 'custom' && activeCollection && (
-        <p className="text-[11px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           {t('fork.accountScope.withinCollection', { name: activeCollection.name })}
         </p>
       )}
       {scope.mode === 'custom' && activeCollection && (
-        <p className="text-[11px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           {t('fork.accountScope.overridesCollection', { name: activeCollection.name })}
         </p>
       )}
@@ -203,7 +203,7 @@ function ScopeBody({
         {listed.length === 0 && <li className="px-1 py-2 text-xs text-muted-foreground">{t('fork.accountScope.noAccounts')}</li>}
       </ul>
       <div className="flex items-center justify-between gap-2 border-t border-border pt-2">
-        <span aria-live="polite" className="truncate text-[11px] text-muted-foreground">
+        <span aria-live="polite" className="truncate text-xs text-muted-foreground">
           {summary}
         </span>
         {!scope.isDefault && (

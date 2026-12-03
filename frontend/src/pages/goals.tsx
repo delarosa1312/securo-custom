@@ -105,7 +105,7 @@ function OnTrackBadge({ status, t }: { status: string | null; t: (key: string) =
   const c = config[status]
   if (!c) return null
   return (
-    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${c.bg} ${c.text}`}>
+    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold ${c.bg} ${c.text}`}>
       {t(c.key)}
     </span>
   )
@@ -120,7 +120,7 @@ function StatusBadge({ status, t }: { status: string; t: (key: string) => string
   }
   const c = config[status] ?? config.active
   return (
-    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${c.bg} ${c.text}`}>
+    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold ${c.bg} ${c.text}`}>
       {t(c.key)}
     </span>
   )

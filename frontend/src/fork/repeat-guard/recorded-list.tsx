@@ -16,14 +16,14 @@ export function RecordedList({ fields, flagged }: { fields: RepeatFields; flagge
   const similar = fields.similar_recorded ?? []
   if (!exact.length && !similar.length && !flagged) return null
   return (
-    <div className="mt-1.5 space-y-1.5 text-[12px]">
+    <div className="mt-1.5 space-y-1.5 text-[0.75rem]">
       {exact.length > 0 && (
         <div className="border border-amber-300 rounded px-2 py-1.5 bg-amber-100/60 dark:bg-amber-900/25 text-amber-900 dark:text-amber-200">
           <div className="font-semibold mb-0.5">{t(`${KEY}.alreadyRecorded`)}</div>
           <Rows rows={exact} />
         </div>
       )}
-      {flagged && <div className="text-[11px] text-muted-foreground">{t(`${KEY}.addAnywayNote`)}</div>}
+      {flagged && <div className="text-xs text-muted-foreground">{t(`${KEY}.addAnywayNote`)}</div>}
       {similar.length > 0 && (
         <div className="text-muted-foreground">
           <div className="mb-0.5">{t(`${KEY}.similar`)}</div>

@@ -41,10 +41,10 @@ const tooltipStyle: React.CSSProperties = {
   color: 'var(--popover-foreground)',
   border: '1px solid var(--border)',
   borderRadius: 8,
-  fontSize: 12,
+  fontSize: '0.75rem',
 }
 
-const axis = { fontSize: 11 }
+const axis = { fontSize: '0.75rem' }
 
 // Full class names, so the stylesheet keeps them. Widths follow the space the
 // view has, not the screen: a phone, or a narrow dashboard widget, stacks every block.
@@ -169,7 +169,7 @@ function CartesianView({ block, f }: { block: Block<'chart'>; f: Formatter }) {
           return f.value(Number(v), block.series[s]?.axis === 'right' ? rightFormat : format)
         }}
       />
-      {block.series.length > 1 && <Legend wrapperStyle={{ fontSize: 12 }} />}
+      {block.series.length > 1 && <Legend wrapperStyle={{ fontSize: '0.75rem' }} />}
       {(block.references ?? []).map((ref, i) => (
         <ReferenceLine
           key={`ref-${i}`}
@@ -177,7 +177,7 @@ function CartesianView({ block, f }: { block: Block<'chart'>; f: Formatter }) {
           {...(ref.y != null ? { y: ref.y } : { x: f.xLabel(ref.x as string | number, block.x_format) })}
           stroke={ref.color ?? 'var(--muted-foreground)'}
           strokeDasharray="4 4"
-          label={ref.label ? { value: ref.label, position: 'insideTopRight', fontSize: 11, fill: 'var(--muted-foreground)' } : undefined}
+          label={ref.label ? { value: ref.label, position: 'insideTopRight', fontSize: '0.75rem', fill: 'var(--muted-foreground)' } : undefined}
         />
       ))}
       {block.series.flatMap((series, s) => {
@@ -233,7 +233,7 @@ function ChartView({ block, f }: { block: Block<'chart'>; f: Formatter }) {
           ))}
         </Pie>
         <Tooltip contentStyle={tooltipStyle} formatter={(v) => f.value(Number(v), format)} />
-        <Legend wrapperStyle={{ fontSize: 12 }} />
+        <Legend wrapperStyle={{ fontSize: '0.75rem' }} />
       </PieChart>
     )
   } else if (block.chart === 'horizontal_bar') {
@@ -249,7 +249,7 @@ function ChartView({ block, f }: { block: Block<'chart'>; f: Formatter }) {
         <XAxis type="number" tick={axis} stroke="var(--muted-foreground)" tickFormatter={(v) => f.compact(Number(v), format)} />
         <YAxis type="category" dataKey="x" width={120} tick={axis} stroke="var(--muted-foreground)" />
         <Tooltip contentStyle={tooltipStyle} cursor={{ fill: 'var(--muted)' }} formatter={(v) => f.value(Number(v), format)} />
-        {!single && <Legend wrapperStyle={{ fontSize: 12 }} />}
+        {!single && <Legend wrapperStyle={{ fontSize: '0.75rem' }} />}
         {block.series.map((series, s) => {
           const fill = series.color ?? PALETTE[s % PALETTE.length]
           return (
@@ -270,7 +270,7 @@ function ChartView({ block, f }: { block: Block<'chart'>; f: Formatter }) {
         <XAxis dataKey="x" type="number" tick={axis} stroke="var(--muted-foreground)" />
         <YAxis dataKey="y" width={64} tick={axis} stroke="var(--muted-foreground)" tickFormatter={(v) => f.compact(Number(v), format)} />
         <Tooltip contentStyle={tooltipStyle} formatter={(v) => f.value(Number(v), format)} />
-        {block.series.length > 1 && <Legend wrapperStyle={{ fontSize: 12 }} />}
+        {block.series.length > 1 && <Legend wrapperStyle={{ fontSize: '0.75rem' }} />}
         {block.series.map((series, s) => (
           <Scatter key={s} name={series.name} fill={series.color ?? PALETTE[s % PALETTE.length]}
             data={block.x.map((x, i) => ({ x: Number(x), y: series.values[i] })).filter((p) => p.y !== null)} />
@@ -293,7 +293,7 @@ function Heatmap({ block, f }: { block: Block<'heatmap'>; f: Formatter }) {
   const base = block.color ?? 'var(--chart-1)'
   return (
     <div className="overflow-x-auto">
-      <table className="w-full border-separate border-spacing-1 text-[11px]" aria-label={block.title ?? undefined}>
+      <table className="w-full border-separate border-spacing-1 text-xs" aria-label={block.title ?? undefined}>
         <thead>
           <tr>
             <th><span className="sr-only">{block.title ?? ''}</span></th>
@@ -343,7 +343,7 @@ function TreemapCell({ x = 0, y = 0, width = 0, height = 0, name, fill, depth, v
     <g>
       <rect x={x} y={y} width={width} height={height} fill={fill} stroke="var(--card)" strokeWidth={2} rx={4} />
       {width > 60 && height > 28 && (
-        <text x={x + 6} y={y + 16} fontSize={11} fill="white">
+        <text x={x + 6} y={y + 16} fontSize={'0.75rem'} fill="white">
           <tspan>{name}</tspan>
           {height > 40 && <tspan x={x + 6} dy={14} opacity={0.85}>{f.value(value ?? 0, format)}</tspan>}
         </text>
@@ -386,7 +386,7 @@ function SankeyNode({ x = 0, y = 0, width = 0, height = 0, index = 0, payload, f
   return (
     <g>
       <rect x={x} y={y} width={width} height={height} fill={PALETTE[index % PALETTE.length]} rx={2} />
-      <text x={x + width + 6} y={y + height / 2} dy={4} fontSize={11} fill="var(--foreground)">
+      <text x={x + width + 6} y={y + height / 2} dy={4} fontSize={'0.75rem'} fill="var(--foreground)">
         {payload?.name} · {f.value(payload?.value ?? 0, format)}
       </text>
     </g>

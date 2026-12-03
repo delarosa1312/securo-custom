@@ -18,7 +18,7 @@ export function TransactionDeleteList({ kind, data }: { kind: TransactionDeleteK
   const kept = d.kept ?? []
   if (!d.deleted?.length) return null
   return (
-    <div className="mt-1.5 text-[12px] border rounded px-2 py-1.5 bg-background/40 space-y-1.5">
+    <div className="mt-1.5 text-[0.75rem] border rounded px-2 py-1.5 bg-background/40 space-y-1.5">
       <DeletionSection
         title={t(kind === 'cancel_installments' ? `${KEY}.cancelled` : `${KEY}.deleted`)}
         rows={d.deleted}
@@ -69,14 +69,14 @@ export function DeletionSection({ title, rows, muted, withAccount, heldKey = `${
                 <span className="tabular-nums">{mask(formatCurrency(Number(row.amount), row.currency, locale))}</span>
               </div>
               {row.note && (
-                <div className="text-[11px]">
+                <div className="text-xs">
                   {row.note_code
                     ? t(`${heldKey}.${row.note_code}`, { date: showDate(row.date, dateLocale, true) })
                     : row.note}
                 </div>
               )}
               {warningTexts(row, translation).map((warning) => (
-                <div key={warning} className="text-[11px] text-amber-700 dark:text-amber-300">{warning}</div>
+                <div key={warning} className="text-xs text-amber-700 dark:text-amber-300">{warning}</div>
               ))}
             </li>
           )

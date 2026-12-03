@@ -322,7 +322,7 @@ export default function InvoiceScheduleDetailPage() {
                   {figure.value}
                 </p>
                 {'hint' in figure && figure.hint && (
-                  <p className="text-[11px] text-amber-600">{figure.hint}</p>
+                  <p className="text-xs text-amber-600">{figure.hint}</p>
                 )}
               </div>
             ))}
@@ -347,12 +347,12 @@ export default function InvoiceScheduleDetailPage() {
                         {t('invoices.schedules.terms.from', { date: showDate(term.effective_from) })}
                       </span>
                       {isCurrent && (
-                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full border bg-emerald-50 text-emerald-600 border-emerald-100 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/20">
+                        <span className="text-xs font-semibold px-2 py-0.5 rounded-full border bg-emerald-50 text-emerald-600 border-emerald-100 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/20">
                           {t('invoices.schedules.terms.current')}
                         </span>
                       )}
                       {upcoming && (
-                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full border bg-muted text-muted-foreground border-border">
+                        <span className="text-xs font-semibold px-2 py-0.5 rounded-full border bg-muted text-muted-foreground border-border">
                           {t('invoices.schedules.terms.upcoming')}
                         </span>
                       )}
@@ -363,7 +363,7 @@ export default function InvoiceScheduleDetailPage() {
                   </div>
                   <div className="text-end">
                     <p className="text-sm font-bold tabular-nums">{money(term.total)}</p>
-                    <p className="text-[11px] text-muted-foreground tabular-nums">
+                    <p className="text-xs text-muted-foreground tabular-nums">
                       {t('invoices.schedules.terms.perMonth', {
                         amount: money(monthlyEquivalent(Number(term.total), schedule.frequency)),
                       })}
@@ -750,7 +750,7 @@ function TermDialog({
               <Label htmlFor="term-from">{t('invoices.schedules.terms.effectiveFrom')}</Label>
               <Input id="term-from" data-testid="term-from-input" type="date" value={effectiveFrom} onChange={(e) => setEffectiveFrom(e.target.value)} />
               {schedule.next_period_start && (
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   {t('invoices.schedules.terms.nextPeriodHint', {
                     date: new Date(`${schedule.next_period_start}T00:00:00`).toLocaleDateString(dateLocale),
                   })}
@@ -870,7 +870,7 @@ function LinkInvoiceDialog({
               </SelectContent>
             </Select>
             {candidates.length === 0 && (
-              <p className="text-[11px] text-muted-foreground">{t('invoices.schedules.noCandidates')}</p>
+              <p className="text-xs text-muted-foreground">{t('invoices.schedules.noCandidates')}</p>
             )}
           </div>
           <div className="space-y-1.5">

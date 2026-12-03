@@ -163,7 +163,7 @@ export function MobileTransactionRow({
         {hasBadges && (
           <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5" data-testid="transaction-badges">
             {showGroupBadge && (
-              <span className="inline-flex items-center text-[9px] font-semibold uppercase tracking-wide text-violet-700 bg-violet-50 border border-violet-200 dark:bg-violet-950/40 dark:text-violet-300 dark:border-violet-900 px-1 py-0.5 rounded-full shrink-0">
+              <span className="inline-flex items-center text-xs font-semibold uppercase tracking-wide text-violet-700 bg-violet-50 border border-violet-200 dark:bg-violet-950/40 dark:text-violet-300 dark:border-violet-900 px-1 py-0.5 rounded-full shrink-0">
                 {tx.is_shared && tx.parent_owner_name ? tx.parent_owner_name : t('splitGroups.ownerRowBadge', { group: groupName ?? '' })}
               </span>
             )}
@@ -176,7 +176,7 @@ export function MobileTransactionRow({
                 aria-label={t('transactions.newBadge')}
               />
             )}
-            {showSplitBadge && <CategorySplitBadge tx={tx} compact className="shrink-0 text-[9px] px-1" />}
+            {showSplitBadge && <CategorySplitBadge tx={tx} compact className="shrink-0 text-xs px-1" />}
             {showTransferIcon && (
               <ArrowLeftRight
                 className="h-3 w-3 text-blue-600 shrink-0"
@@ -208,7 +208,7 @@ export function MobileTransactionRow({
               </CircleDashed>
             )}
             {showRecurringBadge && (
-              <span className="text-[9px] font-semibold uppercase tracking-wide text-primary bg-primary/5 border border-primary/10 px-1 py-0.5 rounded-full shrink-0">
+              <span className="text-xs font-semibold uppercase tracking-wide text-primary bg-primary/5 border border-primary/10 px-1 py-0.5 rounded-full shrink-0">
                 R
               </span>
             )}
@@ -216,7 +216,7 @@ export function MobileTransactionRow({
               <InstallmentBadge /* fork #26 */
                 tx={tx}
                 onOpenParcel={canWrite && !virtual ? onClick : undefined}
-                className="text-[9px] font-bold tabular-nums text-amber-700 dark:text-amber-400 bg-amber-100 dark:bg-amber-500/20 border border-amber-200 dark:border-amber-500/30 px-1 py-0.5 rounded-full shrink-0"
+                className="text-xs font-bold tabular-nums text-amber-700 dark:text-amber-400 bg-amber-100 dark:bg-amber-500/20 border border-amber-200 dark:border-amber-500/30 px-1 py-0.5 rounded-full shrink-0"
               />
             )}
             {showPendingBadge && (
@@ -277,7 +277,7 @@ export function MobileTransactionRow({
             {tx.fx_fallback && (
               <AlertTriangle size={10} className="text-amber-500 shrink-0" />
             )}
-            <span className="text-[10px] text-muted-foreground tabular-nums">
+            <span className="text-xs text-muted-foreground tabular-nums">
               {mask(formatCurrency(Math.abs(tx.amount_primary), userCurrency, locale))}
             </span>
           </div>

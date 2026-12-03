@@ -2821,7 +2821,7 @@ function AddTransactionToRuleDialog({
                     <CommandEmpty>{t('transactions.noRulesFound', 'No rules found.')}</CommandEmpty>
                     {groupedRules.map((group) => (
                       <CommandGroup key={group.categoryId}>
-                        <div className="px-2 py-1 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/70">
+                        <div className="px-2 py-1 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground/70">
                           {group.categoryName}
                         </div>
                         {group.rules.map((rule) => (
@@ -2952,7 +2952,7 @@ function PendingAttachmentsSection({
                         }`}>
                           <FileText size={24} className={isPdf ? 'text-red-500' : 'text-muted-foreground'} />
                         </div>
-                        <span className="text-[10px] font-semibold tracking-widest text-muted-foreground/70 uppercase">
+                        <span className="text-xs font-semibold tracking-widest text-muted-foreground/70 uppercase">
                           {ext}
                         </span>
                       </div>
@@ -2986,10 +2986,10 @@ function PendingAttachmentsSection({
                   </div>
 
                   <div className="px-3 py-2.5 bg-card">
-                    <p className="text-[12px] font-medium truncate leading-tight" title={file.name}>
+                    <p className="text-[0.75rem] font-medium truncate leading-tight" title={file.name}>
                       {file.name}
                     </p>
-                    <p className="text-[10px] text-muted-foreground mt-1 leading-tight">
+                    <p className="text-xs text-muted-foreground mt-1 leading-tight">
                       {formatFileSize(file.size)}
                     </p>
                   </div>

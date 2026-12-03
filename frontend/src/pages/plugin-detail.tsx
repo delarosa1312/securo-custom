@@ -137,7 +137,7 @@ export default function PluginDetailPage() {
               {compactNumber(plugin.stars, lang)}
             </span>
           </div>
-          <p className="mt-3 max-w-[65ch] text-[15px] leading-relaxed text-foreground/80">{localized(plugin.description, lang)}</p>
+          <p className="mt-3 max-w-[65ch] text-[0.9375rem] leading-relaxed text-foreground/80">{localized(plugin.description, lang)}</p>
         </div>
       </header>
 
@@ -166,7 +166,7 @@ export default function PluginDetailPage() {
               >
                 {t(`plugins.detail.${value}`)}
                 {value === 'inside' && (
-                  <span className="rounded-full bg-muted px-1.5 text-[11px] font-medium tabular-nums text-muted-foreground">{itemCount}</span>
+                  <span className="rounded-full bg-muted px-1.5 text-xs font-medium tabular-nums text-muted-foreground">{itemCount}</span>
                 )}
               </button>
             ))}
@@ -331,11 +331,11 @@ function Contents({ contents }: { contents: PluginContents }) {
         {contents.rules.map((rule) => (
           <li key={rule.key} className="space-y-2 px-4 py-3">
             <p className="text-sm font-medium">{rule.name}</p>
-            <p className="text-[13px] leading-relaxed text-muted-foreground">
+            <p className="text-[0.8125rem] leading-relaxed text-muted-foreground">
               <span className="font-medium text-foreground/70">{t('plugins.detail.when')}</span>{' '}
               {conditionSummary(rule.conditions, rule.conditions_op, t)}
             </p>
-            <div className="flex flex-wrap items-center gap-1.5 text-[13px]">
+            <div className="flex flex-wrap items-center gap-1.5 text-[0.8125rem]">
               <ArrowRight size={13} className="text-muted-foreground" />
               {rule.actions.map((action, i) => (
                 <span key={i} className="rounded-md bg-muted px-2 py-0.5">

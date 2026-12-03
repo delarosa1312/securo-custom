@@ -121,7 +121,7 @@ export function TransactionsContextPanel({
             {selectable && explicitIds.length === 0 && showsScopeEmpty(scope) && <AccountScopeEmpty scope={scope} className="py-3" />}
             {query.isError && <p className="text-sm text-destructive" role="alert">{extractApiError(query.error, t('common.error'))}</p>}
             {query.data && <Results data={query.data} />}
-            <p className="text-[11px] text-muted-foreground">{t('fork.ledger.context.legend')}</p>
+            <p className="text-xs text-muted-foreground">{t('fork.ledger.context.legend')}</p>
           </div>
         )}
       </section>

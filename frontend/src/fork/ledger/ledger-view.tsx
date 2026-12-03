@@ -225,7 +225,7 @@ function LedgerTable({ data, rows, canWrite, onAction }: {
           <tr key={row.key} className={cn('align-top', MUTED_STATES.has(row.state) && 'text-muted-foreground')} data-testid="ledger-row" data-state={row.state}>
             <td className="whitespace-nowrap px-3 py-2 tabular-nums">
               {showDate(row.date, dateLocale)}
-              {row.due_date && <span className="block text-[11px] text-amber-700 dark:text-amber-400">{t('fork.ledger.due', { date: showDate(row.due_date, dateLocale) })}</span>}
+              {row.due_date && <span className="block text-xs text-amber-700 dark:text-amber-400">{t('fork.ledger.due', { date: showDate(row.due_date, dateLocale) })}</span>}
             </td>
             <td className="max-w-0 px-3 py-2">
               <span className={cn('block truncate', row.state === 'skipped' && 'line-through')}>{row.kind === 'adjustment' ? t('fork.ledger.adjustment') : describe(row)}</span>
@@ -252,7 +252,7 @@ function LedgerTable({ data, rows, canWrite, onAction }: {
 function RowBadges({ row }: { row: LedgerRow }) {
   const { t } = useTranslation()
   const dateLocale = useDateLocale()
-  const chip = 'inline-flex items-center gap-1 rounded border px-1.5 py-0 text-[11px] leading-5'
+  const chip = 'inline-flex items-center gap-1 rounded border px-1.5 py-0 text-xs leading-5'
   const out = []
   if (row.state === 'pending_overdue' || row.state === 'overdue_occurrence') {
     out.push(

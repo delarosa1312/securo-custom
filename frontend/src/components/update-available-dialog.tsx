@@ -61,7 +61,7 @@ export function UpdateAvailableDialog({
         <DialogHeader>
           <div className="flex items-center justify-between gap-3 pe-6">
             <DialogTitle>{t('update.title')}</DialogTitle>
-            <span className="inline-flex items-center gap-1.5 rounded-full border bg-muted/60 px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5 rounded-full border bg-muted/60 px-2.5 py-1 text-xs font-medium text-muted-foreground">
               <Server size={12} />
               <span className="tabular-nums font-semibold text-foreground">
                 {APP_VERSION}
@@ -144,7 +144,7 @@ export function UpdateAvailableDialog({
               </div>
 
               <div className="space-y-2">
-                <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                <div className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
                   {t('update.commandLabel')}
                 </div>
                 <code className="block rounded-md border bg-muted/50 px-3 py-2.5 font-mono text-xs text-foreground break-all">

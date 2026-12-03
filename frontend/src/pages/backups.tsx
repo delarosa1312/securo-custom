@@ -575,7 +575,7 @@ export default function BackupPage() {
               <div className="min-w-0 space-y-1">
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <p className="truncate text-sm font-medium">{item.filename}</p>
-                  <Badge variant="secondary" className="rounded-full px-2 py-0 text-[11px]">{contentLabel(item.content, t)}</Badge>
+                  <Badge variant="secondary" className="rounded-full px-2 py-0 text-xs">{contentLabel(item.content, t)}</Badge>
                 </div>
                 <p className="text-xs text-muted-foreground">
                   {formatDate(item.created_at, dateLocale)} · {formatBytes(item.size_bytes)} · {countSummary(item.entity_counts, t)}

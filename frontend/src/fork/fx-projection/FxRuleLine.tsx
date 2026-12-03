@@ -19,7 +19,7 @@ export function FxRuleLine({ accountIds, locale, dateLocale, enabled = true, cla
   const text = fxRuleText(data, locale, dateLocale, t)
   if (!text) return null
   return (
-    <p data-testid="fx-rule-line" className={className ?? 'px-4 pt-2 text-[11px] text-muted-foreground'}>
+    <p data-testid="fx-rule-line" className={className ?? 'px-4 pt-2 text-xs text-muted-foreground'}>
       {text}
     </p>
   )

@@ -53,7 +53,7 @@ export default function NotificationsPage() {
               <TabsTrigger key={value} value={value} className="grow shrink-0 sm:flex-none sm:px-4">
                 {t(`notifications.filter.${value}`)}
                 {value === 'unread' && unread > 0 && (
-                  <span className="ms-1.5 rounded-full bg-primary/15 px-1.5 text-[10px] font-semibold tabular-nums text-primary">
+                  <span className="ms-1.5 rounded-full bg-primary/15 px-1.5 text-xs font-semibold tabular-nums text-primary">
                     {unread}
                   </span>
                 )}

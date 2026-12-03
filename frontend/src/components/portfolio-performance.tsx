@@ -1185,7 +1185,7 @@ export function PortfolioPerformance({
                         scale="time"
                         domain={['dataMin', 'dataMax']}
                         ticks={xTicks}
-                        tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }}
+                        tick={{ fontSize: '0.75rem', fill: 'var(--muted-foreground)' }}
                         axisLine={false}
                         tickLine={false}
                         tickMargin={12}
@@ -1200,7 +1200,7 @@ export function PortfolioPerformance({
                         }
                       />
                       <YAxis
-                        tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }}
+                        tick={{ fontSize: '0.75rem', fill: 'var(--muted-foreground)' }}
                         axisLine={false}
                         tickLine={false}
                         width="auto"
@@ -1328,7 +1328,7 @@ export function PortfolioPerformance({
                     </span>
                   ))}
                 </div>
-                <p id={`${chartId}-chart-hint`} className="mt-2 text-[11px] text-muted-foreground">
+                <p id={`${chartId}-chart-hint`} className="mt-2 text-xs text-muted-foreground">
                   {t('assets.performanceDragHint')} {t('assets.performanceKeyboardHint')}
                 </p>
                 <p className="sr-only" aria-live="polite">
@@ -1395,7 +1395,7 @@ export function PortfolioPerformance({
                           {!rangeStats &&
                             !apiMetric?.source_error &&
                             benchmarkStartDate(benchmarkKey(benchmark)) && (
-                              <p className="mt-1 text-[11px] text-muted-foreground">
+                              <p className="mt-1 text-xs text-muted-foreground">
                                 {t('assets.performanceBenchmarkFrom', {
                                   date: formatDate(benchmarkStartDate(benchmarkKey(benchmark))!),
                                 })}
@@ -1426,7 +1426,7 @@ export function PortfolioPerformance({
                               >
                                 {formatReturn(metric?.benchmark_return)}
                               </p>
-                              <div className="mt-2 flex flex-wrap items-center justify-between gap-1 border-t border-border pt-2 text-[11px]">
+                              <div className="mt-2 flex flex-wrap items-center justify-between gap-1 border-t border-border pt-2 text-xs">
                                 <span className="text-muted-foreground">
                                   {t('assets.performanceExcessLabel')}
                                 </span>

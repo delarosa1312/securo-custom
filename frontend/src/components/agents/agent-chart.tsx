@@ -75,7 +75,7 @@ const tooltipStyle: React.CSSProperties = {
   color: 'var(--popover-foreground)',
   border: '1px solid var(--border)',
   borderRadius: 6,
-  fontSize: 12,
+  fontSize: '0.75rem',
 }
 
 function formatY(v: number | string | undefined | null, currency?: string): string {
@@ -194,7 +194,7 @@ function renderChart(
           contentStyle={tooltipStyle}
           formatter={(v) => formatY(v as number | string | undefined, currency)}
         />
-        <Legend wrapperStyle={{ fontSize: 11 }} />
+        <Legend wrapperStyle={{ fontSize: '0.75rem' }} />
       </PieChart>
     )
   }
@@ -206,14 +206,14 @@ function renderChart(
       <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
       <XAxis
         dataKey="x"
-        tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
+        tick={{ fontSize: '0.75rem', fill: 'var(--muted-foreground)' }}
         axisLine={false}
         tickLine={false}
         interval="preserveStartEnd"
       />
       <YAxis
         tickFormatter={(v) => formatYAxis(v, currency)}
-        tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
+        tick={{ fontSize: '0.75rem', fill: 'var(--muted-foreground)' }}
         axisLine={false}
         tickLine={false}
         width={56}
@@ -223,7 +223,7 @@ function renderChart(
         contentStyle={tooltipStyle}
         formatter={(v, name) => [formatY(v as number | string | undefined, currency), String(name ?? '')]}
       />
-      {series.length > 1 && <Legend wrapperStyle={{ fontSize: 11 }} />}
+      {series.length > 1 && <Legend wrapperStyle={{ fontSize: '0.75rem' }} />}
       {series.map((s) => {
         const common = {
           key: s.key,

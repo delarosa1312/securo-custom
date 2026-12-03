@@ -393,7 +393,7 @@ function RulePreviewPanel({
                                   ? t('categoryLines.badgeShort')
                                   : item.current_category_name ?? t('transactions.uncategorized')}
                               </span>
-                              <span className="shrink-0 rounded-full bg-muted px-1.5 text-[10px] font-semibold">
+                              <span className="shrink-0 rounded-full bg-muted px-1.5 text-xs font-semibold">
                                 {t('rules.previewNoChange')}
                               </span>
                             </span>

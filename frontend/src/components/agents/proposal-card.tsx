@@ -124,7 +124,7 @@ export function ProposalCard({ toolCallId, data }: Props) {
             <span className="font-semibold">{kindTitle(kind, t)}</span>
             <span
               className={cn(
-                'text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded',
+                'text-xs uppercase tracking-wider px-1.5 py-0.5 rounded',
                 isApplied
                   ? 'bg-emerald-200/70 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-200'
                   : 'bg-amber-200/70 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200',
@@ -133,7 +133,7 @@ export function ProposalCard({ toolCallId, data }: Props) {
               {isApplied ? t('agents.proposal.applied') : isTransactionDeleteKind(kind) ? t('fork.transactionDelete.proposal.pill') : t('agents.proposal.label')}
             </span>
           </div>
-          <div className="mt-1 text-muted-foreground text-[13px] leading-snug">{summary}</div>
+          <div className="mt-1 text-muted-foreground text-[0.8125rem] leading-snug">{summary}</div>
           <SplitPreview proposed={data.proposed} />
           {isTransactionDeleteKind(kind) && <TransactionDeleteList kind={kind} data={data} />}{/* fork #33 */}
           {!isApplied && <RecordedList fields={repeat.fields} flagged={repeat.flagged} />}{/* fork #53 */}
@@ -165,13 +165,13 @@ export function ProposalCard({ toolCallId, data }: Props) {
       <button
         type="button"
         onClick={() => setShowJson((v) => !v)}
-        className="w-full text-[11px] uppercase tracking-wider text-muted-foreground hover:text-foreground border-t px-3 py-1.5 flex items-center gap-1.5"
+        className="w-full text-xs uppercase tracking-wider text-muted-foreground hover:text-foreground border-t px-3 py-1.5 flex items-center gap-1.5"
       >
         {showJson ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
         {t('agents.proposal.showRaw')}
       </button>
       {showJson && (
-        <pre className="border-t px-3 py-2 text-[11px] leading-snug font-mono bg-background/60 overflow-x-auto">
+        <pre className="border-t px-3 py-2 text-xs leading-snug font-mono bg-background/60 overflow-x-auto">
           {safeStringify(data)}
         </pre>
       )}
@@ -461,7 +461,7 @@ function SplitPreview({ proposed }: { proposed?: Record<string, unknown> }) {
   const currency = typeof p.currency === 'string' ? p.currency : 'BRL'
   const shareType = splits.share_type || 'equal'
   return (
-    <div className="mt-1.5 text-[12px] border rounded px-2 py-1.5 bg-background/40">
+    <div className="mt-1.5 text-[0.75rem] border rounded px-2 py-1.5 bg-background/40">
       <div className="text-muted-foreground mb-1">
         {groupName ? `${groupName} · ` : ''}{shareType}
       </div>

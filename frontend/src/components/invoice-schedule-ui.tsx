@@ -28,7 +28,7 @@ export function ScheduleBadge({
     <span
       data-testid={`schedule-state-${label}`}
       className={cn(
-        'text-[11px] font-semibold px-2 py-0.5 rounded-full border whitespace-nowrap',
+        'text-xs font-semibold px-2 py-0.5 rounded-full border whitespace-nowrap',
         scheduleTone(schedule),
       )}
     >
@@ -50,7 +50,7 @@ export function SchedulePeriodChip({ invoice }: { invoice: Invoice }) {
       to={`/invoices/schedules/${invoice.schedule.id}`}
       onClick={(e) => e.stopPropagation()}
       data-testid="invoice-schedule-chip"
-      className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground hover:text-foreground transition-colors"
+      className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
     >
       <Repeat className="h-3 w-3" />
       <span className="truncate max-w-[160px]">{invoice.schedule.name}</span>

@@ -154,7 +154,7 @@ export function SpendingPaceWidget({ scope }: { scope: DashboardScope }) {
                 <span aria-hidden className="absolute top-0 h-full w-0.5 bg-foreground/50" style={{ left: `${pace}%` }} />
               )}
             </div>
-            <p className="mt-1.5 text-[11px] text-muted-foreground tabular-nums">
+            <p className="mt-1.5 text-xs text-muted-foreground tabular-nums">
               {t('widgets.spendingPace.used', { percent: Math.round(used) })}
               {isCurrent && ` · ${t('widgets.spendingPace.paceMark')}`}
             </p>
@@ -223,7 +223,7 @@ export function SpendingDistributionWidget({ scope }: { scope: DashboardScope })
               </PieChart>
             </ResponsiveContainer>
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-              <span className="text-[11px] text-muted-foreground">{t('widgets.distribution.total')}</span>
+              <span className="text-xs text-muted-foreground">{t('widgets.distribution.total')}</span>
               <span className="text-base font-bold tabular-nums">{money(total)}</span>
             </div>
           </div>
@@ -232,7 +232,7 @@ export function SpendingDistributionWidget({ scope }: { scope: DashboardScope })
               <li key={row.category_id ?? row.category_name} className="flex items-center gap-3 py-2 first:pt-0 last:pb-0">
                 <CategoryIcon icon={row.category_icon} color={row.category_color} size="sm" />
                 <span className="min-w-0 flex-1 truncate text-sm">{row.category_name}</span>
-                <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-muted-foreground">
+                <span className="rounded-full bg-muted px-1.5 py-0.5 text-xs font-semibold tabular-nums text-muted-foreground">
                   {Math.round((row.total / total) * 100)}%
                 </span>
                 <span className="w-24 text-end text-sm font-semibold tabular-nums">{money(row.total)}</span>
@@ -401,7 +401,7 @@ export function FlaggedWidget({ scope, onOpen }: { scope: DashboardScope; onOpen
           {counts.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
               {counts.map((c) => (
-                <span key={c.key} className={cn('rounded-full px-2 py-0.5 text-[11px] font-semibold', c.className)}>{c.text}</span>
+                <span key={c.key} className={cn('rounded-full px-2 py-0.5 text-xs font-semibold', c.className)}>{c.text}</span>
               ))}
             </div>
           )}
@@ -835,7 +835,7 @@ export function PluginWidget({ entry, scope }: { entry: PluginWidgetEntry; scope
       ) : (
         <Empty>{t('dashboard.noData')}</Empty>
       )}
-      <p className="mt-3 truncate text-[11px] text-muted-foreground">
+      <p className="mt-3 truncate text-xs text-muted-foreground">
         {t('library.fromPlugin', { name: localized(entry.plugin.name, i18n.language) })}
       </p>
     </WidgetCard>

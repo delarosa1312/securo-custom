@@ -464,7 +464,7 @@ export function ProductDialog({
             return (
               <div className="space-y-2" data-testid="product-fiscal-refs">
                 <Label>{t('invoices.products.field.fiscalRefs')}</Label>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   {anyField
                     ? t('invoices.products.field.fiscalRefsHint')
                     : t('invoices.products.field.fiscalRefsNone')}
@@ -532,7 +532,7 @@ export function ProductDialog({
                 {t('invoices.products.field.addPrice')}
               </Button>
             </div>
-            <p className="text-[11px] text-muted-foreground">{t('invoices.products.field.pricesHint')}</p>
+            <p className="text-xs text-muted-foreground">{t('invoices.products.field.pricesHint')}</p>
             <div className="rounded-lg border border-border divide-y divide-border">
               {prices.map((row, index) => (
                 <div key={row.id ?? `new-${index}`} className={cn('grid grid-cols-2 sm:grid-cols-[7rem_1fr_9rem_8rem_2rem] gap-2 px-3 py-2.5 items-center', !row.active && 'opacity-60')} data-testid="product-price-row">
@@ -598,7 +598,7 @@ export function ProductDialog({
                   )}
                   {showTax && (
                     <div className="col-span-2 sm:col-span-5 flex items-center gap-2">
-                      <span className="text-[11px] text-muted-foreground">{t('invoices.field.taxRate')}</span>
+                      <span className="text-xs text-muted-foreground">{t('invoices.field.taxRate')}</span>
                       <Input className="h-8 w-20 text-end" inputMode="decimal" placeholder="%" value={row.tax_rate} onChange={(e) => updatePrice(index, { tax_rate: e.target.value })} data-testid={`price-tax-${index}`} />
                     </div>
                   )}

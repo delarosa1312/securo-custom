@@ -369,12 +369,12 @@ function ShelfItem({
           <span className="block text-sm font-medium text-foreground truncate">{title}</span>
           <span className="block text-xs text-muted-foreground truncate mt-0.5">{subtitle}</span>
           {reference && (
-            <span className="block text-[11px] text-muted-foreground/80 truncate mt-0.5 tabular-nums">
+            <span className="block text-xs text-muted-foreground/80 truncate mt-0.5 tabular-nums">
               {reference}
             </span>
           )}
           {provenance && (
-            <span className="block text-[11px] text-muted-foreground/80 truncate mt-0.5">
+            <span className="block text-xs text-muted-foreground/80 truncate mt-0.5">
               {provenance}
             </span>
           )}

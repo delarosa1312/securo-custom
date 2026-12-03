@@ -91,7 +91,7 @@ export function CategoryFilterContent({
               onKeepOpen?.()
               onUncategorizedChange(!filterUncategorized)
             }}
-            className="gap-2 rounded-sm py-1.5 text-[13px]"
+            className="gap-2 rounded-sm py-1.5 text-[0.8125rem]"
           >
             <span className="min-w-0 flex-1 truncate text-start italic text-muted-foreground">
               {t('transactions.uncategorized')}
@@ -101,7 +101,7 @@ export function CategoryFilterContent({
         </>
       )}
       {displayCategoryGroups.length === 0 ? (
-        <div className="px-2 py-3 text-center text-[12px] text-muted-foreground">
+        <div className="px-2 py-3 text-center text-[0.75rem] text-muted-foreground">
           {search.trim()
             ? t('transactions.noCategoryFound')
             : t('transactions.filtersBar.noOptions')}
@@ -109,7 +109,7 @@ export function CategoryFilterContent({
       ) : (
         displayCategoryGroups.map((group) => (
           <DropdownMenuGroup key={group.id}>
-            <DropdownMenuLabel className="px-2 py-1 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/70">
+            <DropdownMenuLabel className="px-2 py-1 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground/70">
               {group.name}
             </DropdownMenuLabel>
             {group.categories.map((c) => (
@@ -121,7 +121,7 @@ export function CategoryFilterContent({
                   onKeepOpen?.()
                   onCategoryIdsChange(toggleInArray(categoryIds, c.id))
                 }}
-                className="gap-2 rounded-sm py-1.5 text-[13px]"
+                className="gap-2 rounded-sm py-1.5 text-[0.8125rem]"
               >
                 {c.color ? (
                   <span
@@ -147,7 +147,7 @@ export function CategoryFilterContent({
               onCategoryIdsChange([])
               onUncategorizedChange(false)
             }}
-            className="gap-2 rounded-sm px-2 py-1.5 text-[12px] text-muted-foreground"
+            className="gap-2 rounded-sm px-2 py-1.5 text-[0.75rem] text-muted-foreground"
           >
             <X size={12} />
             {t('transactions.filtersBar.clearSelection')}

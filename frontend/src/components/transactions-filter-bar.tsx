@@ -454,7 +454,7 @@ export function TransactionsFilterBar({
             <button
               type="button"
               onClick={onClearAll}
-              className="hidden h-7 items-center rounded-md px-2 text-[11.5px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:inline-flex"
+              className="hidden h-7 items-center rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:inline-flex"
             >
               {t('transactions.clearFilters')}
             </button>
@@ -466,7 +466,7 @@ export function TransactionsFilterBar({
                 type="button"
                 aria-label={t('transactions.filtersBar.filters')}
                 className={cn(
-                  'inline-flex h-8 items-center gap-1.5 rounded-md border border-border/80 bg-card px-2.5 text-[12px] font-medium text-muted-foreground transition-colors',
+                  'inline-flex h-8 items-center gap-1.5 rounded-md border border-border/80 bg-card px-2.5 text-[0.75rem] font-medium text-muted-foreground transition-colors',
                   'hover:bg-muted hover:text-foreground',
                   menuOpen && 'bg-muted text-foreground',
                   hasAnyFilter && 'border-primary/30 text-primary hover:text-primary',
@@ -552,7 +552,7 @@ export function TransactionsFilterBar({
               />
 
               <div className="hidden sm:block">
-              <DropdownMenuLabel className="px-2 py-1 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/70">
+              <DropdownMenuLabel className="px-2 py-1 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground/70">
                 {t('transactions.filtersBar.filterBy')}
               </DropdownMenuLabel>
               <DropdownMenuGroup>
@@ -561,11 +561,11 @@ export function TransactionsFilterBar({
                   open={accountSubOpen}
                   onOpenChange={handleAccountSubOpenChange}
                 >
-                  <DropdownMenuSubTrigger className="gap-2 text-[13px]">
+                  <DropdownMenuSubTrigger className="gap-2 text-[0.8125rem]">
                     <Wallet size={14} className="text-muted-foreground" />
                     <span className="flex-1">{t('transactions.account')}</span>
                     {accountSummary && (
-                      <span className="max-w-[90px] truncate text-[11px] text-muted-foreground">
+                      <span className="max-w-[90px] truncate text-xs text-muted-foreground">
                         {accountSummary}
                       </span>
                     )}
@@ -582,7 +582,7 @@ export function TransactionsFilterBar({
                               onAccountIdsChange([])
                             }}
                             className={cn(
-                              'gap-2 rounded-sm px-2 py-1.5 text-[13px]',
+                              'gap-2 rounded-sm px-2 py-1.5 text-[0.8125rem]',
                               filterAccountIds.length === 0 && 'bg-primary/5',
                             )}
                           >
@@ -595,7 +595,7 @@ export function TransactionsFilterBar({
                         </>
                       )}
                       {sortedAccounts.length === 0 ? (
-                        <div className="px-2 py-3 text-center text-[12px] text-muted-foreground">
+                        <div className="px-2 py-3 text-center text-[0.75rem] text-muted-foreground">
                           {t('transactions.filtersBar.noOptions')}
                         </div>
                       ) : accountSelectionMode === 'single' ? (
@@ -608,7 +608,7 @@ export function TransactionsFilterBar({
                                 onAccountIdsChange(checked ? [] : [a.id])
                               }}
                               className={cn(
-                                'gap-2 rounded-sm px-2 py-1.5 text-[13px]',
+                                'gap-2 rounded-sm px-2 py-1.5 text-[0.8125rem]',
                                 checked && 'bg-primary/5',
                               )}
                             >
@@ -616,7 +616,7 @@ export function TransactionsFilterBar({
                                 {getAccountName(a)}
                               </span>
                               {a.currency && (
-                                <span className="text-[10.5px] uppercase tracking-wide text-muted-foreground/70">
+                                <span className="text-xs uppercase tracking-wide text-muted-foreground/70">
                                   {a.currency}
                                 </span>
                               )}
@@ -636,13 +636,13 @@ export function TransactionsFilterBar({
                                 toggleInArray(filterAccountIds, a.id),
                               )
                             }}
-                            className="gap-2 rounded-sm py-1.5 text-[13px]"
+                            className="gap-2 rounded-sm py-1.5 text-[0.8125rem]"
                           >
                             <span className="min-w-0 flex-1 truncate text-start">
                               {getAccountName(a)}
                             </span>
                             {a.currency && (
-                              <span className="text-[10.5px] uppercase tracking-wide text-muted-foreground/70">
+                              <span className="text-xs uppercase tracking-wide text-muted-foreground/70">
                                 {a.currency}
                               </span>
                             )}
@@ -658,7 +658,7 @@ export function TransactionsFilterBar({
                               keepAccountSubOpenRef.current = true
                               onAccountIdsChange([])
                             }}
-                            className="gap-2 rounded-sm px-2 py-1.5 text-[12px] text-muted-foreground"
+                            className="gap-2 rounded-sm px-2 py-1.5 text-[0.75rem] text-muted-foreground"
                           >
                             <X size={12} />
                             {t('transactions.filtersBar.clearSelection')}
@@ -674,11 +674,11 @@ export function TransactionsFilterBar({
                     open={linkedCardSubOpen}
                     onOpenChange={handleLinkedCardSubOpenChange}
                   >
-                    <DropdownMenuSubTrigger className="gap-2 text-[13px]">
+                    <DropdownMenuSubTrigger className="gap-2 text-[0.8125rem]">
                       <CreditCard size={14} className="text-muted-foreground" />
                       <span className="flex-1">{t('transactions.card')}</span>
                       {linkedCardSummary && (
-                        <span className="max-w-[90px] truncate text-[11px] text-muted-foreground">
+                        <span className="max-w-[90px] truncate text-xs text-muted-foreground">
                           {linkedCardSummary}
                         </span>
                       )}
@@ -690,7 +690,7 @@ export function TransactionsFilterBar({
                       >
                         {[...linkedCardsByAccount].map(([accountId, cards]) => (
                           <div key={accountId}>
-                            <DropdownMenuLabel className="px-2 pb-1 pt-2 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/70">
+                            <DropdownMenuLabel className="px-2 pb-1 pt-2 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground/70">
                               {getAccountName(accountById.get(accountId) ?? { name: '', display_name: null })}
                             </DropdownMenuLabel>
                             {cards.map((card) => (
@@ -704,7 +704,7 @@ export function TransactionsFilterBar({
                                     toggleInArray(filterLinkedCardIds, card.id),
                                   )
                                 }}
-                                className="gap-2 rounded-sm py-1.5 text-[13px]"
+                                className="gap-2 rounded-sm py-1.5 text-[0.8125rem]"
                               >
                                 <CreditCard size={14} className="text-muted-foreground" />
                                 <span className="min-w-0 flex-1 truncate text-left">
@@ -723,7 +723,7 @@ export function TransactionsFilterBar({
                                 keepLinkedCardSubOpenRef.current = true
                                 onLinkedCardIdsChange([])
                               }}
-                              className="gap-2 rounded-sm px-2 py-1.5 text-[12px] text-muted-foreground"
+                              className="gap-2 rounded-sm px-2 py-1.5 text-[0.75rem] text-muted-foreground"
                             >
                               <X size={12} />
                               {t('transactions.filtersBar.clearSelection')}
@@ -740,11 +740,11 @@ export function TransactionsFilterBar({
                   open={categorySubOpen}
                   onOpenChange={handleCategorySubOpenChange}
                 >
-                  <DropdownMenuSubTrigger className="gap-2 text-[13px]">
+                  <DropdownMenuSubTrigger className="gap-2 text-[0.8125rem]">
                     <Tag size={14} className="text-muted-foreground" />
                     <span className="flex-1">{t('transactions.category')}</span>
                     {categorySummary && (
-                      <span className="max-w-[90px] truncate text-[11px] text-muted-foreground">
+                      <span className="max-w-[90px] truncate text-xs text-muted-foreground">
                         {categorySummary}
                       </span>
                     )}
@@ -769,11 +769,11 @@ export function TransactionsFilterBar({
 
                 {/* Payee submenu (single) */}
                 <DropdownMenuSub>
-                  <DropdownMenuSubTrigger className="gap-2 text-[13px]">
+                  <DropdownMenuSubTrigger className="gap-2 text-[0.8125rem]">
                     <Store size={14} className="text-muted-foreground" />
                     <span className="flex-1">{t('payees.payee')}</span>
                     {selectedPayee && (
-                      <span className="max-w-[90px] truncate text-[11px] text-muted-foreground">
+                      <span className="max-w-[90px] truncate text-xs text-muted-foreground">
                         {selectedPayee.name}
                       </span>
                     )}
@@ -786,7 +786,7 @@ export function TransactionsFilterBar({
                       <DropdownMenuItem
                         onSelect={() => onPayeeChange('')}
                         className={cn(
-                          'gap-2 rounded-sm px-2 py-1.5 text-[13px]',
+                          'gap-2 rounded-sm px-2 py-1.5 text-[0.8125rem]',
                           !filterPayee && 'bg-primary/5',
                         )}
                       >
@@ -798,7 +798,7 @@ export function TransactionsFilterBar({
                       </DropdownMenuItem>
                       <div className="my-1 h-px bg-border/60" />
                       {payees.length === 0 ? (
-                        <div className="px-2 py-3 text-center text-[12px] text-muted-foreground">
+                        <div className="px-2 py-3 text-center text-[0.75rem] text-muted-foreground">
                           {t('transactions.filtersBar.noOptions')}
                         </div>
                       ) : (
@@ -807,7 +807,7 @@ export function TransactionsFilterBar({
                             key={p.id}
                             onSelect={() => onPayeeChange(p.id)}
                             className={cn(
-                              'gap-2 rounded-sm px-2 py-1.5 text-[13px]',
+                              'gap-2 rounded-sm px-2 py-1.5 text-[0.8125rem]',
                               filterPayee === p.id && 'bg-primary/5',
                             )}
                           >
@@ -827,11 +827,11 @@ export function TransactionsFilterBar({
 
                 {/* Group submenu (single) */}
                 <DropdownMenuSub>
-                  <DropdownMenuSubTrigger className="gap-2 text-[13px]">
+                  <DropdownMenuSubTrigger className="gap-2 text-[0.8125rem]">
                     <Users size={14} className="text-muted-foreground" />
                     <span className="flex-1">{t('splitGroups.group')}</span>
                     {selectedGroup && (
-                      <span className="max-w-[90px] truncate text-[11px] text-muted-foreground">
+                      <span className="max-w-[90px] truncate text-xs text-muted-foreground">
                         {selectedGroup.name}
                       </span>
                     )}
@@ -844,7 +844,7 @@ export function TransactionsFilterBar({
                       <DropdownMenuItem
                         onSelect={() => onGroupIdChange('')}
                         className={cn(
-                          'gap-2 rounded-sm px-2 py-1.5 text-[13px]',
+                          'gap-2 rounded-sm px-2 py-1.5 text-[0.8125rem]',
                           !filterGroupId && 'bg-primary/5',
                         )}
                       >
@@ -856,7 +856,7 @@ export function TransactionsFilterBar({
                       </DropdownMenuItem>
                       <div className="my-1 h-px bg-border/60" />
                       {groups.length === 0 ? (
-                        <div className="px-2 py-3 text-center text-[12px] text-muted-foreground">
+                        <div className="px-2 py-3 text-center text-[0.75rem] text-muted-foreground">
                           {t('transactions.filtersBar.noOptions')}
                         </div>
                       ) : (
@@ -865,7 +865,7 @@ export function TransactionsFilterBar({
                             key={g.id}
                             onSelect={() => onGroupIdChange(g.id)}
                             className={cn(
-                              'gap-2 rounded-sm px-2 py-1.5 text-[13px]',
+                              'gap-2 rounded-sm px-2 py-1.5 text-[0.8125rem]',
                               filterGroupId === g.id && 'bg-primary/5',
                             )}
                           >
@@ -885,11 +885,11 @@ export function TransactionsFilterBar({
 
                 {/* Type submenu (single: income, expense or transfer) */}
                 <DropdownMenuSub>
-                  <DropdownMenuSubTrigger className="gap-2 text-[13px]">
+                  <DropdownMenuSubTrigger className="gap-2 text-[0.8125rem]">
                     <ArrowUpDown size={14} className="text-muted-foreground" />
                     <span className="flex-1">{t('transactions.type')}</span>
                     {typeLabel && (
-                      <span className="max-w-[90px] truncate text-[11px] text-muted-foreground">
+                      <span className="max-w-[90px] truncate text-xs text-muted-foreground">
                         {typeLabel}
                       </span>
                     )}
@@ -909,7 +909,7 @@ export function TransactionsFilterBar({
                           key={opt.value || 'all'}
                           onSelect={() => onTypeChange(opt.value)}
                           className={cn(
-                            'gap-2 rounded-sm px-2 py-1.5 text-[13px]',
+                            'gap-2 rounded-sm px-2 py-1.5 text-[0.8125rem]',
                             filterType === opt.value && 'bg-primary/5',
                           )}
                         >
@@ -928,11 +928,11 @@ export function TransactionsFilterBar({
 
                 {/* Status submenu (single — posted vs pending) */}
                 <DropdownMenuSub>
-                  <DropdownMenuSubTrigger className="gap-2 text-[13px]">
+                  <DropdownMenuSubTrigger className="gap-2 text-[0.8125rem]">
                     <ListChecks size={14} className="text-muted-foreground" />
                     <span className="flex-1">{t('transactions.status')}</span>
                     {statusLabel && (
-                      <span className="max-w-[90px] truncate text-[11px] text-muted-foreground">
+                      <span className="max-w-[90px] truncate text-xs text-muted-foreground">
                         {statusLabel}
                       </span>
                     )}
@@ -951,7 +951,7 @@ export function TransactionsFilterBar({
                           key={opt.value || 'all'}
                           onSelect={() => onStatusChange(opt.value)}
                           className={cn(
-                            'gap-2 rounded-sm px-2 py-1.5 text-[13px]',
+                            'gap-2 rounded-sm px-2 py-1.5 text-[0.8125rem]',
                             filterStatus === opt.value && 'bg-primary/5',
                           )}
                         >
@@ -975,7 +975,7 @@ export function TransactionsFilterBar({
                     e.preventDefault()
                     onUnpaidChange(!filterUnpaid)
                   }}
-                  className="gap-2 text-[13px]"
+                  className="gap-2 text-[0.8125rem]"
                 >
                   <CircleDashed size={14} className="text-muted-foreground" />
                   <span className="flex-1">{t('transactions.onlyUnpaid')}</span>
@@ -989,7 +989,7 @@ export function TransactionsFilterBar({
                     e.preventDefault()
                     onHideIgnoredChange(!hideIgnored)
                   }}
-                  className="gap-2 text-[13px]"
+                  className="gap-2 text-[0.8125rem]"
                 >
                   <EyeClosed size={14} className="text-muted-foreground" />
                   <span className="flex-1">{t('transactions.hideIgnored')}</span>
@@ -998,11 +998,11 @@ export function TransactionsFilterBar({
 
                 {/* Flagged rows, optionally by reminder date */}
                 <DropdownMenuSub>
-                  <DropdownMenuSubTrigger className="gap-2 text-[13px]">
+                  <DropdownMenuSubTrigger className="gap-2 text-[0.8125rem]">
                     <Flag size={14} className="text-muted-foreground" />
                     <span className="flex-1">{t('transactions.flagged')}</span>
                     {flagLabel && (
-                      <span className="max-w-[90px] truncate text-[11px] text-muted-foreground">
+                      <span className="max-w-[90px] truncate text-xs text-muted-foreground">
                         {flagLabel}
                       </span>
                     )}
@@ -1017,7 +1017,7 @@ export function TransactionsFilterBar({
                           key={opt.value || 'any'}
                           onSelect={() => onFlagFilterChange(opt.value)}
                           className={cn(
-                            'gap-2 rounded-sm px-2 py-1.5 text-[13px]',
+                            'gap-2 rounded-sm px-2 py-1.5 text-[0.8125rem]',
                             filterFlag === opt.value && 'bg-primary/5',
                           )}
                         >
@@ -1043,7 +1043,7 @@ export function TransactionsFilterBar({
                       e.preventDefault()
                       onOnlyUnreadChange(!onlyUnread)
                     }}
-                    className="gap-2 text-[13px]"
+                    className="gap-2 text-[0.8125rem]"
                   >
                     <Inbox size={14} className="text-muted-foreground" />
                     <span className="flex-1">{t('transactions.onlyUnread')}</span>
@@ -1053,13 +1053,13 @@ export function TransactionsFilterBar({
 
                 {/* Date range submenu with presets */}
                 <DropdownMenuSub>
-                  <DropdownMenuSubTrigger className="gap-2 text-[13px]">
+                  <DropdownMenuSubTrigger className="gap-2 text-[0.8125rem]">
                     <CalendarIcon size={14} className="text-muted-foreground" />
                     <span className="flex-1">
                       {t('transactions.filtersBar.date')}
                     </span>
                     {dateLabel && (
-                      <span className="max-w-[90px] truncate text-[11px] text-muted-foreground">
+                      <span className="max-w-[90px] truncate text-xs text-muted-foreground">
                         {dateLabel}
                       </span>
                     )}
@@ -1072,7 +1072,7 @@ export function TransactionsFilterBar({
                       <DropdownMenuItem
                         onSelect={() => onDateRangeChange('', '')}
                         className={cn(
-                          'gap-2 rounded-sm px-2 py-1.5 text-[13px]',
+                          'gap-2 rounded-sm px-2 py-1.5 text-[0.8125rem]',
                           !filterFrom && !filterTo && 'bg-primary/5',
                         )}
                       >
@@ -1095,7 +1095,7 @@ export function TransactionsFilterBar({
                               onDateRangeChange(preset.from, preset.to)
                             }
                             className={cn(
-                              'gap-2 rounded-sm px-2 py-1.5 text-[13px]',
+                              'gap-2 rounded-sm px-2 py-1.5 text-[0.8125rem]',
                               active && 'bg-primary/5',
                             )}
                           >
@@ -1110,7 +1110,7 @@ export function TransactionsFilterBar({
                       <div className="my-1 h-px bg-border/60" />
                       <DropdownMenuItem
                         onSelect={openCustomRange}
-                        className="justify-between rounded-sm px-2 py-1.5 text-[13px]"
+                        className="justify-between rounded-sm px-2 py-1.5 text-[0.8125rem]"
                       >
                         <span>{t('transactions.filtersBar.customRange')}</span>
                         <ChevronRight
@@ -1127,13 +1127,13 @@ export function TransactionsFilterBar({
                   open={amountSubOpen}
                   onOpenChange={handleAmountSubOpenChange}
                 >
-                  <DropdownMenuSubTrigger className="gap-2 text-[13px]">
+                  <DropdownMenuSubTrigger className="gap-2 text-[0.8125rem]">
                     <Coins size={14} className="text-muted-foreground" />
                     <span className="flex-1">
                       {t('transactions.filtersBar.amount')}
                     </span>
                     {amountLabel && (
-                      <span className="max-w-[90px] truncate text-[11px] text-muted-foreground">
+                      <span className="max-w-[90px] truncate text-xs text-muted-foreground">
                         {amountLabel}
                       </span>
                     )}
@@ -1145,7 +1145,7 @@ export function TransactionsFilterBar({
                     >
                       <div className="flex items-center gap-2">
                         <div className="flex-1">
-                          <label className="block px-1 pb-1 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/80">
+                          <label className="block px-1 pb-1 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground/80">
                             {t('transactions.filtersBar.amountMinLabel')}
                           </label>
                           <input
@@ -1162,11 +1162,11 @@ export function TransactionsFilterBar({
                                 applyAmountRange()
                               }
                             }}
-                            className="h-8 w-full rounded-md border border-border bg-card px-2 text-[13px] outline-none focus:border-primary/60 focus:ring-[2px] focus:ring-primary/15"
+                            className="h-8 w-full rounded-md border border-border bg-card px-2 text-[0.8125rem] outline-none focus:border-primary/60 focus:ring-[2px] focus:ring-primary/15"
                           />
                         </div>
                         <div className="flex-1">
-                          <label className="block px-1 pb-1 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/80">
+                          <label className="block px-1 pb-1 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground/80">
                             {t('transactions.filtersBar.amountMaxLabel')}
                           </label>
                           <input
@@ -1183,11 +1183,11 @@ export function TransactionsFilterBar({
                                 applyAmountRange()
                               }
                             }}
-                            className="h-8 w-full rounded-md border border-border bg-card px-2 text-[13px] outline-none focus:border-primary/60 focus:ring-[2px] focus:ring-primary/15"
+                            className="h-8 w-full rounded-md border border-border bg-card px-2 text-[0.8125rem] outline-none focus:border-primary/60 focus:ring-[2px] focus:ring-primary/15"
                           />
                         </div>
                       </div>
-                      <p className="mt-2 text-[10.5px] leading-snug text-muted-foreground/80">
+                      <p className="mt-2 text-xs leading-snug text-muted-foreground/80">
                         {t('transactions.filtersBar.amountHint')}
                       </p>
                       <div className="mt-2 flex items-center justify-between gap-2">
@@ -1200,7 +1200,7 @@ export function TransactionsFilterBar({
                             setAmountSubOpen(false)
                             setMenuOpen(false)
                           }}
-                          className="text-[12px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+                          className="text-[0.75rem] font-medium text-muted-foreground transition-colors hover:text-foreground"
                         >
                           {t('transactions.filtersBar.reset')}
                         </button>
@@ -1226,7 +1226,7 @@ export function TransactionsFilterBar({
                       onClearAll()
                       setMenuOpen(false)
                     }}
-                    className="gap-2 rounded-sm px-2 py-1.5 text-[12.5px] text-muted-foreground"
+                    className="gap-2 rounded-sm px-2 py-1.5 text-[0.7812rem] text-muted-foreground"
                   >
                     <X size={13} />
                     {t('transactions.clearFilters')}
@@ -1397,10 +1397,10 @@ export function TransactionsFilterBar({
           onOpenAutoFocus={(e) => e.preventDefault()}
         >
           <div className="border-b border-border/70 px-4 py-3">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+            <p className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
               {t('transactions.filtersBar.customRange')}
             </p>
-            <p className="mt-0.5 text-[11px] text-muted-foreground/70">
+            <p className="mt-0.5 text-xs text-muted-foreground/70">
               {draftFrom || draftTo
                 ? formatDateRange(draftFrom, draftTo, dateLocale)
                 : t('transactions.filtersBar.pickRange')}
@@ -1408,7 +1408,7 @@ export function TransactionsFilterBar({
           </div>
           <div className="flex flex-col gap-4 p-3 sm:flex-row sm:gap-0">
             <div className="sm:border-e sm:border-border/60 sm:pe-2">
-              <p className="px-2 pb-1 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/80">
+              <p className="px-2 pb-1 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground/80">
                 {t('transactions.filtersBar.fromLabel')}
               </p>
               <Calendar
@@ -1421,7 +1421,7 @@ export function TransactionsFilterBar({
               />
             </div>
             <div className="sm:ps-2">
-              <p className="px-2 pb-1 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/80">
+              <p className="px-2 pb-1 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground/80">
                 {t('transactions.filtersBar.toLabel')}
               </p>
               <Calendar
@@ -1445,7 +1445,7 @@ export function TransactionsFilterBar({
                 setDraftFrom('')
                 setDraftTo('')
               }}
-              className="text-[12px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+              className="text-[0.75rem] font-medium text-muted-foreground transition-colors hover:text-foreground"
             >
               {t('transactions.filtersBar.reset')}
             </button>
@@ -1497,7 +1497,7 @@ function FilterChip({ icon, label, value, tint, onRemove }: FilterChipProps) {
     <button
       type="button"
       onClick={onRemove}
-      className="group inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-border/80 bg-muted/50 ps-2 pe-1.5 text-[11.5px] text-foreground transition-colors hover:border-destructive/40 hover:bg-destructive/5"
+      className="group inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-border/80 bg-muted/50 ps-2 pe-1.5 text-xs text-foreground transition-colors hover:border-destructive/40 hover:bg-destructive/5"
       style={tint ? { borderColor: `${tint}55`, backgroundColor: `${tint}12` } : undefined}
     >
       <span
@@ -1579,7 +1579,7 @@ function SearchWithTagChips({
       {chips.map((tag, i) => (
         <span
           key={`${tag}-${i}`}
-          className="inline-flex items-center gap-1 rounded-full border border-primary/15 bg-primary/5 px-2 py-0.5 text-[11.5px] font-medium text-primary"
+          className="inline-flex items-center gap-1 rounded-full border border-primary/15 bg-primary/5 px-2 py-0.5 text-xs font-medium text-primary"
         >
           {tag}
           <button
@@ -1640,7 +1640,7 @@ function SearchWithTagChips({
             }
           }
         }}
-        className="min-w-[80px] flex-1 border-0 bg-transparent text-[13.5px] outline-none placeholder:text-muted-foreground"
+        className="min-w-[80px] flex-1 border-0 bg-transparent text-[0.8438rem] outline-none placeholder:text-muted-foreground"
       />
     </div>
   )

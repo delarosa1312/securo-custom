@@ -63,24 +63,24 @@ function Party({
   return (
     <div className="min-w-0">
       <div
-        className="text-[10px] font-semibold uppercase tracking-[0.14em]"
+        className="text-xs font-semibold uppercase tracking-[0.14em]"
         style={{ color: MUTED }}
       >
         {title}
       </div>
       {name && (
-        <div className="mt-1.5 text-[15px] font-semibold leading-snug break-words">{name}</div>
+        <div className="mt-1.5 text-[0.9375rem] font-semibold leading-snug break-words">{name}</div>
       )}
       {/* Only when it differs — printing the same string twice reads as a bug. */}
       {legalName && legalName !== name && (
-        <div className="text-[13px] leading-relaxed break-words" style={{ color: MUTED }}>
+        <div className="text-[0.8125rem] leading-relaxed break-words" style={{ color: MUTED }}>
           {legalName}
         </div>
       )}
       {taxIds.map((doc) => (
         <div
           key={`${doc.label}-${doc.value}`}
-          className="text-[13px] leading-relaxed tabular-nums"
+          className="text-[0.8125rem] leading-relaxed tabular-nums"
           style={{ color: MUTED }}
         >
           {doc.label} {doc.value}
@@ -88,14 +88,14 @@ function Party({
       ))}
       {address && (
         <div
-          className="text-[13px] leading-relaxed whitespace-pre-line break-words"
+          className="text-[0.8125rem] leading-relaxed whitespace-pre-line break-words"
           style={{ color: MUTED }}
         >
           {address}
         </div>
       )}
       {email && (
-        <div className="text-[13px] leading-relaxed break-all" style={{ color: MUTED }}>
+        <div className="text-[0.8125rem] leading-relaxed break-all" style={{ color: MUTED }}>
           {email}
         </div>
       )}
@@ -107,12 +107,12 @@ function Field({ label, value }: { label: string; value: string }) {
   return (
     <div>
       <div
-        className="text-[10px] font-semibold uppercase tracking-[0.14em]"
+        className="text-xs font-semibold uppercase tracking-[0.14em]"
         style={{ color: MUTED }}
       >
         {label}
       </div>
-      <div className="mt-0.5 text-[13px] tabular-nums">{value}</div>
+      <div className="mt-0.5 text-[0.8125rem] tabular-nums">{value}</div>
     </div>
   )
 }
@@ -193,11 +193,11 @@ export function InvoiceDocumentView({ document }: { document: InvoiceDocumentPay
                 data-testid="document-logo"
               />
             )}
-            <h2 className="text-[26px] font-bold tracking-tight leading-none">{L.invoice}</h2>
+            <h2 className="text-[1.625rem] font-bold tracking-tight leading-none">{L.invoice}</h2>
           </div>
           {document.number && (
             <div
-              className="text-[17px] font-bold tabular-nums leading-none pt-1"
+              className="text-[1.0625rem] font-bold tabular-nums leading-none pt-1"
               style={{ color: accent }}
               data-testid="document-number"
             >
@@ -235,7 +235,7 @@ export function InvoiceDocumentView({ document }: { document: InvoiceDocumentPay
 
         {document.installments.length > 0 && (
           <div className="mt-6" data-testid="document-installments">
-            <div className="text-[10px] font-semibold uppercase tracking-[0.14em]" style={{ color: MUTED }}>
+            <div className="text-xs font-semibold uppercase tracking-[0.14em]" style={{ color: MUTED }}>
               {L.schedule}
             </div>
             <table className="mt-1.5 w-full text-sm">
@@ -257,25 +257,25 @@ export function InvoiceDocumentView({ document }: { document: InvoiceDocumentPay
             <thead>
               <tr style={{ borderBottom: `1px solid ${RULE}` }}>
                 <th
-                  className="pb-2 text-start text-[10px] font-semibold uppercase tracking-[0.14em]"
+                  className="pb-2 text-start text-xs font-semibold uppercase tracking-[0.14em]"
                   style={{ color: MUTED }}
                 >
                   {L.description}
                 </th>
                 <th
-                  className="pb-2 text-end text-[10px] font-semibold uppercase tracking-[0.14em] w-20"
+                  className="pb-2 text-end text-xs font-semibold uppercase tracking-[0.14em] w-20"
                   style={{ color: MUTED }}
                 >
                   {L.quantity}
                 </th>
                 <th
-                  className="pb-2 text-end text-[10px] font-semibold uppercase tracking-[0.14em] w-28"
+                  className="pb-2 text-end text-xs font-semibold uppercase tracking-[0.14em] w-28"
                   style={{ color: MUTED }}
                 >
                   {L.unitPrice}
                 </th>
                 <th
-                  className="pb-2 text-end text-[10px] font-semibold uppercase tracking-[0.14em] w-28"
+                  className="pb-2 text-end text-xs font-semibold uppercase tracking-[0.14em] w-28"
                   style={{ color: MUTED }}
                 >
                   {L.amount}
@@ -285,17 +285,17 @@ export function InvoiceDocumentView({ document }: { document: InvoiceDocumentPay
             <tbody>
               {document.lines.map((line, index) => (
                 <tr key={index} style={{ borderBottom: `1px solid ${RULE}` }}>
-                  <td className="py-3 pe-4 text-[13.5px] leading-snug">{line.description}</td>
-                  <td className="py-3 text-end text-[13.5px] tabular-nums">
+                  <td className="py-3 pe-4 text-[0.8438rem] leading-snug">{line.description}</td>
+                  <td className="py-3 text-end text-[0.8438rem] tabular-nums">
                     {/* "12 hours", not "12": the unit is what lets the
                         reader check the sum against what was agreed. */}
                     {Number(line.quantity)}
                     {line.unit ? ` ${line.unit}` : ''}
                   </td>
-                  <td className="py-3 text-end text-[13.5px] tabular-nums">
+                  <td className="py-3 text-end text-[0.8438rem] tabular-nums">
                     {money(line.unit_price)}
                   </td>
-                  <td className="py-3 text-end text-[13.5px] tabular-nums">
+                  <td className="py-3 text-end text-[0.8438rem] tabular-nums">
                     {money(line.total)}
                   </td>
                 </tr>
@@ -307,7 +307,7 @@ export function InvoiceDocumentView({ document }: { document: InvoiceDocumentPay
           // case where the fiscal document was issued somewhere else and
           // this only tracks the money.
           <p
-            className="mt-9 text-[13px] leading-relaxed"
+            className="mt-9 text-[0.8125rem] leading-relaxed"
             style={{ color: MUTED }}
             data-testid="document-no-lines"
           >
@@ -324,15 +324,15 @@ export function InvoiceDocumentView({ document }: { document: InvoiceDocumentPay
                 style={row.strong ? { borderTop: `1px solid ${RULE}` } : undefined}
               >
                 <dt
-                  className={row.strong ? 'text-[13px] font-semibold' : 'text-[13px]'}
+                  className={row.strong ? 'text-[0.8125rem] font-semibold' : 'text-[0.8125rem]'}
                   style={row.strong ? undefined : { color: MUTED }}
                 >
                   {row.label}
                 </dt>
                 <dd
-                  className="text-[13.5px] tabular-nums"
+                  className="text-[0.8438rem] tabular-nums"
                   style={
-                    row.strong ? { color: accent, fontWeight: 700, fontSize: '15px' } : undefined
+                    row.strong ? { color: accent, fontWeight: 700, fontSize: '0.9375rem' } : undefined
                   }
                 >
                   {row.value}
@@ -351,12 +351,12 @@ export function InvoiceDocumentView({ document }: { document: InvoiceDocumentPay
             {document.payment_details && (
               <div>
                 <div
-                  className="text-[10px] font-semibold uppercase tracking-[0.14em]"
+                  className="text-xs font-semibold uppercase tracking-[0.14em]"
                   style={{ color: MUTED }}
                 >
                   {L.paymentDetails}
                 </div>
-                <p className="mt-1.5 text-[13px] leading-relaxed whitespace-pre-line">
+                <p className="mt-1.5 text-[0.8125rem] leading-relaxed whitespace-pre-line">
                   {document.payment_details}
                 </p>
               </div>
@@ -364,12 +364,12 @@ export function InvoiceDocumentView({ document }: { document: InvoiceDocumentPay
             {document.notes && (
               <div>
                 <div
-                  className="text-[10px] font-semibold uppercase tracking-[0.14em]"
+                  className="text-xs font-semibold uppercase tracking-[0.14em]"
                   style={{ color: MUTED }}
                 >
                   {L.notes}
                 </div>
-                <p className="mt-1.5 text-[13px] leading-relaxed whitespace-pre-line">
+                <p className="mt-1.5 text-[0.8125rem] leading-relaxed whitespace-pre-line">
                   {document.notes}
                 </p>
               </div>
@@ -379,7 +379,7 @@ export function InvoiceDocumentView({ document }: { document: InvoiceDocumentPay
 
         {document.footer_note && (
           <p
-            className="mt-6 pt-4 text-[11.5px] leading-relaxed"
+            className="mt-6 pt-4 text-xs leading-relaxed"
             style={{ borderTop: `1px solid ${RULE}`, color: MUTED }}
           >
             {document.footer_note}

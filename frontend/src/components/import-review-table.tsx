@@ -258,23 +258,23 @@ export function ImportReviewTable({
                           title={tx.category_lines
                             .map((line) => `${line.category_name}: ${formatCurrency(Number(line.amount), tx.currency ?? userCurrency, locale)}`)
                             .join('\n')}
-                          className="inline-flex w-fit items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-violet-700 bg-violet-50 border border-violet-200 dark:bg-violet-950/40 dark:text-violet-300 dark:border-violet-900 px-1.5 py-0.5 rounded-full"
+                          className="inline-flex w-fit items-center gap-1 text-xs font-semibold uppercase tracking-wide text-violet-700 bg-violet-50 border border-violet-200 dark:bg-violet-950/40 dark:text-violet-300 dark:border-violet-900 px-1.5 py-0.5 rounded-full"
                         >
                           <ChartPie size={10} />
                           {t('categoryLines.badge', { count: tx.category_lines.length })}
                         </span>
                         {unresolvedParts(tx, false).length > 0 && (
-                          <span className="text-[11px] text-amber-600 dark:text-amber-400">
+                          <span className="text-xs text-amber-600 dark:text-amber-400">
                             {t('categoryLines.importUnresolved', { names: unresolvedParts(tx, false).join(', ') })}
                           </span>
                         )}
                         {unresolvedParts(tx, true).length > 0 && (
-                          <span className="text-[11px] text-amber-600 dark:text-amber-400">
+                          <span className="text-xs text-amber-600 dark:text-amber-400">
                             {t('categoryLines.importAmbiguous', { names: unresolvedParts(tx, true).join(', ') })}
                           </span>
                         )}
                         {repeatsCategory(tx) && (
-                          <span className="text-[11px] text-amber-600 dark:text-amber-400">
+                          <span className="text-xs text-amber-600 dark:text-amber-400">
                             {t('categoryLines.errors.duplicateCategory')}
                           </span>
                         )}

@@ -204,10 +204,10 @@ export function DateRangePicker({
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
         <div className="border-b border-border/70 px-4 py-3">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+          <p className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
             {headerLabel}
           </p>
-          <p className="mt-0.5 text-[11px] text-muted-foreground/70">
+          <p className="mt-0.5 text-xs text-muted-foreground/70">
             {draftFrom || draftTo
               ? formatDateRange(draftFrom, draftTo, dateLocale)
               : emptyLabel}
@@ -215,7 +215,7 @@ export function DateRangePicker({
         </div>
         <div className="flex flex-col gap-4 p-3 sm:flex-row sm:gap-0">
           <div className="sm:border-e sm:border-border/60 sm:pe-2">
-            <p className="px-2 pb-1 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/80">
+            <p className="px-2 pb-1 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground/80">
               {t('transactions.filtersBar.fromLabel')}
             </p>
             <Calendar
@@ -228,7 +228,7 @@ export function DateRangePicker({
             />
           </div>
           <div className="sm:ps-2">
-            <p className="px-2 pb-1 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/80">
+            <p className="px-2 pb-1 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground/80">
               {t('transactions.filtersBar.toLabel')}
             </p>
             <Calendar
@@ -250,7 +250,7 @@ export function DateRangePicker({
             calendars scroll behind them. */}
         <div className="sticky bottom-0 flex flex-col gap-1.5 border-t border-border/70 bg-popover px-3 py-2">
           {draftError && (
-            <div className="flex items-center gap-1.5 text-[11px] text-rose-600 dark:text-rose-400">
+            <div className="flex items-center gap-1.5 text-xs text-rose-600 dark:text-rose-400">
               <AlertCircle size={12} className="shrink-0" />
               <span>{draftError}</span>
             </div>
@@ -262,7 +262,7 @@ export function DateRangePicker({
                 setDraftFrom('')
                 setDraftTo('')
               }}
-              className="text-[12px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+              className="text-[0.75rem] font-medium text-muted-foreground transition-colors hover:text-foreground"
             >
               {t('transactions.filtersBar.reset')}
             </button>

@@ -190,7 +190,7 @@ export function TransactionCalendarView({
           accountIds={calendar.account_ids ?? undefined}
           locale={locale}
           dateLocale={dateLocale}
-          className="px-4 pb-2 text-[11px] text-muted-foreground sm:px-5"
+          className="px-4 pb-2 text-xs text-muted-foreground sm:px-5"
         />
 
         <div className="hidden md:grid grid-cols-7 border-b border-border bg-muted/30">
@@ -328,7 +328,7 @@ function BalanceTrend({
 
   return (
     <div className="hidden border-b border-border px-4 pb-3 pt-2 sm:px-5 md:block">
-      <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+      <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
         {t('transactions.calendarBalanceTrend')}
       </p>
       <svg
@@ -448,7 +448,7 @@ function ActivityBars({
   if (!data.hasActivity) {
     return (
       <div className="hidden border-b border-border px-4 pb-3 pt-2 sm:px-5 md:block">
-        <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+        <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           {t('transactions.calendarActivityTrend')}
         </p>
         <p className="flex h-16 items-center justify-center text-sm text-muted-foreground">
@@ -487,7 +487,7 @@ function ActivityBars({
 
   return (
     <div className="hidden border-b border-border px-4 pb-3 pt-2 sm:px-5 md:block">
-      <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+      <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
         {t('transactions.calendarActivityTrend')}
       </p>
       <svg
@@ -605,7 +605,7 @@ function ActivityBars({
 function CalendarLegend() {
   const { t } = useTranslation()
   return (
-    <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+    <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
       <span className="font-semibold uppercase tracking-wide">{t('transactions.calendarLegend')}</span>
       <LegendItem tone="income" label={t('transactions.summaryIncome')} />
       <LegendItem tone="expense" label={t('transactions.summaryExpenses')} />
@@ -815,7 +815,7 @@ function DayCell({
             />
           ))}
           {moreCount > 0 && (
-            <p className="truncate text-[11px] font-semibold text-muted-foreground">
+            <p className="truncate text-xs font-semibold text-muted-foreground">
               {t('transactions.calendarMoreItems', { count: moreCount })}
             </p>
           )}
@@ -858,7 +858,7 @@ function DayPreviewRow({
     <div
       title={label}
       className={cn(
-        'flex items-center gap-1.5 rounded-md px-1.5 py-1 text-[11px] shadow-sm',
+        'flex items-center gap-1.5 rounded-md px-1.5 py-1 text-xs shadow-sm',
         item.kind === 'projected'
           ? 'border border-dashed border-violet-400/70 bg-violet-500/5 dark:border-violet-400/50'
           : 'bg-background/45 dark:bg-background/25',
@@ -946,7 +946,7 @@ function DayCellActivity({
       {projectedParts.length > 0 && (
         <p
           title={t('transactions.calendarProjected')}
-          className="text-[11px] font-semibold tabular-nums text-violet-600 dark:text-violet-300"
+          className="text-xs font-semibold tabular-nums text-violet-600 dark:text-violet-300"
         >
           {projectedParts.join(' · ')}
         </p>
@@ -1076,7 +1076,7 @@ function MobileDayRow({
             />
           ))}
           {moreCount > 0 && (
-            <p className="truncate text-[11px] font-semibold text-muted-foreground">
+            <p className="truncate text-xs font-semibold text-muted-foreground">
               {t('transactions.calendarMoreItems', { count: moreCount })}
             </p>
           )}
@@ -1290,7 +1290,7 @@ function CalendarItemRow({
         <div className="flex items-center gap-1.5">
           <p className="text-sm font-semibold text-foreground truncate leading-tight">{calendarItemDescription(item, t, locale)}</p>
           {item.has_category_lines && (
-            <span className="inline-flex items-center text-[9px] font-semibold uppercase tracking-wide text-violet-700 bg-violet-50 border border-violet-200 dark:bg-violet-950/40 dark:text-violet-300 dark:border-violet-900 px-1 py-0.5 rounded-full shrink-0">
+            <span className="inline-flex items-center text-xs font-semibold uppercase tracking-wide text-violet-700 bg-violet-50 border border-violet-200 dark:bg-violet-950/40 dark:text-violet-300 dark:border-violet-900 px-1 py-0.5 rounded-full shrink-0">
               {t('categoryLines.badgeShort')}
             </span>
           )}
@@ -1332,7 +1332,7 @@ function CalendarItemRow({
           {mask(ltrAmount(`${item.is_ignored ? ' ' : item.type === 'credit' ? '+' : '−'}${formatCurrency(Math.abs(item.amount), item.currency, locale)}`))}
         </span>
         {item.amount_primary != null && item.currency !== userCurrency && (
-          <div className="text-[10px] text-muted-foreground tabular-nums mt-0.5">
+          <div className="text-xs text-muted-foreground tabular-nums mt-0.5">
             {mask(formatCurrency(Math.abs(item.amount_primary), userCurrency, locale))}
           </div>
         )}

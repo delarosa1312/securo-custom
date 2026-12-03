@@ -57,7 +57,7 @@ export function InlineScope({
                 key={c.id}
                 type="button"
                 onClick={() => scope.applyCollection(c.id)}
-                className="inline-flex items-center gap-1.5 rounded-full border border-border px-2 py-0.5 text-[11px] hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+                className="inline-flex items-center gap-1.5 rounded-full border border-border px-2 py-0.5 text-xs hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
                 aria-label={t('fork.accountScope.usePreset', { name: c.name })}
               >
                 <span className="size-2 rounded-full" style={{ backgroundColor: c.color }} aria-hidden />

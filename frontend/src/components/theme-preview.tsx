@@ -34,7 +34,7 @@ export function ThemePreview({ theme, accent }: { theme: Theme; accent?: AccentC
         <span className="space-y-1">
           {theme.font && theme.font !== 'sans' ? (
             // A theme with its own font shows it, instead of the first line of text.
-            <span className="block text-[11px] font-semibold leading-none" style={{ color: pick('foreground'), fontFamily: FONT_FAMILY[theme.font] }}>
+            <span className="block text-xs font-semibold leading-none" style={{ color: pick('foreground'), fontFamily: FONT_FAMILY[theme.font] }}>
               Aa 123
             </span>
           ) : (

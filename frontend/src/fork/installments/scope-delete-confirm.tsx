@@ -39,7 +39,7 @@ export function ScopeDeleteConfirmDialog({ preview, busy, onConfirm, onClose }: 
             {left}
           </DialogDescription>
         </DialogHeader>
-        <div className="text-[13px] border rounded px-3 py-2 space-y-2">
+        <div className="text-[0.8125rem] border rounded px-3 py-2 space-y-2">
           <DeletionSection title={t(`${LISTS}.deleted`)} rows={preview.deleted} />
           <DeletionSection title={t(`${LISTS}.stays`)} rows={preview.kept ?? []} muted />
         </div>

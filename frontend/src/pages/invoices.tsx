@@ -478,12 +478,12 @@ export default function InvoicesPage() {
                         {showDate(displayDue(invoice))}
                       </span>
                       {invoice.installments.length > 0 && (
-                        <span className="ms-1.5 text-[11px] text-muted-foreground/70" data-testid="invoice-row-installments">
+                        <span className="ms-1.5 text-xs text-muted-foreground/70" data-testid="invoice-row-installments">
                           {t('invoices.installments.count', { count: invoice.installments.length })}
                         </span>
                       )}
                       {invoice.days_overdue > 0 && (
-                        <span className="ms-1.5 text-[11px] font-medium text-rose-500">
+                        <span className="ms-1.5 text-xs font-medium text-rose-500">
                           {t('invoices.daysLate', { count: invoice.days_overdue })}
                         </span>
                       )}
@@ -702,7 +702,7 @@ function CreateInvoiceDialog({
                 // With a schedule, the due date is the last installment's.
                 disabled={installments !== null}
               />
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 {installments
                   ? t('invoices.installments.dueDerived')
                   : t(
@@ -851,7 +851,7 @@ function InvoiceSettingsDialog({
             </Select>
             {/* Says what the choice does, because "tracking vs document"
                 means nothing until you know which one issues the paper. */}
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               {value('preset') === 'document'
                 ? t('invoices.settings.presetDocumentHint')
                 : t('invoices.settings.presetTrackingHint')}
@@ -911,7 +911,7 @@ function InvoiceSettingsDialog({
             />
             {/* The freeze rule, said out loud: people expect a logo change
                 to be retroactive, and it deliberately is not. */}
-            <p className="text-[11px] text-muted-foreground">{t('invoices.settings.logoHint')}</p>
+            <p className="text-xs text-muted-foreground">{t('invoices.settings.logoHint')}</p>
           </div>
 
           <div className="space-y-1.5">
@@ -923,7 +923,7 @@ function InvoiceSettingsDialog({
               onChange={(e) => setDraft({ ...draft, payment_details: e.target.value })}
               placeholder="Pix: …"
             />
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               {t('invoices.settings.paymentDetailsHint')}
             </p>
           </div>
@@ -1028,7 +1028,7 @@ function IssuerSection() {
     <div className="border-t pt-4 space-y-3" data-testid="invoice-issuer-section">
       <div>
         <Label>{t('invoices.settings.issuer')}</Label>
-        <p className="text-[11px] text-muted-foreground">{t('invoices.settings.issuerHint')}</p>
+        <p className="text-xs text-muted-foreground">{t('invoices.settings.issuerHint')}</p>
       </div>
 
       <Input
@@ -1127,7 +1127,7 @@ function LabelSection({
       >
         <div>
           <Label className="cursor-pointer">{t('invoices.settings.labels')}</Label>
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             {t('invoices.settings.labelsHint')}
           </p>
         </div>

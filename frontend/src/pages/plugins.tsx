@@ -410,7 +410,7 @@ function PluginRow({
       <PluginAvatar seed={entry.id} label={name} src={entry.icon_url} className="size-10 text-sm" />
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-2">
-          <h3 className="min-w-0 truncate text-[15px] font-semibold leading-6">
+          <h3 className="min-w-0 truncate text-[0.9375rem] font-semibold leading-6">
             {/* The whole row opens the plugin; its own button sits above this link. */}
             <Link to={pluginPath(entry.id)} className="outline-none after:absolute after:inset-0 focus-visible:underline">
               {name}
@@ -418,7 +418,7 @@ function PluginRow({
           </h3>
           <PluginStatus entry={entry} />
         </div>
-        <p className="truncate text-[13px] leading-5 text-muted-foreground">{entry.owner}</p>
+        <p className="truncate text-[0.8125rem] leading-5 text-muted-foreground">{entry.owner}</p>
         <p className="mt-1.5 line-clamp-2 max-w-[70ch] text-sm text-foreground/80 sm:line-clamp-1">
           {localized(entry.description, lang)}
         </p>

@@ -158,7 +158,7 @@ export function OccurrencesDialog({
                       {mask(signedAmount(occurrence.amount, shownPart(occurrence).currency, shownPart(occurrence).type, locale, transfer(occurrence)))}
                     </td>
                     <td className="py-2">
-                      <span className={cn('text-[11px] font-semibold px-2 py-0.5 rounded-full border', STATE_STYLE[occurrence.state])}>
+                      <span className={cn('text-xs font-semibold px-2 py-0.5 rounded-full border', STATE_STYLE[occurrence.state])}>
                         {t(`fork.recurringLifecycle.occurrences.states.${occurrence.state}`)}
                       </span>
                     </td>

@@ -27,7 +27,7 @@ import type { InstallmentInput } from '@/types'
  * because the server refuses a schedule that does not add up and the
  * mismatch is better shown here than as an error after the submit.
  */
-const TH = 'text-[11px] font-medium text-muted-foreground pb-1.5'
+const TH = 'text-xs font-medium text-muted-foreground pb-1.5'
 const SPLITS = [2, 3, 4, 6, 12]
 
 export function InvoiceInstallmentsEditor({
@@ -86,7 +86,7 @@ export function InvoiceInstallmentsEditor({
                 ))}
               </SelectContent>
             </Select>
-            <span className="text-[11px] text-muted-foreground">{t('invoices.installments.splitHint')}</span>
+            <span className="text-xs text-muted-foreground">{t('invoices.installments.splitHint')}</span>
             <Button
               size="sm"
               variant="ghost"

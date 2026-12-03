@@ -255,7 +255,7 @@ export default function CategoriesPage() {
   }
 
   const renderHiddenBadge = (label: string) => (
-    <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-muted text-muted-foreground border border-border shrink-0">
+    <span className="text-xs font-medium px-1.5 py-0.5 rounded bg-muted text-muted-foreground border border-border shrink-0">
       {label}
     </span>
   )
@@ -268,7 +268,7 @@ export default function CategoriesPage() {
         {cat.is_hidden && renderHiddenBadge(t('categories.hiddenBadge'))}
         {cat.treat_as_transfer && (
           <span
-            className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-muted text-muted-foreground border border-border shrink-0"
+            className="text-xs font-medium px-1.5 py-0.5 rounded bg-muted text-muted-foreground border border-border shrink-0"
             title={t('categories.treatAsTransferDesc')}
           >
             {t('categories.treatAsTransferBadge')}
@@ -276,7 +276,7 @@ export default function CategoriesPage() {
         )}
         {cat.is_ignored && (
           <span
-            className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-muted text-muted-foreground border border-border shrink-0"
+            className="text-xs font-medium px-1.5 py-0.5 rounded bg-muted text-muted-foreground border border-border shrink-0"
             title={t('categories.ignoreTransferDesc')}
           >
             {t('categories.ignoreTransferBadge')}

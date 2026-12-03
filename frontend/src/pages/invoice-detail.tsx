@@ -373,7 +373,7 @@ export default function InvoiceDetailPage() {
                           className="flex-col items-start gap-0.5 text-sm"
                         >
                           <span>{t('invoices.statement.asIssued')}</span>
-                          <span className="text-[11px] text-muted-foreground">{t('invoices.statement.asIssuedHint')}</span>
+                          <span className="text-xs text-muted-foreground">{t('invoices.statement.asIssuedHint')}</span>
                         </DropdownMenuItem>
                         <DropdownMenuItem
                           onClick={() => statementMutation.mutate()}
@@ -382,7 +382,7 @@ export default function InvoiceDetailPage() {
                           className="flex-col items-start gap-0.5 text-sm"
                         >
                           <span>{t('invoices.statement.title')}</span>
-                          <span className="text-[11px] text-muted-foreground">{t('invoices.statement.hint')}</span>
+                          <span className="text-xs text-muted-foreground">{t('invoices.statement.hint')}</span>
                         </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
@@ -570,7 +570,7 @@ export default function InvoiceDetailPage() {
               >
                 <Share2 className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
                 <span className="text-muted-foreground">{t('invoices.shareActive')}</span>
-                <code className="truncate font-mono text-[11px] text-foreground">{shareUrl}</code>
+                <code className="truncate font-mono text-xs text-foreground">{shareUrl}</code>
                 <div className="ms-auto">
                   <IconAction
                     onClick={() => {
@@ -679,7 +679,7 @@ export default function InvoiceDetailPage() {
                       <td className="py-2.5 text-end text-sm tabular-nums">
                         {money(row.amount)}
                         {Number(row.settled) > 0 && Number(row.settled) < Number(row.amount) && (
-                          <span className="ms-1.5 text-[11px] text-muted-foreground">
+                          <span className="ms-1.5 text-xs text-muted-foreground">
                             {t('invoices.field.paid').toLowerCase()} {money(row.settled)}
                           </span>
                         )}
@@ -688,7 +688,7 @@ export default function InvoiceDetailPage() {
                         <span
                           data-testid={`installment-state-${row.state}`}
                           className={cn(
-                            'text-[11px] font-semibold px-2 py-0.5 rounded-full border whitespace-nowrap',
+                            'text-xs font-semibold px-2 py-0.5 rounded-full border whitespace-nowrap',
                             row.state === 'paid' && 'bg-emerald-50 text-emerald-600 border-emerald-100 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/20',
                             row.state === 'overdue' && 'bg-rose-50 text-rose-600 border-rose-100 dark:bg-rose-500/10 dark:text-rose-400 dark:border-rose-500/20',
                             row.state === 'partial' && 'bg-amber-50 text-amber-700 border-amber-100 dark:bg-amber-500/10 dark:text-amber-400 dark:border-amber-500/20',
@@ -1014,7 +1014,7 @@ function RecordDeductionDialog({
             <div className="space-y-1.5">
               <Label htmlFor="deduction-amount">{t('invoices.deductions.amount')}</Label>
               <Input id="deduction-amount" data-testid="deduction-amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 {t('invoices.deductions.amountHint', { balance: formatCurrency(Number(balance), currency, locale) })}
               </p>
             </div>
@@ -1203,7 +1203,7 @@ export function LinkPaymentDialog({
           />
           {/* Leaving it blank is the common case — one payment closing one
               invoice should not require typing the number twice. */}
-          <p className="text-[11px] text-muted-foreground">{t('invoices.field.amountHint')}</p>
+          <p className="text-xs text-muted-foreground">{t('invoices.field.amountHint')}</p>
         </div>
 
         {selectedTx && difference > 0 && (
@@ -1211,7 +1211,7 @@ export function LinkPaymentDialog({
             <p className="text-sm font-medium">
               {t('invoices.deductions.differenceTitle', { difference: formatCurrency(difference, currency, locale) })}
             </p>
-            <p className="text-[11px] text-muted-foreground">{t('invoices.deductions.differenceHint')}</p>
+            <p className="text-xs text-muted-foreground">{t('invoices.deductions.differenceHint')}</p>
             <Select value={differenceKind} onValueChange={(v) => setDifferenceKind(v as DeductionKind | 'none')}>
               <SelectTrigger data-testid="invoice-difference-kind"><SelectValue /></SelectTrigger>
               <SelectContent>
@@ -1532,7 +1532,7 @@ function MakeRecurringDialog({
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
               />
-              <p className="text-[11px] text-muted-foreground">{t('invoices.schedules.field.startDateHint')}</p>
+              <p className="text-xs text-muted-foreground">{t('invoices.schedules.field.startDateHint')}</p>
             </div>
           </div>
           <EndConditionFields

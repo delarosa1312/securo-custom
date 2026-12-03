@@ -120,7 +120,7 @@ export function ConversationRow({ conv, agentId, active, onPick, onDeleted }: Pr
       >
         <MessageSquare className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         <span className="flex-1 min-w-0 truncate">{conv.title || t('agents.detail.untitled')}</span>
-        <span className="text-[11px] text-muted-foreground shrink-0 tabular-nums group-hover:opacity-0 transition-opacity">
+        <span className="text-xs text-muted-foreground shrink-0 tabular-nums group-hover:opacity-0 transition-opacity">
           {formatRelative(conv.updated_at)}
         </span>
       </button>

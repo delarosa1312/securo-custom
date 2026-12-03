@@ -6,7 +6,7 @@ import { onlyFor, pluginTypes } from '@/lib/plugin-catalog'
 import { cn } from '@/lib/utils'
 import type { PluginCatalogEntry } from '@/types'
 
-const PILL = 'inline-flex h-5 shrink-0 items-center gap-1 rounded-full px-2 text-[11px] font-medium [&_svg]:size-3'
+const PILL = 'inline-flex h-5 shrink-0 items-center gap-1 rounded-full px-2 text-xs font-medium [&_svg]:size-3'
 
 /**
  * Where this workspace stands with a plugin, or why it can't be installed.

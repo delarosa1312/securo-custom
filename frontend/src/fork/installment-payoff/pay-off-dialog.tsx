@@ -193,7 +193,7 @@ export function PayOffDialog({ parcel, onClose, onDone }: { parcel: Parcel; onCl
           ))}
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           {data && (data.removed.length > 0 || (data.kept ?? []).length > 0) && (
-            <div className="text-[13px] border rounded px-3 py-2 space-y-2">
+            <div className="text-[0.8125rem] border rounded px-3 py-2 space-y-2">
               {data.removed.length > 0 && <DeletionSection title={t(`${KEY}.removed`)} rows={data.removed} />}
               {(data.kept ?? []).length > 0 && (
                 <DeletionSection title={t(`${LISTS}.stays`)} rows={data.kept ?? []} muted heldKey={`${KEY}.held`} />

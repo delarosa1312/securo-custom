@@ -254,7 +254,7 @@ function Themes() {
                   {theme.name ? localized(theme.name, i18n.language) : t(`library.theme.${theme.id}`)}
                 </span>
                 {theme.plugin && (
-                  <span className="block truncate text-[11px] text-muted-foreground">
+                  <span className="block truncate text-xs text-muted-foreground">
                     {t('library.fromPlugin', { name: localized(theme.plugin.name, i18n.language) })}
                   </span>
                 )}

@@ -82,7 +82,7 @@ export function ConnectionSettingsDialog({
               placeholder={connection?.institution_name ?? t('connections.displayNamePlaceholder')}
               maxLength={255}
             />
-            <p className="text-[11px] text-muted-foreground">{t('connections.displayNameHint')}</p>
+            <p className="text-xs text-muted-foreground">{t('connections.displayNameHint')}</p>
           </div>
           <div className="space-y-2">
             <Label>{t('connections.payeeSource')}</Label>
@@ -112,7 +112,7 @@ export function ConnectionSettingsDialog({
             <div className="flex items-start justify-between gap-4">
               <div className="space-y-1">
                 <Label htmlFor="sync-assets">{t('connections.syncAssets')}</Label>
-                <p className="text-[11px] text-muted-foreground">{t('connections.syncAssetsHint')}</p>
+                <p className="text-xs text-muted-foreground">{t('connections.syncAssetsHint')}</p>
               </div>
               <input
                 id="sync-assets"
