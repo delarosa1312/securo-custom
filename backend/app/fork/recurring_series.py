@@ -63,6 +63,7 @@ NOMINAL_FIELDS = ("frequency", "day_of_month")
 CHANGEABLE = (
     "description", "amount", "currency", "type", "account_id", "destination_account_id",
     "destination_amount", "category_id", "category_lines", "auto_generate", *DATE_FIELDS,
+    "is_provision",  # #99: from a date on, the new part is (or stops being) a provision; the old part keeps its own
 )
 
 FROM_TOO_EARLY = "The change date must be after the series' first occurrence; use \"Correct the whole series\""
@@ -367,6 +368,11 @@ async def change_from(
     if rec.end_date and from_date > rec.end_date:
         raise ValueError(FROM_AFTER_END)
     nominal_move = any(key in changes for key in NOMINAL_FIELDS)
+    # #99: a provision on both sides with a new day or frequency would count its month twice or not at all.
+    if rec.is_provision and changes.get("is_provision", True) and any(key in changes for key in DATE_FIELDS):
+        from app.fork.provisions import DATES_FROM_A_DATE
+
+        raise ValueError(DATES_FROM_A_DATE)
     if "category_id" in changes:  # upstream's create and update refuse another workspace's category (#1890)
         from app.services.recurring_transaction_service import _verify_category_in_workspace
 

@@ -21,6 +21,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import lazyload
 
+from app.core.app_clock import app_today
 from app.fork import discretionary_estimate as est
 from app.fork.budget_forecast import ZERO, BudgetForecastPlan, to_cents
 from app.fork.fx_projection import code
@@ -92,6 +93,10 @@ class Settings:
         return self.chosen or self.has_exclusions
 
 
+def _next_month_start(day: date) -> date:
+    return (day.replace(day=28) + timedelta(days=4)).replace(day=1)
+
+
 async def load_settings(session: AsyncSession, workspace_id: uuid.UUID) -> Settings:
     row = (
         await session.execute(select(ForecastSettings).where(ForecastSettings.workspace_id == workspace_id))
@@ -118,6 +123,12 @@ async def load_settings(session: AsyncSession, workspace_id: uuid.UUID) -> Setti
                 RecurringTransaction.is_active.is_(True),
                 RecurringTransaction.deleted_at.is_(None),
                 RecurringTransaction.category_id.is_not(None),
+                # Only a monthly provision that covers this month covers the months ahead; a yearly one, one that
+                # ended or one that starts later leaves the category to the estimate (counting its own month twice
+                # rather than leaving eleven uncounted).
+                RecurringTransaction.frequency == "monthly",
+                RecurringTransaction.start_date < _next_month_start(app_today()),
+                or_(RecurringTransaction.end_date.is_(None), RecurringTransaction.end_date >= app_today().replace(day=1)),
             )
         )
     ).scalars().all() if category_id is not None}

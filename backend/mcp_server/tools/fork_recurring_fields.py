@@ -50,19 +50,26 @@ IS_PROVISION_FIELD: dict[str, Any] = {
 
 
 async def provision_preview(session: AsyncSession, workspace_id: Any, rule: Any) -> dict[str, Any]:
-    """What a provision counts for the current month: spent so far in its category and what is left."""
+    """What a provision counts for the current month: spent so far in its category, what is left and from when
+    (nothing when its occurrence this month is not there, or the month has no day after today)."""
+    from datetime import timedelta
+
     from app.fork import provisions
 
     if not getattr(rule, "is_provision", False):
         return {}
     today = app_today()
-    ledger = await provisions.load(session, workspace_id, [rule], today, today, today)
-    count = ledger.count(rule, today)
-    assert count is not None
+    month = today.replace(day=1)
+    next_month = (month + timedelta(days=32)).replace(day=1)
+    ledger = await provisions.load(session, workspace_id, [rule], month, next_month, today)
+    items = provisions.dated(rule, ledger, month, next_month)
+    used = ledger.used(rule, today).quantize(provisions.CENT)
     return {"provision_this_month": {
-        "month": count.month.isoformat()[:7],
-        "used": num(count.used),
-        "left": num(count.amount),
+        "month": month.isoformat()[:7],
+        "used": num(used),
+        "left": num(sum((item.amount for item in items), provisions.ZERO)),
+        "counts_from": items[0].on.isoformat() if items else None,
         "currency": rule.currency,
-        "label": count.label,
+        "label": f"Provision, {used:.2f} used",
+        "unconverted_currencies": sorted(ledger.unconverted_currencies),
     }}

@@ -96,6 +96,23 @@ describe('Provision switch', () => {
     expect(screen.getByText(t('fork.recurringProvision.blocked.noCategory'))).toBeInTheDocument()
   })
 
+  it('is not offered when the schedule is made from a transaction', () => {
+    renderWithProviders(
+      <RecurringForm
+        recurring={null}
+        initial={{ description: 'Cinema', amount: 120, currency: 'BRL', type: 'debit', category_id: 'cat-leisure', account_id: 'acc-checking' }}
+        categories={[leisure]}
+        categoryGroups={[]}
+        currentCategory={leisure}
+        accounts={accounts}
+        onSave={vi.fn()}
+        onCancel={vi.fn()}
+        loading={false}
+      />,
+    )
+    expect(screen.queryByRole('checkbox', { name: new RegExp(t('fork.recurringProvision.switch')) })).toBeNull()
+  })
+
   it('is not shown for income', () => {
     renderForm(allowance({ type: 'credit' }))
     expect(screen.queryByRole('checkbox', { name: new RegExp(t('fork.recurringProvision.switch')) })).toBeNull()
@@ -131,6 +148,13 @@ describe('edit scope', () => {
     const rt = { ...allowance(), next_occurrence: '2026-12-01', deleted_at: null } as unknown as LifecycleRecurring
     const plan = planEdit(rt, { ...rt, is_provision: true })
     expect(plan.askScope).toBe(false)
-    expect(plan.series).toEqual({ is_provision: true })
+    expect(plan.values).toEqual({ is_provision: true })
+  })
+
+  it('travels with a change from a date when another value changes too', () => {
+    const rt = { ...allowance(), next_occurrence: '2026-12-01', deleted_at: null } as unknown as LifecycleRecurring
+    const plan = planEdit(rt, { ...rt, is_provision: true, amount: 350 })
+    expect(plan.askScope).toBe(true)
+    expect(plan.values).toEqual({ is_provision: true, amount: 350 })
   })
 })

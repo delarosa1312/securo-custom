@@ -1270,8 +1270,10 @@ async def propose_create_recurring_transaction(
         },
         "apply_endpoint": "POST /api/recurring-transactions",
         **await provision_preview(session, ws_id, SimpleNamespace(  # fork #99
-            is_provision=bool(is_provision), category_id=cat.id if cat else None,
-            amount=Decimal(str(amount)), currency=resolved_currency,
+            id=None, is_provision=bool(is_provision), category_id=cat.id if cat else None,
+            amount=Decimal(str(amount)), currency=resolved_currency, frequency=frequency,
+            day_of_month=int(day_of_month) if day_of_month else None, start_date=target_start,
+            end_date=target_end, weekend_adjustment=weekend_adjustment,
         )),
     }
 
@@ -1412,9 +1414,15 @@ async def propose_update_recurring_transaction(
     if refused := await recurring_part_guard.refusal(session, rt, changes):  # fork #58
         return {"error": refused}
     after = SimpleNamespace(  # fork #99: the schedule as the changes leave it
-        is_provision=changes.get("is_provision", rt.is_provision),
+        id=rt.id, is_provision=changes.get("is_provision", rt.is_provision),
         category_id=parse_uuid(changes["category_id"]) if "category_id" in changes else rt.category_id,
         amount=Decimal(str(changes.get("amount", rt.amount))), currency=rt.currency,
+        frequency=changes.get("frequency", rt.frequency),
+        day_of_month=changes.get("day_of_month", rt.day_of_month), start_date=rt.start_date,
+        end_date=parse_date(changes["end_date"]) if changes.get("end_date") else (
+            None if "end_date" in changes else rt.end_date
+        ),
+        weekend_adjustment=changes.get("weekend_adjustment", rt.weekend_adjustment),
     )
     try:
         check_provision(

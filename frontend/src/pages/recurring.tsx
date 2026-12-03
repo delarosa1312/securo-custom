@@ -899,6 +899,8 @@ function RecurringFormFields({
         </span>
       </label>
       )}
+      {/* fork #99: made from a transaction, the schedule takes that row as an occurrence; a provision never does */}
+      {!initial && (
       <ProvisionField
         checked={isProvision}
         onChange={setIsProvision}
@@ -907,6 +909,7 @@ function RecurringFormFields({
         isSplit={!!lineRows}
         frequency={frequency}
       />
+      )}
       {recurring && (
         <label className="flex items-center gap-2 cursor-pointer">
           <input

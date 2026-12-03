@@ -226,6 +226,8 @@ async def create_recurring_transaction(
         next_occurrence=next_occ,
         is_provision=data.is_provision,  # fork #99
     )
+    if data.is_provision and (data.source_transaction_id or data.skip_first):  # fork #99
+        raise ValueError(fork_provisions.NOT_FROM_A_TRANSACTION)
     fork_provisions.check(  # fork #99
         data.is_provision, data.type, data.category_id,
         bool(data.category_lines and data.category_lines.lines), data.destination_account_id, data.frequency,
@@ -281,6 +283,8 @@ async def update_recurring_transaction(
     fork_status.refuse_deleted(recurring)  # fork F-005: again under the lock
     await fork_part_guard.refuse_overlap(session, recurring, update_data)  # fork #58
     await fork_series_activity.follow(session, recurring, update_data)  # fork #70
+    was_provision = bool(recurring.is_provision)  # fork #99
+    await fork_provisions.follow(session, recurring, update_data)  # fork #99
     # Same payload rules as a transaction: absent keeps the parts, a list
     # replaces them, an empty list undoes the split.
     lines_payload = data.category_lines if "category_lines" in update_data else None
@@ -351,6 +355,7 @@ async def update_recurring_transaction(
             intended_day=recurring.day_of_month or recurring.start_date.day,
             floor=previous_next_occurrence,
         )
+    fork_provisions.after_update(recurring, was_provision)  # fork #99: after the move, which keeps the old pointer
 
     if (recurring.amount, recurring.currency) != (old_amount, old_currency):
         # Converted again as on creation, so it follows the edit and one past

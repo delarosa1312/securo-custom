@@ -67,11 +67,17 @@ def test_remaining_is_amount_less_used_never_below_zero():
 
 
 def test_the_day_an_occurrence_counts_on():
-    assert provisions.count_on(date(2026, 12, 1), TODAY) == date(2026, 12, 1)
-    assert provisions.count_on(date(2026, 11, 1), TODAY) == date(2026, 11, 21)  # rest of its month, from tomorrow
-    assert provisions.count_on(TODAY, TODAY) == date(2026, 11, 21)
-    assert provisions.count_on(date(2026, 10, 1), TODAY) is None  # a month that ended has nothing left
-    assert provisions.count_on(date(2026, 11, 1), date(2026, 11, 30)) is None  # no day of November after today
+    def on(nominal, today=TODAY, effective=None):
+        return provisions.count_on(nominal, effective or nominal, today)
+
+    assert on(date(2026, 12, 1)) == date(2026, 12, 1)
+    assert on(date(2026, 11, 1)) == date(2026, 11, 21)  # rest of its month, from tomorrow
+    assert on(TODAY) == date(2026, 11, 21)
+    assert on(date(2026, 10, 1)) is None  # a month that ended has nothing left
+    assert on(date(2026, 11, 1), date(2026, 11, 30)) is None  # no day of November after today
+    # Saturday 1 May 2027 moved to Friday 30 April: it counts on the 30th, and it is May's allowance.
+    assert on(date(2027, 5, 1), date(2027, 4, 10), date(2027, 4, 30)) == date(2027, 4, 30)
+    assert on(date(2027, 5, 1), date(2027, 4, 30), date(2027, 4, 30)) == date(2027, 5, 1)
 
 
 @pytest.mark.parametrize("args", [
@@ -202,10 +208,34 @@ async def test_a_provision_is_never_generated_and_switching_off_restores_a_plain
     await session.refresh(rule)
     assert (await _rows(session, rule), rule.next_occurrence) == (0, date(2026, 11, 1))
 
+
+@pytest.mark.asyncio
+async def test_switching_off_generates_from_the_first_occurrence_after_today(
+    client, auth_headers, session, test_user, test_workspace, today,
+):
+    """The pointer stood still since October: switched off, nothing is written for October and November."""
+    _, _, _, _, rule = await _setup(session, test_user, test_workspace, next_occurrence=date(2026, 10, 1))
+    off = await client.patch(f"/api/recurring-transactions/{rule.id}", headers=auth_headers, json={"is_provision": False})
+    assert off.status_code == 200, off.text
+    assert (off.json()["is_provision"], off.json()["next_occurrence"]) == (False, "2026-12-01")
+    assert await generate_pending(session, test_user.id, up_to=TODAY) == 0
+    assert await generate_pending(session, test_user.id, up_to=date(2026, 12, 1)) == 1
+    await session.refresh(rule)
+    assert (await _rows(session, rule), rule.next_occurrence) == (1, date(2027, 1, 1))
+
+
+@pytest.mark.asyncio
+async def test_a_run_that_selected_a_plain_rule_writes_nothing_once_it_is_a_provision(
+    session, test_user, test_workspace, today,
+):
+    from app.fork.recurring_generation import lock_schedule
+
+    _, _, _, _, rule = await _setup(session, test_user, test_workspace)
+    assert await lock_schedule(session, rule) is False  # read again under the lock: a provision now
     rule.is_provision = False
     await session.commit()
-    assert await generate_pending(session, test_user.id, up_to=TODAY) == 1
-    assert await _rows(session, rule) == 1
+    assert await lock_schedule(session, rule) is True
+    await session.rollback()
 
 
 @pytest.mark.asyncio
@@ -215,6 +245,8 @@ async def test_switching_on_keeps_the_rows_already_generated(client, auth_header
     await session.commit()
     await generate_pending(session, test_user.id, up_to=TODAY)
     row = (await session.execute(select(Transaction).where(Transaction.recurring_transaction_id == rule.id))).scalar_one()
+    await session.refresh(rule)
+    pointer = rule.next_occurrence
     before = (row.id, row.amount, row.date, row.status)
 
     switched = await client.patch(f"/api/recurring-transactions/{rule.id}", headers=auth_headers, json={"is_provision": True})
@@ -222,6 +254,8 @@ async def test_switching_on_keeps_the_rows_already_generated(client, auth_header
     assert switched.json()["is_provision"] is True
     await session.refresh(row)
     assert (row.id, row.amount, row.date, row.status) == before
+    await session.refresh(rule)
+    assert rule.next_occurrence == pointer  # switching on moves nothing
     # The generated row is Leisure spending of its month, so November's provision counts what is left after it.
     await session.refresh(rule)
     assert (await _count(session, rule, date(2026, 11, 1))).amount == D("0.00")
@@ -302,11 +336,13 @@ async def test_mcp_create_and_update_preview_what_this_month_counts(session, tes
     await data.txn(session, test_user, test_workspace, checking, "120", date(2026, 11, 5), cat=leisure)
     create = REGISTRY["propose_create_recurring_transaction"].handler
     args = dict(description="Synthetic leisure allowance", amount=300.0, type="debit", frequency="monthly",
-                day_of_month=1, account_id=str(checking.id), category_id=str(leisure.id), is_provision=True)
+                day_of_month=1, account_id=str(checking.id), category_id=str(leisure.id), is_provision=True,
+                start_date="2026-11-01")
     preview = await create(session=session, ctx=ext, **args)
     assert preview["proposed"]["is_provision"] is True and "applied" not in preview
     assert preview["provision_this_month"] == {
-        "month": "2026-11", "used": 120.0, "left": 180.0, "currency": "BRL", "label": "Provision, 120.00 used",
+        "month": "2026-11", "used": 120.0, "left": 180.0, "counts_from": "2026-11-21", "currency": "BRL",
+        "label": "Provision, 120.00 used", "unconverted_currencies": [],
     }
     refused = await create(session=session, ctx=ext, **{**args, "frequency": "weekly"})
     assert "weekly" in refused["error"]
@@ -353,7 +389,7 @@ async def test_a_chosen_estimate_leaves_the_provisions_category_out(session, tes
     with_living = await december()
     living = await data.recurring(session, test_user, test_workspace, example.checking, "1200", date(2026, 12, 1),
                                   cat=example.living)
-    living.is_provision = True
+    living.is_provision, living.start_date = True, date(2026, 11, 1)
     await session.commit()
     # Living is the provision's now: only the August catering (5,200 over six months) is estimated.
     assert await december() == D("866.67") < with_living
@@ -389,3 +425,155 @@ async def test_dated_counts_this_months_rest_from_tomorrow_and_later_months_whol
     ledger = await provisions.load(session, test_workspace.id, [rule], date(2026, 11, 21), date(2027, 1, 1), TODAY)
     assert [i.on for i in provisions.dated(rule, ledger, date(2026, 11, 21), date(2027, 1, 1))] == [date(2026, 12, 1)]
     assert provisions.dated(rule, ledger, date(2026, 11, 21), date(2027, 1, 1), skip={(rule.id, date(2026, 12, 1))}) == []
+
+
+# ---------------------------------------------------------------------------
+# Deep review findings (#99): weekend days, shared categories, series, lifecycle, estimate months
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_a_weekend_adjustment_never_moves_an_allowance_into_another_month(
+    session, test_user, test_workspace, monkeypatch,
+):
+    today = data.pin_today(monkeypatch, date(2027, 4, 10))
+    checking, _, leisure, _, rule = await _setup(session, test_user, test_workspace, next_occurrence=date(2027, 4, 1))
+    rule.start_date = date(2027, 4, 1)
+    rule.weekend_adjustment = "previous_friday"  # Sat 1 May 2027 moves to Fri 30 April
+    await session.commit()
+    await data.txn(session, test_user, test_workspace, checking, "120", date(2027, 4, 5), cat=leisure)
+    ledger = await provisions.load(session, test_workspace.id, [rule], date(2027, 4, 11), date(2027, 6, 1), today)
+    items = provisions.dated(rule, ledger, date(2027, 4, 11), date(2027, 6, 1))
+    assert [(i.occurrence, i.on, i.amount) for i in items] == [
+        (date(2027, 4, 1), date(2027, 4, 11), D("180.00")),
+        (date(2027, 5, 1), date(2027, 4, 30), D("300.00")),  # May's allowance, leaving on the Friday before
+    ]
+
+
+@pytest.mark.asyncio
+async def test_two_provisions_of_one_category_share_its_months_spending(session, test_user, test_workspace, today):
+    checking, card, leisure, _, outings = await _setup(session, test_user, test_workspace)
+    cinema = await data.recurring(session, test_user, test_workspace, card, "100", date(2026, 11, 15), cat=leisure)
+    cinema.start_date, cinema.is_provision = date(2026, 11, 15), True
+    await session.commit()
+    await data.txn(session, test_user, test_workspace, checking, "120", date(2026, 11, 5), cat=leisure)
+    # The view filtered to the card still shares November with the checking provision it does not show.
+    ledger = await provisions.load(session, test_workspace.id, [cinema], date(2026, 11, 21), date(2026, 12, 1), TODAY)
+    assert [i.amount for i in provisions.dated(cinema, ledger, date(2026, 11, 21), date(2026, 12, 1))] == [D("100.00")]
+    ledger = await provisions.load(session, test_workspace.id, [outings, cinema], date(2026, 11, 21), date(2026, 12, 1), TODAY)
+    left = [i.amount for rule in (outings, cinema) for i in provisions.dated(rule, ledger, date(2026, 11, 21), date(2026, 12, 1))]
+    assert left == [D("180.00"), D("100.00")]  # 400 planned, 120 spent: 280 left
+    await data.txn(session, test_user, test_workspace, checking, "250", date(2026, 11, 6), cat=leisure)
+    ledger = await provisions.load(session, test_workspace.id, [outings, cinema], date(2026, 11, 21), date(2026, 12, 1), TODAY)
+    left = [i.amount for rule in (outings, cinema) for i in provisions.dated(rule, ledger, date(2026, 11, 21), date(2026, 12, 1))]
+    assert left == [D("30.00")]  # 370 spent: outings took 300, cinema 70 of its 100
+
+
+@pytest.mark.asyncio
+async def test_record_link_and_skip_are_refused_and_nothing_is_overdue(client, auth_headers, session, test_user, test_workspace, today):
+    from app.fork import recurring_lifecycle
+
+    checking, _, leisure, _, rule = await _setup(session, test_user, test_workspace)
+    row = await data.txn(session, test_user, test_workspace, checking, "120", date(2026, 11, 5), cat=leisure)
+    ws_id, rule_id, row_id = test_workspace.id, rule.id, row.id  # read before a rollback expires them
+    calls = (
+        lambda: recurring_lifecycle.record(session, ws_id, rule_id, date(2026, 11, 1)),
+        lambda: recurring_lifecycle.skip(session, ws_id, rule_id, date(2026, 11, 1)),
+        lambda: recurring_lifecycle.link(session, ws_id, rule_id, date(2026, 11, 1), row_id),
+    )
+    for call in calls:
+        with pytest.raises(recurring_lifecycle.LifecycleConflict, match="never recorded"):
+            await call()
+        await session.rollback()
+    await session.refresh(row)
+    assert row.recurring_transaction_id is None
+    await session.refresh(rule)
+    listed = await recurring_lifecycle.list_occurrences(session, rule, date(2026, 10, 1), date(2027, 1, 1), TODAY)
+    assert [(o.nominal_date, o.state) for o in listed] == [
+        (date(2026, 10, 1), "past"), (date(2026, 11, 1), "past"), (date(2026, 12, 1), "scheduled"),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_made_from_a_transaction_is_refused(client, auth_headers, session, test_user, test_workspace, today):
+    checking = await data.account(session, test_user, test_workspace, "Synthetic Checking")
+    leisure = await data.category(session, test_user, test_workspace, "Leisure")
+    row = await data.txn(session, test_user, test_workspace, checking, "120", date(2026, 11, 5), cat=leisure)
+    for extra in ({"source_transaction_id": str(row.id)}, {"skip_first": True}):
+        refused = await client.post("/api/recurring-transactions", headers=auth_headers, json={
+            **_body(checking, leisure, is_provision=True), **extra,
+        })
+        assert refused.status_code == 400 and "made from a transaction" in refused.text
+
+
+@pytest.mark.asyncio
+async def test_change_from_a_date_carries_the_switch_and_refuses_a_new_day(client, auth_headers, session, test_user, test_workspace, today):
+    _, _, _, _, rule = await _setup(session, test_user, test_workspace)
+    new_day = await client.post(f"/api/recurring-transactions/{rule.id}/change-from", headers=auth_headers, json={
+        "from_date": "2027-01-01", "changes": {"day_of_month": 25},
+    })
+    assert new_day.status_code == 400 and "for the whole series" in new_day.text
+    # Switched off from January with a weekly rhythm: the new part is plain, the old one stays a provision.
+    weekly = await client.post(f"/api/recurring-transactions/{rule.id}/change-from", headers=auth_headers, json={
+        "from_date": "2027-01-01", "changes": {"is_provision": False, "frequency": "weekly"},
+    })
+    assert weekly.status_code in (200, 201), weekly.text
+    parts = (await session.execute(
+        select(RecurringTransaction).where(RecurringTransaction.workspace_id == test_workspace.id)
+        .order_by(RecurringTransaction.start_date)
+    )).scalars().all()
+    for part in parts:
+        await session.refresh(part)
+    assert [(p.is_provision, p.frequency) for p in parts] == [(True, "monthly"), (False, "weekly")]
+
+
+@pytest.mark.asyncio
+async def test_the_switch_reaches_every_running_part_of_a_series(client, auth_headers, session, test_user, test_workspace, today):
+    _, _, _, _, rule = await _setup(session, test_user, test_workspace)
+    rule.is_provision = False
+    rule.next_occurrence = date(2026, 12, 1)
+    await session.commit()
+    split = await client.post(f"/api/recurring-transactions/{rule.id}/change-from", headers=auth_headers, json={
+        "from_date": "2027-01-01", "changes": {"amount": "350.00"},
+    })
+    assert split.status_code in (200, 201), split.text
+    parts = (await session.execute(
+        select(RecurringTransaction).where(RecurringTransaction.workspace_id == test_workspace.id)
+        .order_by(RecurringTransaction.start_date)
+    )).scalars().all()
+    current = parts[-1]
+    on = await client.patch(f"/api/recurring-transactions/{current.id}", headers=auth_headers, json={"is_provision": True})
+    assert on.status_code == 200, on.text
+    for part in parts:
+        await session.refresh(part)
+    assert [p.is_provision for p in parts] == [True, True]  # December's 300 no longer generates
+    off = await client.patch(f"/api/recurring-transactions/{current.id}", headers=auth_headers, json={"is_provision": False})
+    assert off.status_code == 200
+    for part in parts:
+        await session.refresh(part)
+    assert [p.is_provision for p in parts] == [False, False]
+    assert parts[0].next_occurrence == date(2026, 12, 1)
+
+
+@pytest.mark.asyncio
+async def test_the_estimate_leaves_out_only_a_monthly_provision_that_covers_this_month(session, test_user, test_workspace, today):
+    from app.fork.discretionary_estimate_service import load_settings
+
+    _, _, leisure, groceries, rule = await _setup(session, test_user, test_workspace)
+    assert (await load_settings(session, test_workspace.id)).provision_category_ids == {leisure.id}
+    rule.end_date = date(2026, 10, 31)  # ended (an End keeps a provision active: nothing advances it)
+    await session.commit()
+    assert (await load_settings(session, test_workspace.id)).provision_category_ids == set()
+    rule.end_date, rule.frequency = None, "yearly"
+    await session.commit()
+    assert (await load_settings(session, test_workspace.id)).provision_category_ids == set()
+    rule.frequency, rule.start_date = "monthly", date(2027, 3, 1)  # starts later
+    await session.commit()
+    assert (await load_settings(session, test_workspace.id)).provision_category_ids == set()
+
+
+@pytest.mark.asyncio
+async def test_mcp_lists_the_switch(session, test_user, test_workspace, today, ext):
+    _, _, _, _, rule = await _setup(session, test_user, test_workspace)
+    listed = await REGISTRY["list_recurring_transactions"].handler(session=session, ctx=ext)
+    assert {item["id"]: item["is_provision"] for item in listed["items"]}[str(rule.id)] is True

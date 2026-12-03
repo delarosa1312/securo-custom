@@ -586,6 +586,10 @@ async def _settle(
         raise invoice_service.InvoiceError(
             "bill_missing", "The recurring bill is no longer there"
         )
+    if bill.is_provision:  # fork #99: switched to a provision after the suggestion was made
+        raise invoice_service.InvoiceError(
+            "bill_missing", "The recurring bill is now a provision, which never takes a transaction"
+        )
     from app.services import recurring_match_service
 
     transaction = row.transaction
