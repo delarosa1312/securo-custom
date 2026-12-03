@@ -948,3 +948,35 @@ transfer form saves through `transactions.createTransfer`, as the Transactions p
 transaction's type and the dialog still lets it change. The palette asks for the dialog with a DOM event, so no page
 needs a `?new=1` reader. The button sits under dialogs and fixed bottom bars (z-30) and the page content has
 bottom padding, so footers stay reachable. The sidebar "+" stays and opens the same dialog.
+
+## D-043 Categories: merge without delete, exclusion fix, provision guards, tags (2026-12-03, #122)
+
+Context: upstream merges a category by deleting it with a destination. The forecast exclusion of the deleted
+category was never repointed and cascaded away, so a merged category's spending silently came back into the
+estimate. A provision could be moved into a transfer or ignored category, where its spending is not counted.
+Native tags are hashtags in `Transaction.notes`; the migration left imported tags as a notes line
+`Tags (Meu Dinheiro): ["name one", "other"]`, so they were not filterable.
+
+Decision:
+- **Usage** (`GET /api/categories/usage-overview`, `?unused_only=true`; MCP `list_category_usage`): per category the
+  transactions (also through split lines), budgets, recurring schedules, provisions, recurring split lines, rules
+  that assign it and forecast exclusions; `unused` when none.
+- **Merge** (`GET /api/categories/merge-preview`, `POST /api/categories/merge`; MCP `propose_merge_categories`):
+  everything moves to the destination through upstream's `_transfer_category_references`, then the source is hidden
+  (archived, can be shown again) unless `archive=false`, which uses upstream's delete. The preview lists what moves,
+  blockers and notes (`flags_differ`, `exclusion_differs`). A source that is archived and empty is refused.
+- **Exclusion fix** (hook in `_transfer_category_references`, so the upstream delete is fixed too): the source's
+  forecast exclusion moves to the destination, or is dropped when the destination already has one. The merged
+  spending follows the destination's exclusion; the preview says when they differ.
+- **Provision guards**: a provision never moves into a transfer or ignored category (merge, delete with a
+  destination), and a category a provision counts cannot be made a transfer or ignored (update).
+- **Tags** (`GET /api/tags`, `GET /api/tags/migrate-imported/preview`, `POST /api/tags/migrate-imported`; MCP
+  `list_tags`, `propose_migrate_imported_tags`): the migration only appends hashtags (`name one` becomes
+  `#name-one`, unsupported characters become `-`) with upstream's `notes_with_tags_added`; the marker line and
+  all other text stay; a tag already in the notes is not added twice; a second run changes nothing; a note that
+  would pass 1000 characters is skipped and counted. Apply takes the previewed transaction ids and is refused when
+  one no longer matches. No tag table and no tag hierarchy: upstream's tags stay hashtags.
+- **MCP** `propose_update_category` previews field changes and applies with the usual `apply=true` gate.
+
+Consequence: merging keeps transactions, rules, schedules, budgets, exclusions and provisions; nothing is deleted
+unless asked. No migration. The categories page screens are left for a later round; REST and MCP are complete.

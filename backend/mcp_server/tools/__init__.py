@@ -22,6 +22,7 @@ from mcp_server.tools import (  # noqa: F401
     fork_recurring_lifecycle,  # fork F-005
     fork_forecast_settings,  # fork F-003
     fork_transaction_delete,  # fork #33
+    fork_category_management,  # fork #122
     fork_installment_recognition,  # fork #28
     fork_installments,  # fork #26
     fork_installment_payoff,  # fork #27
