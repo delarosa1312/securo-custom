@@ -25,6 +25,7 @@ export type ProposalKind =
   | 'update_transaction_notes'
   | 'create_category_group'
   | 'set_account_available' // fork F-001
+  | 'set_account_appearance' // fork #119
   | RecurringTransferKind // fork F-004
   | RecurringLifecycleKind // fork F-005
   | TransactionDeleteKind // fork #33
@@ -72,6 +73,7 @@ export function isProposalData(data: unknown): data is ProposalData {
     'update_manual_account',
     'update_transaction_notes', 'create_category_group',
     'set_account_available', // fork F-001
+    'set_account_appearance', // fork #119
     ...RECURRING_TRANSFER_KINDS, // fork F-004
     ...RECURRING_LIFECYCLE_KINDS, // fork F-005
     ...TRANSACTION_DELETE_KINDS, // fork #33

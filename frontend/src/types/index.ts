@@ -248,6 +248,9 @@ export interface Account {
   // accounts). Used to render the institution logo next to the account.
   institution_name: string | null
   institution_logo_url: string | null
+  // Fork #119: own look; null on every account that never chose one.
+  icon?: string | null
+  color?: string | null
   type: string
   secured_asset_id?: string | null
   // Loan accounts only: contract terms the payment schedule is computed from.

@@ -53,6 +53,7 @@ import { formatCurrency } from '@/lib/format'
 import { LOAN_COLLATERAL_TYPES } from '@/lib/property-equity'
 import { AvailableBalanceMarker } from '@/fork/available-balance/available-balance-marker'
 import { AvailableBalanceSwitch } from '@/fork/available-balance/available-balance-switch'
+import { AccountAppearanceFields } from '@/fork/account-appearance/account-appearance-fields' // fork #119
 import { hasAvailableSetting } from '@/fork/available-balance/available-account'
 
 // Account types offered in the create/edit dialog. Shared between the manual
@@ -275,7 +276,7 @@ export default function AccountsPage() {
   const deletingOnDisconnect = alreadyDisconnected || deleteOnDisconnect
 
   const createMutation = useMutation({
-    mutationFn: (data: { name: string; type: string; balance?: number; currency?: string }) =>
+    mutationFn: (data: { name: string; type: string; balance?: number; currency?: string; icon?: string | null; color?: string | null }) =>
       accounts.create(data),
     onSuccess: () => {
       invalidateFinancialQueries(queryClient)
@@ -947,6 +948,8 @@ export function AccountDialog({
     statement_close_day?: number | null
     payment_due_day?: number | null
     include_in_available?: boolean
+    icon?: string | null  // fork #119
+    color?: string | null
   }) => void
   loading: boolean
 }) {
@@ -982,6 +985,7 @@ export function AccountDialog({
   // Opened by the user, not by the amount: clearing the amount must not collapse it.
   const [termsOpen, setTermsOpen] = useState(() => account?.loan_original_amount != null)
   const [includeInAvailable, setIncludeInAvailable] = useState(account?.include_in_available !== false)
+  const [appearance, setAppearance] = useState({ icon: account?.icon ?? null, color: account?.color ?? null })  // fork #119
   const setLoanTerm = <K extends keyof LoanTermsForm>(key: K, value: LoanTermsForm[K]) =>
     setLoanTerms((prev) => ({ ...prev, [key]: value }))
 
@@ -1010,6 +1014,7 @@ export function AccountDialog({
     setLoanTerms(loanTermsFrom(account, account?.currency ?? userCurrency))
     setTermsOpen(account?.loan_original_amount != null)
     setIncludeInAvailable(account?.include_in_available !== false)
+    setAppearance({ icon: account?.icon ?? null, color: account?.color ?? null })
   }
   // A changed balance defaults to today in the workspace, once its timezone is known.
   const autoBalanceDate = !!account && !balanceDatePicked && !!timeZone
@@ -1067,6 +1072,9 @@ export function AccountDialog({
                 statement_close_day: parseDay(statementCloseDay),
                 payment_due_day: parseDay(paymentDueDay),
               }),
+              // Fork #119: a new account sends what was chosen; an edit only what changed (null clears).
+              ...(appearance.icon !== (account?.icon ?? null) && { icon: appearance.icon }),
+              ...(appearance.color !== (account?.color ?? null) && { color: appearance.color }),
               // Fork F-001: sent only when changed, so other edits leave it alone.
               ...(account && hasAvailableSetting(type) && includeInAvailable !== (account.include_in_available !== false) && {
                 include_in_available: includeInAvailable,
@@ -1275,6 +1283,7 @@ export function AccountDialog({
               </div>
             </div>
           )}
+          <AccountAppearanceFields type={type} logoUrl={account?.institution_logo_url} value={appearance} onChange={setAppearance} />
           {account && hasAvailableSetting(type) && (
             <AvailableBalanceSwitch checked={includeInAvailable} onCheckedChange={setIncludeInAvailable} />
           )}

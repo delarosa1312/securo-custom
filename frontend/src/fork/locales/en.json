@@ -527,6 +527,26 @@
       "year_other": "years"
     }
   },
+  "accountAppearance": {
+    "title": "Icon and colour",
+    "color": "Colour",
+    "useDefault": "Use the default",
+    "chooseIcon": "Choose an icon",
+    "logoWins": "The bank logo is shown instead while this account has one.",
+    "proposal": {
+      "title": "Account icon and colour",
+      "summary": "{{name}}: {{changes}}",
+      "icon": "icon {{icon}}",
+      "noIcon": "no icon",
+      "color": "colour {{color}}",
+      "noColor": "no colour"
+    },
+    "hideIcons": "Hide icons",
+    "colors": {
+      "teal": "Teal", "indigo": "Indigo", "violet": "Violet", "rose": "Rose",
+      "amber": "Amber", "emerald": "Emerald", "sky": "Sky blue", "slate": "Slate"
+    }
+  },
   "accountScope": {
     "title": "Accounts in this view",
     "hint": "Only this view changes. Your available-balance setting and Collections stay as they are.",
@@ -542,6 +562,15 @@
     "accounts": "Accounts",
     "noAccounts": "No accounts to choose.",
     "reset": "Reset",
+    "projectedShort": "proj.",
+    "line": {
+      "text": "Showing {{what}} ({{source}})",
+      "view": "this view's selection",
+      "collection": "this view's selection, within the Collection {{name}}",
+      "viewOverrides": "this view's selection, instead of the Collection {{name}}",
+      "url": "account filter from the link or filter bar",
+      "filtered": "{{count}} accounts"
+    },
     "saveFailed": "Could not save the account selection",
     "emptyText": "No accounts selected, so there is nothing to show.",
     "summary": {
@@ -552,6 +581,10 @@
     }
   },
   "ledger": {
+    "context": {
+      "title": "Financial context of the selected accounts",
+      "legend": "Confirmed is what is posted. Projected adds pending items, recurring occurrences and provisions. Figures follow the selected accounts and the period, never the filters."
+    },
     "summary": {
       "title": "Summary",
       "confirmed": "Confirmed",
@@ -565,8 +598,8 @@
       "opening": "Opening balance",
       "income": "Income",
       "expense": "Expenses",
-      "transfers_in": "Transfers in",
-      "transfers_out": "Transfers out",
+      "transfers_in": "Transfers in from outside the selection",
+      "transfers_out": "Transfers out to outside the selection",
       "transfers_internal": "Transfers between selected accounts",
       "other": "Kept out of reports",
       "adjustment": "Exchange-rate and bank adjustment",
