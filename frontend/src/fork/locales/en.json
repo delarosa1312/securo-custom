@@ -504,6 +504,7 @@
     "badges": {
       "overdue": "Overdue, counts from tomorrow",
       "countsFrom": "Overdue, counts from {{date}}",
+      "notCounted": "Overdue, not counted: the bank's balance may already hold it",
       "pending": "Pending",
       "projected": "Scheduled",
       "skipped": "Skipped",

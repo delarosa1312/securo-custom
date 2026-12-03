@@ -247,7 +247,9 @@ function RowBadges({ row }: { row: LedgerRow }) {
         <AlertTriangle size={11} />
         {row.counts_from
           ? t('fork.ledger.badges.countsFrom', { date: showDate(row.counts_from, dateLocale) })
-          : t('fork.ledger.badges.overdue')}
+          : row.state === 'overdue_occurrence' && Number(row.effect) === 0 && !row.is_ignored
+            ? t('fork.ledger.badges.notCounted')
+            : t('fork.ledger.badges.overdue')}
       </span>,
     )
   } else if (row.state === 'pending_future') {

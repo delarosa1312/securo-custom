@@ -250,6 +250,27 @@ async def test_overdue_and_skipped_occurrences_are_listed(session, test_user, te
     assert dec.projected["closing"] == dec.projected["opening"]
 
 
+@needs_q52
+@pytest.mark.asyncio
+async def test_overdue_occurrence_on_a_bank_account_moves_nothing(session, test_user, test_workspace, today):
+    from app.models.bank_connection import BankConnection
+
+    conn = await data.add(session, BankConnection(
+        id=uuid.uuid4(), user_id=test_user.id, workspace_id=test_workspace.id, provider="test",
+        external_id="synthetic", institution_name="Synthetic Bank", credentials={}, status="active",
+        created_at=datetime.now(timezone.utc),
+    ))
+    bank = await data.account(session, test_user, test_workspace, "Synthetic Bank", connection_id=conn.id)
+    rule = await data.recurring(session, test_user, test_workspace, bank, "80", date(2026, 11, 15))
+    await session.commit()
+
+    nov = await _ledger(session, test_workspace, span=NOV)
+    row = next(r for r in nov.rows if r.state == "overdue_occurrence")
+    assert (row.day, row.effect, row.counts_from, row.recurring_id) == (date(2026, 11, 15), D("0"), None, rule.id)
+    assert not [r for r in nov.rows if r.kind == "adjustment"]
+    assert nov.projected["closing"] == nov.projected["opening"]
+
+
 # --- transfers, refunds -------------------------------------------------------------------------
 
 

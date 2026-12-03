@@ -504,6 +504,7 @@
     "badges": {
       "overdue": "Atrasada, conta a partir de amanhã",
       "countsFrom": "Atrasada, conta a partir de {{date}}",
+      "notCounted": "Atrasado, não contado: o saldo do banco pode já incluí-lo",
       "pending": "Pendente",
       "projected": "Programada",
       "skipped": "Pulada",
