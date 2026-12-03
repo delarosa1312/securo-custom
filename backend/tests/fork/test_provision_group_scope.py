@@ -155,3 +155,83 @@ async def test_rest_and_mcp_carry_the_scope(session, client, auth_headers, test_
     assert preview["changes"] == {"provision_include_group": True}
     applied = await update(session=session, ctx=external, recurring_id=on.json()["id"], provision_include_group=True, apply=True)
     assert applied.get("applied") is True
+
+
+# #136 ---------------------------------------------------------------------------------------------------------------
+
+
+async def _eur_group_usd_inner(session, user, ws, today_rate="0.9"):
+    checking, leisure, entertainment, _ = await _world(session, user, ws)
+    wide = await _provision(session, user, ws, checking, leisure, 300, "Leisure", group=True)
+    inner = await _provision(session, user, ws, checking, entertainment, 100, "Entertainment")
+    wide.currency, inner.currency = "EUR", "USD"
+    await data.usd_rate(session, quote="EUR", rate=today_rate, when=date(2026, 11, 1))
+    await session.commit()
+    return checking, entertainment, wide, inner
+
+
+@pytest.mark.asyncio
+async def test_an_inner_allowance_in_another_currency_is_not_counted_twice(session, test_user, test_workspace, today):
+    """Group 300 EUR; Entertainment 100 USD with 40 USD spent (36.00 EUR at 0.9): the inner provision keeps 60 USD,
+    54.00 EUR, which the group must not count again: 300 - 36 - 54 = 210.00."""
+    ws = test_workspace
+    checking, entertainment, wide, inner = await _eur_group_usd_inner(session, test_user, ws)
+    await data.txn(session, test_user, ws, checking, "40", date(2026, 11, 5), cat=entertainment, currency="USD")
+    both = [wide, inner]
+    assert await _left(session, both, inner) == D("60.00")
+    assert await _left(session, both, wide) == D("210.00")
+    assert await _left(session, [wide], wide) == D("210.00")  # another view reads the same figures
+
+
+@pytest.mark.asyncio
+async def test_without_a_rate_the_cross_currency_inner_is_reported_not_guessed(session, test_user, test_workspace, today):
+    ws = test_workspace
+    checking, leisure, entertainment, _ = await _world(session, test_user, ws)
+    wide = await _provision(session, test_user, ws, checking, leisure, 300, "Leisure", group=True)
+    inner = await _provision(session, test_user, ws, checking, entertainment, 100, "Entertainment")
+    wide.currency, inner.currency = "EUR", "USD"
+    await session.commit()
+    ledger = await provisions.load(session, ws.id, [wide, inner], NOV, NOV + timedelta(days=40), TODAY)
+    assert "USD" in ledger.unconverted_currencies
+    counted = ledger.count(wide, NOV)
+    assert counted is not None and counted.amount == D("300.00")  # nothing to convert with: the group is not reduced by a guess
+
+
+@pytest.mark.asyncio
+async def test_a_skipped_inner_occurrence_is_not_taken_out_of_the_group(session, test_user, test_workspace, today):
+    from app.fork import recurring_lifecycle
+
+    ws = test_workspace
+    checking, leisure, entertainment, _ = await _world(session, test_user, ws)
+    wide = await _provision(session, test_user, ws, checking, leisure, 300, "Leisure", group=True)
+    inner = await _provision(session, test_user, ws, checking, entertainment, 100, "Entertainment")
+    both = [wide, inner]
+    assert await _left(session, both, wide) == D("200.00")  # the inner 100 is counted by Entertainment
+    inner.is_provision = False
+    await session.commit()
+    await recurring_lifecycle.skip(session, ws.id, inner.id, NOV)
+    await session.refresh(inner)
+    inner.is_provision = True
+    await session.commit()
+    ledger = await provisions.load(session, ws.id, both, NOV, NOV + timedelta(days=40), TODAY)
+    counted = ledger.count(wide, NOV)
+    assert counted is not None and counted.amount == D("300.00")  # November's Entertainment occurrence counts nothing
+    assert provisions.dated(inner, ledger, NOV, NOV + timedelta(days=30)) == []
+
+
+@pytest.mark.asyncio
+async def test_two_group_provisions_in_two_currencies_do_not_both_take_out_the_inner(session, test_user, test_workspace, today):
+    """Leisure 300 EUR and 100 USD, Entertainment 100 USD, nothing spent: the inner 100 USD leaves out of the USD
+    group provision only (its own currency), so the three allowances still add up to 300 EUR + 0 USD + 100 USD."""
+    ws = test_workspace
+    checking, leisure, entertainment, _ = await _world(session, test_user, ws)
+    eur = await _provision(session, test_user, ws, checking, leisure, 300, "Leisure EUR", group=True)
+    usd = await _provision(session, test_user, ws, checking, leisure, 100, "Leisure USD", group=True)
+    inner = await _provision(session, test_user, ws, checking, entertainment, 100, "Entertainment")
+    eur.currency, usd.currency, inner.currency = "EUR", "USD", "USD"
+    await data.usd_rate(session, quote="EUR", rate="0.9", when=date(2026, 11, 1))
+    await session.commit()
+    rules = [eur, usd, inner]
+    assert await _left(session, rules, eur) == D("300.00")
+    assert await _left(session, rules, usd) == D("0.00")
+    assert await _left(session, rules, inner) == D("100.00")

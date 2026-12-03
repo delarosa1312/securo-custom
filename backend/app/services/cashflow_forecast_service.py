@@ -318,7 +318,9 @@ async def generate_cashflow_forecast(
     # cannot hide a shortfall. Lapsed items have stopped and stay out.
     schedule_items = []
     # Fork #84: a detected installment purchase projects only the parcels it has left.
-    parcels = await fork_commitments.ParcelsLeft.read(session, workspace_id, detected_res.items, today)
+    parcels = await fork_commitments.ParcelsLeft.read(
+        session, workspace_id, detected_res.items, today, base_currency,  # fork #138
+    )
     for item in detected_res.items if include_detected else ():  # fork #84
         if parcels.is_stopped(item):  # fork #121
             continue
@@ -334,6 +336,7 @@ async def generate_cashflow_forecast(
             name = item.merchant_name
         else:
             continue
+        parcels.register(len(schedule_items), item)  # fork #138
         schedule_items.append(
             (
                 name,
@@ -441,7 +444,8 @@ async def generate_cashflow_forecast(
             if _date_matches_cadence(sim_date, anchor, cadence) and parcels.due(idx, left) and not scheduled.covers(
                 name_key, direction, sim_date, cadence, _names_match,  # fork F-006, #84
             ):
-                day_items.append((name, direction, amount, source))
+                if shown := parcels.capped(idx, amount):  # fork #138: nothing left of a given purchase total
+                    day_items.append((name, direction, shown, source))
         explanation.day([(src, way == FlowDirectionEnum.INFLOW, amt) for _, way, amt, src in day_items])
         for name, direction, amount, _source in day_items:
             if direction == FlowDirectionEnum.INFLOW:
