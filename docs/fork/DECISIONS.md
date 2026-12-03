@@ -936,3 +936,25 @@ Decision:
 Consequence: a provision behaves like a per-category budget that lives on a recurring rule: Leisure 300 with 120
 spent counts 180 for the rest of the month, 300 for each later month, and the estimate no longer counts Leisure on
 top. Budgets of the same category see posted plus the provision's remaining, so the two never count the month twice.
+
+## D-041 Dashboard widgets: three overlaps become modes of existing widgets, saved layouts are read through an alias map (2026-12-03, #120)
+
+Decision: Month result becomes the "Summary" mode of Month results (`fork-results`, with Table and Chart);
+Spending breakdown (`spending-distribution`) becomes the Donut form of By category (`fork-categories`, which also
+takes side, confirmed or projected values and the budget beside expenses); Upcoming becomes `fork-payables` showing
+both sides over the next 30 days. Overview, Account balances, Balance flow and Cash flow stay separate (different
+meaning). Spending by category (`spending-by-category`) stays: its month-over-month chips and drill-down are not in
+the fork categories widget, and the audit said to keep it until they are (overrule to merge it later).
+
+Layouts: a layout item may carry a small `config` (scalars only, at most 8 keys; validated server side, additive,
+old rows stay valid). `resolveLayout` maps the old ids through `LEGACY_WIDGETS` before it drops unknown ids, keeps
+the first place and width, and a widget saved under both names keeps its own mode. It never writes: the migrated
+arrangement is saved at the person's next change, so a rollback to the previous image still reads the old rows.
+Account scopes need no mapping: none of the three old widgets had one (they used the Collection), and the merged
+ones keep their existing view ids, so `account_scopes` rows are untouched.
+
+Semantics that change for someone who had the old widgets: Month result figures now come from the month-flow
+projection of the widget's own account selection (default: available accounts) instead of the summary endpoint
+under the global Collection; Spending breakdown reads the categories route (refunds netted, confirmed or projected)
+instead of the spending summary; Upcoming now lists pending rows and transfers as To pay and To receive do (the old
+list showed recurring occurrences only), over today plus 30 days read from this and next month.
