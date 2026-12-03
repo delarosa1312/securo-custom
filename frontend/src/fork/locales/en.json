@@ -61,7 +61,8 @@
     "overdueIncome": "Overdue Pending Income",
     "overdueExpenses": "Overdue Pending Expenses",
     "overdueScheduledIncome": "Overdue Scheduled Income",
-    "overdueScheduledExpenses": "Overdue Scheduled Expenses"
+    "overdueScheduledExpenses": "Overdue Scheduled Expenses",
+    "fxAdjustment": "Exchange Rate Adjustment"
   },
   "projections": {
     "invoiceExpected": "Invoice {{number}} (expected)",
@@ -462,5 +463,48 @@
     "confirmCombineButton": "Combine into one purchase",
     "combined": "Installments combined into one purchase",
     "notCombinable": "These rows can no longer be combined into one purchase. The list is up to date now."
+  },
+  "recurringInterval": {
+    "label": "Repeat every",
+    "every": "Every {{count}} {{unit}}",
+    "everyInline": "every {{count}} {{unit}}",
+    "unit": {
+      "week_one": "week",
+      "week_other": "weeks",
+      "twoWeeks_one": "two weeks",
+      "twoWeeks_other": "periods of two weeks",
+      "month_one": "month",
+      "month_other": "months",
+      "quarter_one": "quarter",
+      "quarter_other": "quarters",
+      "halfYear_one": "half year",
+      "halfYear_other": "half years",
+      "year_one": "year",
+      "year_other": "years"
+    }
+  },
+  "accountScope": {
+    "title": "Accounts in this view",
+    "hint": "Only this view changes. Your available-balance setting and Collections stay as they are.",
+    "triggerLabel": "Accounts in this view: {{summary}}",
+    "shortcuts": "Shortcuts",
+    "all": "All accounts",
+    "available": "Available",
+    "none": "None",
+    "collections": "Start from a Collection",
+    "usePreset": "Tick the accounts of {{name}}",
+    "withinCollection": "Within the Collection {{name}}, chosen at the top of the page.",
+    "overridesCollection": "Your ticks here apply instead of the Collection {{name}}.",
+    "accounts": "Accounts",
+    "noAccounts": "No accounts to choose.",
+    "reset": "Reset",
+    "saveFailed": "Could not save the account selection",
+    "emptyText": "No accounts selected, so there is nothing to show.",
+    "summary": {
+      "all": "All accounts",
+      "available": "Available ({{count}})",
+      "none": "No accounts",
+      "some": "{{count}} of {{total}} accounts"
+    }
   }
 }

@@ -86,6 +86,7 @@ import { MobileTransactionRow } from '@/components/mobile-transaction-row'
 import { useAuth } from '@/contexts/auth-context'
 import { useWorkspace } from '@/contexts/workspace-context'
 import { useCollectionFilter } from '@/contexts/collection-filter-context'
+import { AccountScopeEmpty, AccountScopeSelector, showsScopeEmpty, useAccountScope, VIEW_IDS } from '@/fork/account-scope' // fork #96
 import { formatCurrency, ltrAmount } from '@/lib/format'
 import { shouldShowPendingBadge } from '@/lib/transaction-status'
 import { isTransferTransaction } from '@/lib/transaction-transfer'
@@ -123,6 +124,9 @@ export default function TransactionsPage() {
   const isMobile = useIsMobile()
   const { user } = useAuth()
   const { activeAccountIds } = useCollectionFilter()
+  // Fork #96: the list's own saved accounts, used while the URL carries no account filter (that filter still wins).
+  // The calendar shows no selector, so it keeps upstream's scope (the active Collection).
+  const accountScope = useAccountScope(VIEW_IDS.transactions)
   const { current: currentWorkspace, canWrite, hasModule } = useWorkspace()
   const userCurrency = user?.preferences?.currency_display ?? 'USD'
   const queryClient = useQueryClient()
@@ -462,18 +466,22 @@ export default function TransactionsPage() {
   // Merge the global active-collection filter with the page's own account
   // filter (issue #105): an explicit on-page account selection wins; otherwise
   // scope to the active collection's accounts. null collection = all accounts.
+  const listScope = viewMode === 'list'
   const effectiveAccountIds = filterAccountIds.length > 0
     ? filterAccountIds
-    : (activeAccountIds ?? [])
+    : ((listScope ? accountScope.accountIds : activeAccountIds) ?? [])
   // Wallet-only collection active (zero accounts) and no explicit on-page
   // account filter → there are no matching transactions; show empty rather
   // than falling back to all accounts.
-  const noAccounts = filterAccountIds.length === 0
-    && activeAccountIds !== null && activeAccountIds.length === 0
+  const noAccounts = filterAccountIds.length === 0 && (listScope
+    ? accountScope.isNone
+    : activeAccountIds !== null && activeAccountIds.length === 0)
+  // The list waits for its saved accounts; meanwhile it shows loading, not "No results".
+  const scopePending = listScope && filterAccountIds.length === 0 && !accountScope.ready
 
   const { data, isLoading, isFetching, isSuccess, isFetchedAfterMount, fetchStatus, refetch } = useQuery({
     queryKey: ['transactions', page, limit, effectiveAccountIds, filterLinkedCardIds, filterCategoryIds, filterUncategorized, filterPayee, filterGroupId, filterType, filterStatus, filterUnpaid, filterFlag, filterFrom, filterTo, filterMinAmount, filterMaxAmount, hideIgnored, onlyUnread, searchQuery, tagFilters, isMobile ? 'date' : grid.sortBy, isMobile ? 'desc' : grid.sortDir],
-    enabled: !noAccounts,
+    enabled: !noAccounts && !scopePending,
     queryFn: () =>
       transactions.list({
         page,
@@ -564,7 +572,8 @@ export default function TransactionsPage() {
   // entire history. Free-form blob — backend turns it into a primer.
   const ctxFilters = {
     search: searchQuery || undefined,
-    account_ids: effectiveAccountIds.length ? effectiveAccountIds : undefined,
+    // Fork #96: no accounts chosen is said as an empty list, never dropped (that would read as all).
+    account_ids: effectiveAccountIds.length ? effectiveAccountIds : (noAccounts ? [] : undefined),
     linked_card_ids: filterLinkedCardIds.length ? filterLinkedCardIds : undefined,
     category_ids: filterCategoryIds.length ? filterCategoryIds : undefined,
     payee_id: filterPayee || undefined,
@@ -1206,6 +1215,11 @@ export default function TransactionsPage() {
   }
 
   const handleExport = async () => {
+    // Fork #96: with no accounts chosen the list is empty, so is the export (an empty filter would export all).
+    if (noAccounts && selectedIds.size === 0) {
+      toast.error(t('fork.accountScope.emptyText'))
+      return
+    }
     setExporting(true)
     try {
       if (selectedIds.size > 0) {
@@ -1744,6 +1758,15 @@ export default function TransactionsPage() {
         }
       />
 
+      {viewMode === 'list' && (
+        <div className="mb-2 flex justify-end">
+          <AccountScopeSelector scope={accountScope} onChange={() => { setFilterAccountIds([]); setPage(1) }} />
+        </div>
+      )}
+      {viewMode === 'list' && filterAccountIds.length === 0 && showsScopeEmpty(accountScope) && (
+        <AccountScopeEmpty scope={accountScope} className="py-4" />
+      )}
+
       {/* Filters */}
       <TransactionsFilterBar
         searchInput={searchInput}
@@ -1917,7 +1940,7 @@ export default function TransactionsPage() {
       {/* Table / Mobile Cards */}
       {viewMode === 'list' && (
       <div className="bg-card rounded-xl border border-border shadow-sm overflow-hidden mb-4">
-        {isLoading ? (
+        {isLoading || scopePending ? (
           <div className="p-6 space-y-3">
             {Array.from({ length: 5 }).map((_, i) => (
               <Skeleton key={i} className="h-14 w-full" />

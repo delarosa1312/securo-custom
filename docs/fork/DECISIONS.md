@@ -486,6 +486,7 @@ action now does both in one database transaction, with a preview first:
 
 Consequence: no posted parcel and no parcel on a bill already is removed by a payoff, and history is never
 rewritten.
+
 ## D-026 Imported installments: recognized from their markers, preview first, applied one purchase at a time (2026-12-02, #28)
 
 Rows from a file import or the migration keep their parcel only in the text ("PARC 03/10", a note
@@ -699,6 +700,42 @@ still leave it running), a "paused" column per series (a migration for state the
 later parts on End (a deletion of a schedule the user did not ask for). Existing series paused before this keep their
 rows as they are: nothing is repaired automatically; such a series now reads Active and Pause stops every part.
 
+## D-033 (#88) A recurring schedule repeats every N periods (2026-12-02, #88)
+
+Context: a licence renewed every two years, a review every three months or a fee every 18 months could only be
+kept as a yearly, monthly or quarterly rule that projected and generated occurrences that never come. Upstream has
+no interval.
+
+Decision:
+- **Column**: `interval` on `recurring_transactions` (fork migration `f006`), whole number from 1 to 24, default 1.
+  Rules saved before the migration read 1 and keep their schedule. REST and MCP refuse 0, 25 and an explicit null.
+- **Stepping**: the next date repeats upstream's one-period step N times, so month-end clamping (31 to 30 and back)
+  and 29 February keep upstream's rules. Generation, the recurring list, the calendar, Upcoming, the dashboard, the
+  month summary, matching, F-005 occurrences and both Cash Flow modes step the same way.
+- **Predictive forecast**: a span with a detector cadence maps to it (every 2 weeks: biweekly; every 3 months:
+  quarterly; every 6 months: semiannual; every 12 months: yearly). A longer span has none, so no detected item is
+  taken as that rule's twin.
+- **Editing**: the interval is a value of the schedule, like the frequency. A change of interval asks "from when?"
+  as any other value change (F-005); the new part starts on the first date of the new spacing counted from the
+  part's own start (every 2 years from 2024 changed to every 3 from mid-2024 continues in 2027). "Correct the whole
+  series" and a plain edit recompute the next occurrence from the start date.
+- **Pointer after a change**: a smaller interval can put a date before the old next occurrence (every 3 years to
+  every year). The next occurrence is then searched from the earlier of the old one and tomorrow, never before kept
+  history and never inside the period of the old rule's last date before its pointer (that date is covered, even
+  when a bank charge matched it early and left no occurrence row), and moves past dates already recorded or
+  skipped; past dates the new rule has are not made overdue. The
+  same holds for a change of frequency or day from a date or for the whole series (F-005 code), where a date could
+  be lost the same way; upstream's plain edit of frequency or day keeps its own rule.
+- **Occurrences list**: without a range it reaches at least the next occurrence, so a date two years ahead can be
+  skipped or recorded early; a part change line reads "every 2 years".
+- **Screen**: "Repeat every [N] years" under the frequency (unit follows the frequency, en and pt-BR); the list and
+  the price history read "Every 2 years" when N is more than 1 and upstream's label otherwise.
+- **MCP**: `interval` on the create and update tools for plain and transfer schedules and on change from a date,
+  shown in the preview; upstream's list already reports it. The in-app card applies the interval it previewed and
+  says "Every 2 years".
+
+Consequence: one rule projects and generates exactly the occurrences that happen; nothing stored before changes.
+
 ## D-034 Overdue unrecorded occurrences count from tomorrow; one shared projected seed (2026-12-02, #95)
 
 Context: Q12 (2026-11-26) counted a schedule occurrence dated today or earlier nowhere until it was a row, so a
@@ -738,3 +775,67 @@ suppressing it when a hand-typed row of the same amount exists (a guess; Link is
 Consequence: an overdue bill paid by a row the schedule does not know counts twice until it is linked or skipped
 (the reason for Q12, now a documented limit in `PROJECTIONS.md` with the overdue list, the calendar label and the
 Cash Flow figures to find it). Q12's known limit is gone. No migration.
+
+## D-035 Each view picks its own accounts, kept with the layouts (2026-12-02, #96)
+
+Context: the owner switches accounts on and off in each balance view many times a day (what-if views). Upstream's
+only scope is one global Collection that narrows every widget at once; the Transactions page has a URL account
+filter. Requirements S1 to S5; Q53 says the selection lives server-side with the widget layout, no migration.
+
+Decision:
+- **Storage**: one more surface `account_scopes` in `ui_layouts` (same routes, same per user and workspace row),
+  items `{id: <view id>, scope: {mode, account_ids?}}`. Not on the dashboard's own items: saving a selection would
+  turn the default arrangement into a custom one, and "Reset layout" would wipe selections. Nothing saved reads
+  exactly as upstream (`account_scopes` is left out).
+- **Modes**: `all` (the active Collection's accounts, or every account: upstream's behaviour), `available` (F-001's
+  accounts, within the active Collection, following the setting live), `custom` (exactly the ticked accounts; the
+  global Collection does not narrow it, as the Transactions page's own filter already wins over it). A Collection is a
+  preset: its accounts are copied into a custom list, the Collection is never written.
+- **None** never reaches the API (the client turns `[]` into all): the hook gives `queryIds` (never empty) and
+  `isNone`; a view fetches nothing and says so.
+- **Defaults**: the existing Balance flow and Spending by category keep `all`, so a screen nobody touched shows
+  upstream's numbers (fork rule 3); the new cash flow and ledger views (#97, #98) default to `available`.
+- **Transactions page**: the URL account filter still wins (drill-down links); without it the saved scope applies in
+  place of the Collection, in the list view only (the calendar has no selector and keeps upstream's scope, so its
+  export does too). Choosing in the selector clears the URL account filter. With no account chosen, Export refuses
+  instead of exporting everything.
+- **Saving** sends the whole list of views, built when the change is made, and only after the saved list was read;
+  choosing a view's own default saves nothing.
+- **Rollback**: upstream's `GET /api/ui/layouts` parses every row with `extra="forbid"`, so before running an image
+  without this hook run `DELETE FROM ui_layouts WHERE surface = 'account_scopes'`.
+- No MCP tool: a view preference, not data an assistant reads; the REST routes are upstream's layout routes.
+
+Consequence: every view's what-if selection survives reloads and devices, and the available-balance setting and
+Collections stay as they were.
+
+## D-037 Dashboard control center: one projection, read per account and per day (2026-12-02, #98)
+
+Context: the dashboard showed one projected balance for the whole scope, no list of bills to pay or receive with
+totals, no daily balance for the month and no month results with transfers in and out. MCP's snapshot took no
+account list.
+
+Decision:
+- **One source**: balances per account read `get_summary`'s own pieces (posted balance at the cutoff, pending and
+  future rows, recurring occurrences with transfer legs, open invoices with no account filter only), so the totals
+  equal the card for the same month and scope (tested on every harness component; with no account filter the
+  asset values are a figure of their own, as on the card). Groups follow F-001: available,
+  reserved (checking, savings or wallet switched off), other (the rest, computed as the remainder so they add up).
+- **Bills to pay and receive** list pending and future rows, recurring occurrences, overdue rows and overdue
+  occurrences (Q52: an overdue occurrence keeps its due date and counts), open invoices (all accounts only) and
+  card bills as information only (their purchases are already items). Totals are over the whole list, not the
+  page shown. A transfer between two selected accounts is listed and counted in neither total. Overdue items show
+  in the current month, or in a past month's own list.
+- **Month flow** reads the calendar on movement dates (a bill or reporting date moves no money): opening, closing,
+  daily balance, confirmed and projected income, expenses, transfers in and out, other movements. Transfer
+  direction is relative to the selection. The lowest point and first negative day are taken from today on.
+  Committed figures only: no estimate or budget.
+- **Exchange Rate Adjustment**: a row in another currency than its account is shown at today's rate but moves the
+  account by its saved conversion (#20). The difference is its own figure in the bills totals, the month flow and
+  the Cash Flow summary (#85 F2), shown only when not zero, so each adds up.
+- **Income by category** nets a category's credits against its debits (a refund lowers spending, Q9, Q21).
+- **Calendar file untouched**: transfer in and out and the grouping are computed in fork code from the calendar's
+  items, since the calendar belongs to the projections lane.
+
+Consequence: REST `/api/dashboard/account-balances`, `/upcoming`, `/month-flow`, `/categories` and MCP
+`get_account_balances`, `get_upcoming`, `get_month_flow`, `get_category_breakdown` answer the same figures;
+`get_dashboard_snapshot` takes `account_ids`. Viewing writes nothing. No migration.

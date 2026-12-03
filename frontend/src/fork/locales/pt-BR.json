@@ -61,7 +61,8 @@
     "overdueIncome": "Receita Pendente Vencida",
     "overdueExpenses": "Despesa Pendente Vencida",
     "overdueScheduledIncome": "Receita Recorrente Vencida",
-    "overdueScheduledExpenses": "Despesa Recorrente Vencida"
+    "overdueScheduledExpenses": "Despesa Recorrente Vencida",
+    "fxAdjustment": "Ajuste de Câmbio"
   },
   "projections": {
     "invoiceExpected": "Cobrança {{number}} (prevista)",
@@ -462,5 +463,48 @@
     "confirmCombineButton": "Juntar em uma compra",
     "combined": "Parcelas juntadas em uma compra",
     "notCombinable": "Estas linhas não podem mais ser juntadas em uma compra. A lista já está atualizada."
+  },
+  "recurringInterval": {
+    "label": "Repetir a cada",
+    "every": "A cada {{count}} {{unit}}",
+    "everyInline": "a cada {{count}} {{unit}}",
+    "unit": {
+      "week_one": "semana",
+      "week_other": "semanas",
+      "twoWeeks_one": "quinzena",
+      "twoWeeks_other": "quinzenas",
+      "month_one": "mês",
+      "month_other": "meses",
+      "quarter_one": "trimestre",
+      "quarter_other": "trimestres",
+      "halfYear_one": "semestre",
+      "halfYear_other": "semestres",
+      "year_one": "ano",
+      "year_other": "anos"
+    }
+  },
+  "accountScope": {
+    "title": "Contas nesta visão",
+    "hint": "Só esta visão muda. A configuração de saldo disponível e as Coleções continuam como estão.",
+    "triggerLabel": "Contas nesta visão: {{summary}}",
+    "shortcuts": "Atalhos",
+    "all": "Todas as contas",
+    "available": "Disponíveis",
+    "none": "Nenhuma",
+    "collections": "Começar de uma Coleção",
+    "usePreset": "Marcar as contas de {{name}}",
+    "withinCollection": "Dentro da Coleção {{name}}, escolhida no topo da página.",
+    "overridesCollection": "As contas marcadas aqui valem no lugar da Coleção {{name}}.",
+    "accounts": "Contas",
+    "noAccounts": "Nenhuma conta para escolher.",
+    "reset": "Restaurar",
+    "saveFailed": "Não foi possível salvar a seleção de contas",
+    "emptyText": "Nenhuma conta selecionada, então não há nada para mostrar.",
+    "summary": {
+      "all": "Todas as contas",
+      "available": "Disponíveis ({{count}})",
+      "none": "Nenhuma conta",
+      "some": "{{count}} de {{total}} contas"
+    }
   }
 }

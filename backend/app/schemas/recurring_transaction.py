@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.core.money import bounded_money
 from app.fork.recurring_amounts import DestinationAmount  # fork #43
+from app.fork.recurring_interval import RecurringInterval  # fork #88
 from app.schemas.transaction_category_line import (
     TransactionCategoryLineRead,
     TransactionCategoryLinesInput,
@@ -24,6 +25,7 @@ class RecurringTransactionCreate(BaseModel):
     currency: str = "USD"
     type: str  # debit, credit
     frequency: RecurringFrequency  # fork #87: an unknown value ran monthly
+    interval: RecurringInterval = 1  # fork #88: every N frequency units
     weekend_adjustment: WeekendAdjustment = "none"
     day_of_month: Optional[DayOfMonth] = None
     start_date: _Date
@@ -54,6 +56,7 @@ class RecurringTransactionUpdate(BaseModel):
     currency: Optional[str] = None
     type: Optional[str] = None
     frequency: Optional[RecurringFrequency] = None
+    interval: Optional[RecurringInterval] = None  # fork #88
     weekend_adjustment: Optional[WeekendAdjustment] = None
     day_of_month: Optional[DayOfMonth] = None
     start_date: Optional[_Date] = None
@@ -66,6 +69,13 @@ class RecurringTransactionUpdate(BaseModel):
     is_active: Optional[bool] = None
     auto_generate: Optional[bool] = None
     category_lines: Optional[TransactionCategoryLinesInput] = None
+
+    @field_validator("interval")  # fork #88: the column is NOT NULL; left out, it is not changed
+    @classmethod
+    def check_interval(cls, value: Optional[int]) -> int:
+        if value is None:
+            raise ValueError("interval cannot be null")
+        return value
 
     @field_validator("amount")
     @classmethod
@@ -88,6 +98,7 @@ class RecurringTransactionRead(BaseModel):
     currency: str
     type: str
     frequency: str
+    interval: int = 1  # fork #88
     weekend_adjustment: WeekendAdjustment = "none"
     day_of_month: Optional[int] = None
     start_date: _Date

@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.app_clock import app_today
 from app.fork import recurring_lifecycle
+from app.fork.recurring_interval import MAX_INTERVAL
 from app.models.recurring_transaction import RecurringTransaction
 from mcp_server.tools._helpers import num
 
@@ -19,6 +20,23 @@ AUTO_GENERATE_FIELD: dict[str, Any] = {
         "schedule shows as upcoming until then."
     ),
 }
+
+# #88: every N frequency units.
+INTERVAL_FIELD: dict[str, Any] = {
+    "type": "integer",
+    "minimum": 1,
+    "maximum": MAX_INTERVAL,
+    "description": (
+        "Repeat every N frequency units (default 1): frequency yearly with interval 2 is every two years "
+        "(a biennial renewal), monthly with interval 2 every other month."
+    ),
+}
+
+
+def interval_refusal(interval: int | None) -> dict[str, Any] | None:
+    if interval is not None and not 1 <= int(interval) <= MAX_INTERVAL:
+        return {"error": f"interval must be between 1 and {MAX_INTERVAL}"}
+    return None
 
 
 async def catch_up_preview(session: AsyncSession, rec: RecurringTransaction, auto_generate: bool | None) -> dict[str, Any]:

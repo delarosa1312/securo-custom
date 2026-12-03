@@ -144,6 +144,7 @@ def _dated_occurrences(
         range_end=range_end,
         intended_day=rec.day_of_month or rec.start_date.day,
         weekend_adjustment=rec.weekend_adjustment,
+        interval=rec.interval,  # fork #88
     )
     if card_cycle is None:
         return [(occ_date, occ_date) for occ_date in occurrences]

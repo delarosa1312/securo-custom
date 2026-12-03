@@ -249,6 +249,7 @@ def advance(recurring: RecurringTransaction) -> None:
         recurring.next_occurrence,
         recurring.frequency,
         intended_day=recurring.day_of_month or recurring.start_date.day,
+        interval=recurring.interval,
     )
     if recurring.end_date and recurring.next_occurrence > recurring.end_date:
         recurring.is_active = False
