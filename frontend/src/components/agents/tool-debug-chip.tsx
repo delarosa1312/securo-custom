@@ -37,9 +37,9 @@ export function ToolDebugChip({ name, args, result, pending, defaultOpen = false
         {status === 'pending' ? (
           <Loader2 className="h-3 w-3 animate-spin text-muted-foreground shrink-0" />
         ) : status === 'error' ? (
-          <span className="text-rose-600 font-mono text-[11px] shrink-0">✗</span>
+          <span className="text-rose-600 font-mono text-xs shrink-0">✗</span>
         ) : (
-          <span className="text-emerald-600 font-mono text-[11px] shrink-0">✓</span>
+          <span className="text-emerald-600 font-mono text-xs shrink-0">✓</span>
         )}
         <Wrench className="h-3 w-3 text-muted-foreground shrink-0" />
         <span className="font-mono truncate">{name}</span>
@@ -75,8 +75,8 @@ function Block({ label, payload, fallback }: { label: string; payload: unknown; 
   })()
   return (
     <div>
-      <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">{label}</div>
-      <pre className="rounded bg-background/70 border border-border/60 p-2 overflow-x-auto text-[11px] leading-snug font-mono">
+      <div className="text-xs uppercase tracking-wider text-muted-foreground mb-1">{label}</div>
+      <pre className="rounded bg-background/70 border border-border/60 p-2 overflow-x-auto text-xs leading-snug font-mono">
         {json}
       </pre>
     </div>

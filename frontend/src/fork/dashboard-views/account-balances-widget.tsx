@@ -59,7 +59,7 @@ export function AccountBalancesWidget({ month, currency }: { month: string; curr
                         <AccountIcon account={look.get(row.id) ?? { type: row.type }} size="xs" />
                         <span className="truncate">{row.display_name || row.name}</span>
                         {row.group === 'reserved' && (
-                          <span className="shrink-0 rounded bg-muted px-1 text-[10px] text-muted-foreground">
+                          <span className="shrink-0 rounded bg-muted px-1 text-xs text-muted-foreground">
                             {t('fork.dashboardViews.accountBalances.reserved')}
                           </span>
                         )}

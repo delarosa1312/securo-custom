@@ -34,6 +34,7 @@ import {
   type StatementSettings,
 } from '@/lib/category-statement'
 import type { CategoryStatementRow } from '@/types'
+import { AMOUNT_NEGATIVE_CLASS, AMOUNT_POSITIVE_CLASS, amountClass } from '@/fork/readability/amount-color' // fork #146
 
 
 function capitalize(text: string) {
@@ -252,7 +253,13 @@ export function IncomeExpenseStatement({ accountIds, month, settings }: IncomeEx
               className={cn(
                 'tabular-nums',
                 opts.strong ? 'font-semibold' : 'font-medium',
-                isZero || opts.muted ? 'text-muted-foreground' : 'text-foreground',
+                isZero || opts.muted
+                  ? 'text-muted-foreground'
+                  : section === 'income'
+                    ? AMOUNT_POSITIVE_CLASS
+                    : section === 'expenses'
+                      ? AMOUNT_NEGATIVE_CLASS
+                      : amountClass(value, { neutral: 'text-foreground' }),
               )}
             >
               {mask(formatCurrency(value, currency, locale))}

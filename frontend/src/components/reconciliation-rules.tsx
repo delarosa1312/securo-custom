@@ -336,7 +336,7 @@ function OutcomeBadge({ outcome }: { outcome: 'link' | 'suggest' }) {
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-full',
+        'inline-flex items-center gap-1 text-xs font-semibold px-1.5 py-0.5 rounded-full',
         outcome === 'link'
           ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
           : 'bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
@@ -785,7 +785,7 @@ function RuleEditor({ open, node, rule, onClose }: EditorProps) {
                     setWhen({ ...when, text: { ...when.text, not_contains: next } })
                   }
                 />
-                <p className="text-[11px] text-muted-foreground mt-1">
+                <p className="text-xs text-muted-foreground mt-1">
                   {t('reconciliation.field.textHint')}
                 </p>
               </>,
@@ -1263,7 +1263,7 @@ export function ReconciliationRules({ canWrite }: { canWrite: boolean }) {
               <p className="text-sm font-semibold text-foreground flex items-center gap-2">
                 {t(CARD_TITLE[group.node] ?? NODE_TITLE[group.node] ?? group.node)}
                 {!group.active && (
-                  <span className="text-[10px] font-semibold bg-muted text-muted-foreground px-1.5 py-0.5 rounded-full">
+                  <span className="text-xs font-semibold bg-muted text-muted-foreground px-1.5 py-0.5 rounded-full">
                     {t('reconciliation.node.inactive')}
                   </span>
                 )}
@@ -1382,7 +1382,7 @@ export function ReconciliationRules({ canWrite }: { canWrite: boolean }) {
                       </p>
                       <OutcomeBadge outcome={rule.outcome} />
                       {rule.customised && (
-                        <span className="text-[10px] font-semibold bg-sky-50 text-sky-700 dark:bg-sky-950 dark:text-sky-300 px-1.5 py-0.5 rounded-full">
+                        <span className="text-xs font-semibold bg-sky-50 text-sky-700 dark:bg-sky-950 dark:text-sky-300 px-1.5 py-0.5 rounded-full">
                           {t(
                             rule.origin === 'custom'
                               ? 'reconciliation.yours'
@@ -1391,7 +1391,7 @@ export function ReconciliationRules({ canWrite }: { canWrite: boolean }) {
                         </span>
                       )}
                       {!rule.enabled && (
-                        <span className="text-[10px] font-semibold bg-muted text-muted-foreground px-1.5 py-0.5 rounded-full">
+                        <span className="text-xs font-semibold bg-muted text-muted-foreground px-1.5 py-0.5 rounded-full">
                           {t('rules.inactive')}
                         </span>
                       )}
@@ -1475,13 +1475,13 @@ export function ReconciliationRules({ canWrite }: { canWrite: boolean }) {
               nothing left to click. */}
           {group.discarded.length > 0 && (
             <div className="px-4 sm:px-5 py-2.5 bg-muted/30 border-t border-border flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="text-[11px] text-muted-foreground">
+              <span className="text-xs text-muted-foreground">
                 {t('reconciliation.discarded')}
               </span>
               {group.discarded.map((gone) => (
                 <button
                   key={gone.id}
-                  className="text-[11px] font-medium text-muted-foreground hover:text-foreground underline decoration-dotted underline-offset-2 disabled:opacity-50"
+                  className="text-xs font-medium text-muted-foreground hover:text-foreground underline decoration-dotted underline-offset-2 disabled:opacity-50"
                   disabled={!canWrite || reset.isPending}
                   title={t('reconciliation.restore')}
                   onClick={() => reset.mutate({ node: group.node, id: gone.id })}

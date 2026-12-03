@@ -81,11 +81,14 @@ import { useLocalAuthEnabled } from '@/hooks/use-local-auth'
 import { formatCurrency } from '@/lib/format'
 
 const QuickAddTransaction = lazy(() => import('@/components/quick-add-transaction'))
+import { useFittingRows } from '@/fork/readability/use-fitting-rows' // fork #146
+import { useTextSize } from '@/fork/readability/use-text-size' // fork #146
 import { CreateFab } from '@/fork/transaction-entry/create-fab' // fork #116
 import { widthClass } from '@/fork/page-width/page-width' // fork #145
 import { usePageWidth } from '@/fork/page-width/use-page-width' // fork #145
 import { PageWidthToggle } from '@/fork/page-width/page-width-toggle' // fork #145
 import { CREATE_TRANSACTION_EVENT, type CreateKind } from '@/fork/transaction-entry/create-events' // fork #116
+import { amountClass } from '@/fork/readability/amount-color' // fork #146
 
 /** Placeholder rows shown while the workspace's module list is in flight. */
 function NavSkeleton() {
@@ -111,6 +114,13 @@ function NavSkeleton() {
 export function AppLayout() {
   const { t } = useTranslation()
   const { user, logout, updateUser } = useAuth()
+  const textSize = useTextSize() // fork #146: applies the saved text size as the root font size
+  const [windowHeight, setWindowHeight] = useState(() => window.innerHeight)
+  useEffect(() => {
+    const onResize = () => setWindowHeight(window.innerHeight)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
   const { activeAccountIds } = useCollectionFilter()
   const userCurrency = user?.preferences?.currency_display ?? 'USD'
   const locale = useDisplayLocale()
@@ -254,6 +264,11 @@ export function AppLayout() {
   const visibleAccounts = activeAccountIds
     ? allAccounts.filter((a) => activeAccountIds.includes(a.id))
     : allAccounts
+  const { ref: navScrollRef, limit: accountRows } = useFittingRows<HTMLDivElement>(
+    3,
+    `${windowHeight}|${textSize.size}|${visibleAccounts.length}|${accountsExpanded}|${desktopSidebarCollapsed}`,
+    !accountsShowAll,
+  ) // fork #146
   const totalBalance = sumAccountsTotal(visibleAccounts)
   // A foreign account without a real rate adds its native amount, so the
   // total is an estimate; flag it like the dashboard does (#1165, #1474).
@@ -428,21 +443,21 @@ export function AppLayout() {
               onClick={() => setPaletteOpen(true)}
               className={cn(
                 'group flex w-full items-center gap-2 rounded-lg border border-sidebar-border/80 bg-sidebar-accent/40 px-3 py-2',
-                'text-[12.5px] text-sidebar-muted transition-all',
+                'text-[0.7812rem] text-sidebar-muted transition-all',
                 'hover:bg-sidebar-accent hover:text-sidebar-foreground hover:border-sidebar-border',
                 desktopSidebarCollapsed && 'lg:justify-center lg:px-0',
               )}
               aria-label={t('cmdk.triggerAria')}
             >
               <Search size={13} className="shrink-0" />
-              <span className={cn('flex-1 text-start', desktopSidebarCollapsed && 'lg:hidden')}>{t('cmdk.triggerLabel')}</span>
-              <kbd className={cn('hidden lg:inline-flex h-[17px] items-center rounded border border-sidebar-border bg-sidebar px-1 font-mono text-[9.5px] font-semibold text-sidebar-muted/80', desktopSidebarCollapsed && 'lg:hidden')}>
+              <span className={cn('min-w-0 flex-1 truncate text-start', desktopSidebarCollapsed && 'lg:hidden')}>{t('cmdk.triggerLabel')}</span>
+              <kbd className={cn('hidden lg:inline-flex h-[17px] items-center rounded border border-sidebar-border bg-sidebar px-1 font-mono text-xs font-semibold text-sidebar-muted/80', desktopSidebarCollapsed && 'lg:hidden')}>
                 {isMac ? '⌘' : 'Ctrl'}&nbsp;K
               </kbd>
             </button>
           </div>
 
-          <div className="flex-1 min-h-0 overflow-y-auto">
+          <div ref={navScrollRef} className="flex-1 min-h-0 overflow-y-auto">
           {/* Nav */}
           <nav className={cn('flex flex-col gap-0.5 px-3 pt-1 pb-3', desktopSidebarCollapsed && 'lg:items-center lg:gap-1 lg:px-0 lg:pt-3')} data-tour="sidebar">
             {/* Which modules this workspace shows is resolved server-side,
@@ -461,7 +476,7 @@ export function AppLayout() {
                     isFirstSep ? 'pt-1 pb-1 px-3' : 'pt-3 pb-1 px-3',
                     desktopSidebarCollapsed && 'lg:hidden',
                   )}>
-                    <span className="text-[10px] uppercase tracking-[0.12em] font-semibold text-sidebar-muted/50">
+                    <span className="text-xs uppercase tracking-[0.12em] font-semibold text-sidebar-muted/50">
                       {t(item.labelKey)}
                     </span>
                   </div>
@@ -483,7 +498,7 @@ export function AppLayout() {
                   title={t(`nav.${item.key}`)}
                   aria-label={t(`nav.${item.key}`)}
                   className={cn(
-                    'flex items-center gap-3 text-[13px] font-medium transition-all rounded-lg px-3 py-2',
+                    'flex items-center gap-3 text-[0.8125rem] font-medium transition-all rounded-lg px-3 py-2',
                     isActive
                       ? 'bg-primary/[0.08] text-primary border-s-[3px] border-primary ps-[9px]'
                       : 'text-sidebar-muted hover:bg-sidebar-accent hover:text-sidebar-foreground',
@@ -509,9 +524,9 @@ export function AppLayout() {
                   aria-label={t('transactions.flagOverdueCount', { count: overdueFlags })}
                   data-testid="nav-overdue-flags"
                   className={cn(
-                    'absolute inline-flex h-5 min-w-5 items-center justify-center gap-0.5 rounded-full bg-rose-500/15 px-1.5 text-[10px] font-semibold text-rose-600 transition-colors hover:bg-rose-500/25 dark:text-rose-400',
+                    'absolute inline-flex h-5 min-w-5 items-center justify-center gap-0.5 rounded-full bg-rose-500/15 px-1.5 text-xs font-semibold text-rose-600 transition-colors hover:bg-rose-500/25 dark:text-rose-400',
                     showQuickAdd ? 'end-9' : 'end-2',
-                    desktopSidebarCollapsed && 'lg:end-0.5 lg:top-0.5 lg:h-4 lg:min-w-4 lg:px-1 lg:text-[9px]',
+                    desktopSidebarCollapsed && 'lg:end-0.5 lg:top-0.5 lg:h-4 lg:min-w-4 lg:px-1 lg:text-xs',
                   )}
                 >
                   <Flag size={10} className={cn('fill-current', desktopSidebarCollapsed && 'lg:hidden')} />
@@ -558,7 +573,7 @@ export function AppLayout() {
                 onClick={() => setAccountsExpanded(!accountsExpanded)}
                 className="flex items-center justify-between w-full px-3 py-2 hover:text-sidebar-foreground transition-colors"
               >
-                <span className="text-[11px] uppercase tracking-[0.12em] font-semibold text-sidebar-muted">
+                <span className="text-xs uppercase tracking-[0.12em] font-semibold text-sidebar-muted">
                   {t('accounts.title')}
                 </span>
                 <div className="flex items-center gap-2">
@@ -566,7 +581,7 @@ export function AppLayout() {
                     <AlertCircle size={12} aria-hidden="true" className="shrink-0 text-amber-500" />
                   )}
                   <span
-                    className={`tabular-nums font-medium text-xs ${totalBalance < 0 ? 'text-rose-400' : 'text-sidebar-muted'}`}
+                    className={`tabular-nums font-medium text-xs ${amountClass(totalBalance, { neutral: 'text-sidebar-muted' })}`}
                   >
                     {mask(formatCurrency(totalBalance, userCurrency, locale))}
                   </span>
@@ -581,13 +596,13 @@ export function AppLayout() {
               </button>
               {/* Visible text, not a hover title, so keyboard and touch users can read it. */}
               {totalHasFxFallback && (
-                <p className="px-3 pb-1 text-[11px] text-amber-700 dark:text-amber-400">
+                <p className="px-3 pb-1 text-xs text-amber-700 dark:text-amber-400">
                   {t('transactions.fxFallbackBanner')}
                 </p>
               )}
               {accountsExpanded && (
                 <div className="mt-1 space-y-0.5">
-                  {sortAccountsByAbsoluteBalance(visibleAccounts, (a) => sidebarAccountBalance(a).amount).slice(0, accountsShowAll ? visibleAccounts.length : 3).map((acc) => {
+                  {sortAccountsByAbsoluteBalance(visibleAccounts, (a) => sidebarAccountBalance(a).amount).slice(0, accountsShowAll ? visibleAccounts.length : accountRows).map((acc) => {
                     const { amount: balance, isPrimary: balanceIsPrimary } = sidebarAccountBalance(acc)
                     const balanceCurrency = balanceIsPrimary ? userCurrency : acc.currency
                     const typeKey = acc.type.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase()).replace(/^./, c => c.toUpperCase())
@@ -602,29 +617,29 @@ export function AppLayout() {
                         <AccountIcon account={acc} size="xs" className="me-2" />  {/* fork #119 */}
                         <div className="truncate min-w-0 flex-1">
                           <span className="block truncate font-medium">{getAccountName(acc)}</span>
-                          <span className="block text-[10px] text-sidebar-muted/60">
+                          <span className="block text-xs text-sidebar-muted/60">
                             {t(`accounts.type${typeKey}`)}
                             {acc.shared_balance_group && ` · ${t('accounts.sharedCreditBalance')}`}
                           </span>
                         </div>
                         <div className="text-end shrink-0 ms-2">
-                          <span className={`block tabular-nums font-medium text-xs ${balance < 0 ? 'text-rose-400' : 'text-sidebar-foreground'}`}>
+                          <span className={`block tabular-nums font-medium text-xs ${amountClass(balance, { neutral: 'text-sidebar-foreground' })}`}>
                             {mask(formatCurrency(balance, balanceCurrency, locale))}
                           </span>
                         </div>
                       </Link>
                     )
                   })}
-                  {visibleAccounts.length > 3 && (
+                  {visibleAccounts.length > accountRows && (
                     <button
                       onClick={() => setAccountsShowAll(!accountsShowAll)}
-                      className="w-full px-3 py-1.5 text-[11px] font-medium text-sidebar-muted/70 hover:text-sidebar-foreground transition-colors text-center"
+                      className="w-full px-3 py-1.5 text-xs font-medium text-sidebar-muted/70 hover:text-sidebar-foreground transition-colors text-center"
                     >
                       {accountsShowAll
                         ? t('common.showLess', { defaultValue: 'Show less' })
                         : t('common.showMore', {
-                            count: visibleAccounts.length - 3,
-                            defaultValue: `+${visibleAccounts.length - 3} more`,
+                            count: visibleAccounts.length - accountRows,
+                            defaultValue: `+${visibleAccounts.length - accountRows} more`,
                           })}
                     </button>
                   )}
@@ -659,7 +674,7 @@ export function AppLayout() {
 
           <div className={cn('px-3 pb-3 pt-1', desktopSidebarCollapsed && 'lg:hidden')}>
             <div
-              className="text-[11px] leading-4 text-sidebar-muted/70 text-center"
+              className="text-xs leading-4 text-sidebar-muted/70 text-center"
               role="note"
             >
               <span className="sr-only">{versionA11yLabel}</span>
@@ -689,7 +704,7 @@ export function AppLayout() {
                     onClick={() => setChatOpen(true)}
                     title={`${t('agents.globalChat.openHint')} (${isMac ? '⌘J' : 'Ctrl+J'})`}
                     aria-label={t('agents.globalChat.openHint')}
-                    className="inline-flex h-9 items-center gap-2 rounded-full border border-border/60 px-3 text-[13px] text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
+                    className="inline-flex h-9 items-center gap-2 rounded-full border border-border/60 px-3 text-[0.8125rem] text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
                   >
                     <Bot size={16} />
                     {t('agents.globalChat.title')}
@@ -889,13 +904,13 @@ function UserMenu({
           <DropdownMenuSubTrigger className="flex items-center gap-2">
             <Languages size={14} />
             <span className="flex-1">{t('setup.language')}</span>
-            <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+            <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               {currentLang.split('-')[0]}
             </span>
           </DropdownMenuSubTrigger>
           <DropdownMenuPortal>
             <DropdownMenuSubContent className="w-40">
-              <DropdownMenuLabel className="px-2 py-1 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/70">
+              <DropdownMenuLabel className="px-2 py-1 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground/70">
                 {t('setup.language')}
               </DropdownMenuLabel>
               <DropdownMenuItem

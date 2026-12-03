@@ -35,7 +35,7 @@ function ActionContent({ action }: { action: AssetRowAction }) {
       {action.hint ? (
         <span className="flex flex-col">
           <span>{action.label}</span>
-          <span className="text-[11px] text-muted-foreground">{action.hint}</span>
+          <span className="text-xs text-muted-foreground">{action.hint}</span>
         </span>
       ) : action.label}
     </>

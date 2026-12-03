@@ -379,9 +379,9 @@ export default function BudgetsPage() {
                           >
                             {category.name}
                           </button>
-                          {category.is_hidden && <span className="block text-[11px] text-muted-foreground">{t('budgets.hiddenCategory')}</span>}
-                          {suggestion && <p className="text-[11px] text-muted-foreground tabular-nums">{t('budgets.average', { amount: fmt(Number(suggestion.suggested_amount)) })}</p>}
-                          {invalidCategories.has(category.id) && <p id={`budget-error-${category.id}`} role="alert" className="text-[11px] text-destructive">{t('budgets.invalidAmount')}</p>}
+                          {category.is_hidden && <span className="block text-xs text-muted-foreground">{t('budgets.hiddenCategory')}</span>}
+                          {suggestion && <p className="text-xs text-muted-foreground tabular-nums">{t('budgets.average', { amount: fmt(Number(suggestion.suggested_amount)) })}</p>}
+                          {invalidCategories.has(category.id) && <p id={`budget-error-${category.id}`} role="alert" className="text-xs text-destructive">{t('budgets.invalidAmount')}</p>}
                         </div>
                       </div>
                       {values.length > 0 && (

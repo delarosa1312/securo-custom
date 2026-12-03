@@ -123,16 +123,16 @@ export default function AgentConnectionsPage() {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-sm font-semibold truncate">{c.name}</span>
-                      <Badge variant="secondary" className="text-[10px] uppercase tracking-wider px-1.5 py-0">
+                      <Badge variant="secondary" className="text-xs uppercase tracking-wider px-1.5 py-0">
                         {c.kind}
                       </Badge>
                       {readingConnectionId === c.id && (
-                        <Badge className="text-[10px] uppercase tracking-wider px-1.5 py-0 bg-primary/10 hover:bg-primary/10 text-primary inline-flex items-center gap-1">
+                        <Badge className="text-xs uppercase tracking-wider px-1.5 py-0 bg-primary/10 hover:bg-primary/10 text-primary inline-flex items-center gap-1">
                           <ScanText className="h-3 w-3" /> {t('documentAi.agents.inUse')}
                         </Badge>
                       )}
                       {c.is_default && (
-                        <Badge className="text-[10px] uppercase tracking-wider px-1.5 py-0 bg-amber-100 hover:bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200 inline-flex items-center gap-1">
+                        <Badge className="text-xs uppercase tracking-wider px-1.5 py-0 bg-amber-100 hover:bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200 inline-flex items-center gap-1">
                           <Star className="h-3 w-3" /> {t('agents.connections.default')}
                         </Badge>
                       )}

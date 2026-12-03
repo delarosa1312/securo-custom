@@ -190,7 +190,7 @@ export default function GroupsPage() {
               placeholder={t('splitGroups.searchPlaceholder')}
               value={search}
               onChange={(e) => updateFilter('q', e.target.value)}
-              className="min-w-0 flex-1 bg-transparent px-1.5 text-[13.5px] outline-none placeholder:text-muted-foreground/75"
+              className="min-w-0 flex-1 bg-transparent px-1.5 text-[0.8438rem] outline-none placeholder:text-muted-foreground/75"
             />
           </div>
           {search && (

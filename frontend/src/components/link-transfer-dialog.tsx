@@ -34,7 +34,7 @@ function CounterpartCard({ label, description, account, date, amount, currency, 
   const colorClass = sign === '+' ? 'text-emerald-600' : 'text-rose-500'
   return (
     <div className="min-w-0 rounded-lg border border-border bg-muted/30 p-3">
-      <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground mb-1">
+      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-1">
         {label}
       </p>
       <p className="text-sm font-semibold text-foreground truncate" title={description}>
@@ -200,7 +200,7 @@ export function LinkTransferDialog({
             </div>
 
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground mb-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">
                 {t('transactions.linkTransferCandidatesHeader')}
               </p>
               {candidatesLoading ? (
@@ -234,7 +234,7 @@ export function LinkTransferDialog({
                                 {c.description}
                               </p>
                               {isBest && (
-                                <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-primary bg-primary/5 border border-primary/15 px-1.5 py-0.5 rounded-full shrink-0">
+                                <span className="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-primary bg-primary/5 border border-primary/15 px-1.5 py-0.5 rounded-full shrink-0">
                                   <Sparkles size={10} />
                                   {t('transactions.linkTransferBestMatch', 'Best match')}
                                 </span>
@@ -260,7 +260,7 @@ export function LinkTransferDialog({
 
             {onCreateCounterpart && manualCounterpartAccounts.length > 0 && (
               <div className="border-t border-border pt-4">
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground mb-1">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-1">
                   {t('transactions.createCounterpartHeader')}
                 </p>
                 <p className="text-xs text-muted-foreground mb-2">

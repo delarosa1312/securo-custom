@@ -406,7 +406,7 @@ export function TransactionAttachments({
                       }`}>
                         <FileText size={24} className={isPdf ? 'text-red-500' : 'text-muted-foreground'} />
                       </div>
-                      <span className="text-[10px] font-semibold tracking-widest text-muted-foreground/70 uppercase">
+                      <span className="text-xs font-semibold tracking-widest text-muted-foreground/70 uppercase">
                         {ext || 'FILE'}
                       </span>
                     </div>
@@ -430,7 +430,7 @@ export function TransactionAttachments({
                       <>
                         <button
                           type="button"
-                          className="flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium bg-destructive text-destructive-foreground hover:bg-destructive/90 cursor-pointer transition-colors"
+                          className="flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium bg-destructive text-destructive-foreground hover:bg-destructive/90 cursor-pointer transition-colors"
                           onClick={(e) => { e.stopPropagation(); handleDelete(att.id) }}
                           disabled={deletingId === att.id}
                         >
@@ -506,7 +506,7 @@ export function TransactionAttachments({
                           if (e.key === 'Enter') { e.preventDefault(); submitRename(att.id) }
                           if (e.key === 'Escape') setRenamingId(null)
                         }}
-                        className="flex-1 min-w-0 text-[12px] font-medium bg-transparent border-b border-primary outline-none leading-tight py-0.5"
+                        className="flex-1 min-w-0 text-[0.75rem] font-medium bg-transparent border-b border-primary outline-none leading-tight py-0.5"
                         autoFocus
                       />
                       <button
@@ -519,14 +519,14 @@ export function TransactionAttachments({
                     </div>
                   ) : (
                     <p
-                      className={`text-[12px] font-medium truncate leading-tight ${!isUploading ? 'cursor-text hover:text-primary/80' : ''}`}
+                      className={`text-[0.75rem] font-medium truncate leading-tight ${!isUploading ? 'cursor-text hover:text-primary/80' : ''}`}
                       title={att.filename}
                       onClick={(e) => { if (!isUploading) { e.stopPropagation(); startRename(att as Attachment) } }}
                     >
                       {att.filename}
                     </p>
                   )}
-                  <p className="text-[10px] text-muted-foreground mt-1 leading-tight">
+                  <p className="text-xs text-muted-foreground mt-1 leading-tight">
                     {isUploading
                       ? t('transactions.attachmentsUploading')
                       : `${formatFileSize(att.size)} · ${new Date((att as Attachment).created_at).toLocaleDateString(dateLocale, { month: 'short', day: 'numeric' })}`

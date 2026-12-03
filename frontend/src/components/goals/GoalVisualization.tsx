@@ -245,7 +245,7 @@ export function GoalVisualization({ goal }: { goal: Goal }) {
                     domain={[start, end]}
                     ticks={axisTicks(historyStart, new Date(end).toISOString().slice(0, 10))}
                     interval="preserveStartEnd"
-                    tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }}
+                    tick={{ fontSize: '0.75rem', fill: 'var(--muted-foreground)' }}
                     tickFormatter={axisLabel}
                   />
                   {/* Vertical axis: use the amount bounds and compact labels such as 6.6K. */}
@@ -253,7 +253,7 @@ export function GoalVisualization({ goal }: { goal: Goal }) {
                     width={72}
                     domain={[floor, ceiling]}
                     allowDataOverflow
-                    tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }}
+                    tick={{ fontSize: '0.75rem', fill: 'var(--muted-foreground)' }}
                     tickFormatter={value =>
                       new Intl.NumberFormat(locale, {
                         notation: 'compact',
@@ -283,7 +283,7 @@ export function GoalVisualization({ goal }: { goal: Goal }) {
                       value: t('goalChart.target'),
                       position: targetLabelSide(Number(goal.target_amount), floor),
                       fill: 'var(--muted-foreground)',
-                      fontSize: 11,
+                      fontSize: '0.75rem',
                     }}
                   />
                   {/* Vertical reference separating past dates from the projection period. */}
@@ -294,7 +294,7 @@ export function GoalVisualization({ goal }: { goal: Goal }) {
                     label={{
                       value: t('goalChart.today'),
                       position: 'insideTopLeft',
-                      fontSize: 11,
+                      fontSize: '0.75rem',
                       fill: 'var(--muted-foreground)',
                     }}
                   />
@@ -308,7 +308,7 @@ export function GoalVisualization({ goal }: { goal: Goal }) {
                         label={{
                           value: t('goalChart.deadline'),
                           position: 'insideTopRight',
-                          fontSize: 11,
+                          fontSize: '0.75rem',
                           fill: 'var(--foreground)',
                         }}
                       />

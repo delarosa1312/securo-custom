@@ -267,7 +267,7 @@ function SyncedTransactionBadge() {
   return (
     <Badge
       variant="outline"
-      className="text-[10px] px-1.5 py-0 shrink-0 text-muted-foreground"
+      className="text-xs px-1.5 py-0 shrink-0 text-muted-foreground"
       title={t('assets.txSyncedHint')}
     >
       {t('assets.sourceSync')}
@@ -1145,7 +1145,7 @@ export default function AssetsPage() {
                 {needsBuys && (
                   <Badge
                     variant="outline"
-                    className="text-[9px] px-1 py-0 text-amber-600 border-amber-300 bg-amber-50 dark:bg-amber-950/30 gap-0.5 shrink-0"
+                    className="text-xs px-1 py-0 text-amber-600 border-amber-300 bg-amber-50 dark:bg-amber-950/30 gap-0.5 shrink-0"
                     title={t('assets.noPriceWarning')}
                   >
                     <AlertTriangle size={9} />
@@ -1155,7 +1155,7 @@ export default function AssetsPage() {
                 {unconverted && (
                   <Badge
                     variant="outline"
-                    className="text-[9px] px-1 py-0 text-amber-600 border-amber-300 bg-amber-50 dark:bg-amber-950/30 gap-0.5 shrink-0"
+                    className="text-xs px-1 py-0 text-amber-600 border-amber-300 bg-amber-50 dark:bg-amber-950/30 gap-0.5 shrink-0"
                     title={t('assets.noFxRateTitle')}
                   >
                     <AlertTriangle size={9} />
@@ -1165,7 +1165,7 @@ export default function AssetsPage() {
                 {staleValueDate && (
                   <Badge
                     variant="outline"
-                    className="text-[9px] px-1 py-0 text-amber-600 border-amber-300 bg-amber-50 dark:bg-amber-950/30 gap-0.5 shrink-0"
+                    className="text-xs px-1 py-0 text-amber-600 border-amber-300 bg-amber-50 dark:bg-amber-950/30 gap-0.5 shrink-0"
                     title={t('assets.providerValueStaleTitle')}
                   >
                     <AlertTriangle size={9} />
@@ -1175,13 +1175,13 @@ export default function AssetsPage() {
                   </Badge>
                 )}
                 {asset.sell_date && variant !== 'sold' && (
-                  <Badge variant="outline" className="text-[9px] px-1 py-0 text-rose-600 border-rose-200">{t('assets.sold')}</Badge>
+                  <Badge variant="outline" className="text-xs px-1 py-0 text-rose-600 border-rose-200">{t('assets.sold')}</Badge>
                 )}
                 {isSynced && !isMarketPriced && (
-                  <Badge variant="outline" className="text-[9px] px-1 py-0 text-sky-600 border-sky-200">{t('assets.synced')}</Badge>
+                  <Badge variant="outline" className="text-xs px-1 py-0 text-sky-600 border-sky-200">{t('assets.synced')}</Badge>
                 )}
               </div>
-              <span className="text-[11px] text-muted-foreground truncate block">{asset.ticker && !asset.ticker.startsWith('TD:') ? asset.name : (asset.ticker?.startsWith('TD:') ? 'Tesouro Direto' : t(`assets.type${asset.type.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase()).replace(/^./, c => c.toUpperCase())}`))}</span>
+              <span className="text-xs text-muted-foreground truncate block">{asset.ticker && !asset.ticker.startsWith('TD:') ? asset.name : (asset.ticker?.startsWith('TD:') ? 'Tesouro Direto' : t(`assets.type${asset.type.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase()).replace(/^./, c => c.toUpperCase())}`))}</span>
             </div>
           </div>
           {variant === 'sold' ? (
@@ -1190,7 +1190,7 @@ export default function AssetsPage() {
               <div className="tabular-nums">
                 {asset.purchase_date ? <span className="block">{new Date(asset.purchase_date + 'T00:00:00').toLocaleDateString(dateLocale)}</span> : <span className="block text-muted-foreground">—</span>}
                 {asset.sell_date && (
-                  <span className="block text-[11px] text-muted-foreground">→ {new Date(asset.sell_date + 'T00:00:00').toLocaleDateString(dateLocale)}</span>
+                  <span className="block text-xs text-muted-foreground">→ {new Date(asset.sell_date + 'T00:00:00').toLocaleDateString(dateLocale)}</span>
                 )}
               </div>
               {[asset.average_buy_price, asset.average_sell_price, asset.sold_cost, asset.sale_proceeds].map((value, i) => (
@@ -1206,7 +1206,7 @@ export default function AssetsPage() {
                       <span dir="ltr">{profit.amount >= 0 ? '+' : ''}{mask(formatCurrency(profit.amount, asset.currency, locale))}</span>
                     </span>
                     {profit.percentage != null && (
-                      <span className="block text-[10px]">
+                      <span className="block text-xs">
                         {profit.percentage >= 0 ? '+' : ''}{profit.percentage.toFixed(1)}%
                       </span>
                     )}
@@ -1226,7 +1226,7 @@ export default function AssetsPage() {
               needsBuys && canWrite ? (
                 <button
                   onClick={(e) => { e.stopPropagation(); openAddTransaction(asset.id) }}
-                  className="text-[11px] font-medium text-primary hover:underline"
+                  className="text-xs font-medium text-primary hover:underline"
                 >
                   + {t('assets.addBuys')}
                 </button>
@@ -1245,7 +1245,7 @@ export default function AssetsPage() {
                   <span dir="ltr">{profit.amount >= 0 ? '+' : ''}{mask(formatCurrency(profit.amount, asset.currency, locale))}</span>
                 </span>
                 {profit.percentage != null && (
-                  <span className="block text-[10px]">
+                  <span className="block text-xs">
                     {profit.percentage >= 0 ? '+' : ''}{profit.percentage.toFixed(1)}%
                   </span>
                 )}
@@ -1261,10 +1261,10 @@ export default function AssetsPage() {
                   {needsExchangeRate && <ExchangeRateSetupIcon from={asset.currency} to={userCurrency} isAdmin={Boolean(user?.is_superuser)} />}
                 </span>
                 {asset.current_value_primary != null && asset.currency !== userCurrency && (
-                  <span className="block text-[10px] text-muted-foreground">{mask(formatCurrency(asset.current_value_primary, userCurrency, locale))}</span>
+                  <span className="block text-xs text-muted-foreground">{mask(formatCurrency(asset.current_value_primary, userCurrency, locale))}</span>
                 )}
                 {unconverted && (
-                  <span className="block text-[10px] text-amber-600 dark:text-amber-400">{t('assets.noFxRate')}</span>
+                  <span className="block text-xs text-amber-600 dark:text-amber-400">{t('assets.noFxRate')}</span>
                 )}
               </>
             ) : <span className="text-muted-foreground">—</span>}
@@ -1322,7 +1322,7 @@ export default function AssetsPage() {
     if (variant === 'sold') {
       return (
         <div
-          className="grid items-center gap-2 px-3 py-2 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider border-b border-border"
+          className="grid items-center gap-2 px-3 py-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider border-b border-border"
           style={{ gridTemplateColumns: SOLD_GRID }}
         >
           <div>{t('assets.colAsset')}</div>
@@ -1338,7 +1338,7 @@ export default function AssetsPage() {
     }
     return (
       <div
-        className="grid items-center gap-2 px-3 py-2 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider border-b border-border"
+        className="grid items-center gap-2 px-3 py-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider border-b border-border"
         style={{ gridTemplateColumns: HOLDINGS_GRID }}
       >
         <div>{t('assets.colAsset')}</div>
@@ -1541,7 +1541,7 @@ export default function AssetsPage() {
                 </span>
               </div>
               {showInstitutionSubtitle && (
-                <span className="text-[11px] text-muted-foreground truncate flex items-center gap-1">
+                <span className="text-xs text-muted-foreground truncate flex items-center gap-1">
                   <RefreshCw size={9} />
                   {t('assets.syncedFrom', { source: wallet.institution_name })}
                 </span>
@@ -1553,7 +1553,7 @@ export default function AssetsPage() {
               {mask(formatCurrency(total, userCurrency, locale))}
             </span>
             {[...unconvertedSums.entries()].map(([currency, amount]) => (
-              <span key={currency} className="text-[10px] text-amber-600 dark:text-amber-400 tabular-nums">
+              <span key={currency} className="text-xs text-amber-600 dark:text-amber-400 tabular-nums">
                 + {mask(formatCurrency(amount, currency, locale))} {currency} · {t('assets.noFxRate')}
               </span>
             ))}
@@ -2031,7 +2031,7 @@ export default function AssetsPage() {
                             existing asset (last_price_at is set). Hidden
                             during create because the quote is inline-live. */}
                         {editingAsset?.last_price_at && (
-                          <span className="text-[10px] text-muted-foreground mt-0.5">
+                          <span className="text-xs text-muted-foreground mt-0.5">
                             {t('assets.lastUpdated', { when: formatRelativeTime(editingAsset.last_price_at, dateLocale) })}
                           </span>
                         )}
@@ -2042,7 +2042,7 @@ export default function AssetsPage() {
                             {formatCurrency(selectedQuote.price, selectedQuote.currency, locale)}
                           </div>
                           {selectedQuote.exchange && (
-                            <div className="text-[10px] text-muted-foreground uppercase tracking-wide">
+                            <div className="text-xs text-muted-foreground uppercase tracking-wide">
                               {selectedQuote.exchange}
                             </div>
                           )}
@@ -2226,12 +2226,12 @@ export default function AssetsPage() {
                   <div>
                     <span className="text-xs font-medium text-muted-foreground">{t('assets.currentValue')}</span>
                     {base > 0 && (
-                      <p className={`text-[11px] tabular-nums font-medium mt-0.5 ${isLoss ? 'text-rose-500' : 'text-emerald-600'}`}>
+                      <p className={`text-xs tabular-nums font-medium mt-0.5 ${isLoss ? 'text-amount-negative' : 'text-amount-positive'}`}>
                         <span dir="ltr">{diff >= 0 ? '+' : ''}{formatCurrency(diff, formCurrency, locale)}</span>
                       </p>
                     )}
                   </div>
-                  <span className={`text-xl font-bold tabular-nums ${isLoss ? 'text-rose-600' : 'text-emerald-600'}`}>
+                  <span className={`text-xl font-bold tabular-nums ${isLoss ? 'text-amount-negative' : 'text-amount-positive'}`}>
                     {formatCurrency(projectedGrowthValue, formCurrency, locale)}
                   </span>
                 </div>
@@ -2324,7 +2324,7 @@ export default function AssetsPage() {
                 autoFocus
               />
               {editingWallet?.institution_name && editingWallet.source !== 'manual' && (
-                <p className="text-[11px] text-muted-foreground flex items-center gap-1">
+                <p className="text-xs text-muted-foreground flex items-center gap-1">
                   <RefreshCw size={10} />
                   {t('assets.syncedFromHint', { source: editingWallet.institution_name })}
                 </p>
@@ -2555,7 +2555,7 @@ function PortfolioChart({ data, wallets, currency, locale: loc, dateLocale: date
                 type="button"
                 aria-pressed={mode === 'wallet'}
                 onClick={() => setMode('wallet')}
-                className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors ${mode === 'wallet' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+                className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${mode === 'wallet' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
               >
                 {t('assets.chartByWallet')}
               </button>
@@ -2563,7 +2563,7 @@ function PortfolioChart({ data, wallets, currency, locale: loc, dateLocale: date
                 type="button"
                 aria-pressed={mode === 'asset'}
                 onClick={() => setMode('asset')}
-                className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors ${mode === 'asset' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+                className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${mode === 'asset' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
               >
                 {t('assets.chartByAsset')}
               </button>
@@ -2573,7 +2573,7 @@ function PortfolioChart({ data, wallets, currency, locale: loc, dateLocale: date
                 type="button"
                 aria-pressed={drawMode === 'stacked'}
                 onClick={() => setDrawMode('stacked')}
-                className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors ${drawMode === 'stacked' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+                className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${drawMode === 'stacked' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
               >
                 {t('assets.chartStacked')}
               </button>
@@ -2581,7 +2581,7 @@ function PortfolioChart({ data, wallets, currency, locale: loc, dateLocale: date
                 type="button"
                 aria-pressed={drawMode === 'lines'}
                 onClick={() => setDrawMode('lines')}
-                className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors ${drawMode === 'lines' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+                className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${drawMode === 'lines' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
               >
                 {t('assets.chartLines')}
               </button>
@@ -2609,13 +2609,13 @@ function PortfolioChart({ data, wallets, currency, locale: loc, dateLocale: date
             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" strokeOpacity={0.5} />
             <XAxis
               dataKey="date"
-              tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
+              tick={{ fontSize: '0.75rem', fill: 'var(--muted-foreground)' }}
               axisLine={false}
               tickLine={false}
               tickFormatter={dateTickFormatter(displayTrend.map(row => String(row.date)), dateLoc)}
             />
             <YAxis
-              tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
+              tick={{ fontSize: '0.75rem', fill: 'var(--muted-foreground)' }}
               axisLine={false}
               tickLine={false}
               width={56}
@@ -2634,7 +2634,7 @@ function PortfolioChart({ data, wallets, currency, locale: loc, dateLocale: date
                   .filter(item => item.value !== 0)
                 if (items.length === 0) return null
                 return (
-                  <div style={{ background: 'var(--card)', color: 'var(--foreground)', border: '1px solid var(--border)', borderRadius: '0.75rem', fontSize: '12px', boxShadow: '0 4px 12px rgba(0,0,0,0.08)', padding: '10px 12px' }}>
+                  <div style={{ background: 'var(--card)', color: 'var(--foreground)', border: '1px solid var(--border)', borderRadius: '0.75rem', fontSize: '0.75rem', boxShadow: '0 4px 12px rgba(0,0,0,0.08)', padding: '10px 12px' }}>
                     <p style={{ fontWeight: 600, marginBottom: 6 }}>
                       {new Date(label + 'T00:00:00').toLocaleDateString(dateLoc, { day: 'numeric', month: 'long', year: 'numeric' })}
                     </p>
@@ -2681,7 +2681,7 @@ function PortfolioChart({ data, wallets, currency, locale: loc, dateLocale: date
         {sortedSeries.map(s => (
           <div key={s.key} className="flex items-center gap-1.5">
             <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: s.color }} />
-            <span className="text-[11px] text-muted-foreground">{s.name}</span>
+            <span className="text-xs text-muted-foreground">{s.name}</span>
           </div>
         ))}
       </div>
@@ -2835,7 +2835,7 @@ function AssetDetail({ assetId, currency, locale: loc, dateLocale: dateLoc, purc
       {/* Value Trend Chart */}
       {hasChart && (
         <div>
-          <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-3">{t('assets.valueTrend')}</p>
+          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">{t('assets.valueTrend')}</p>
           <div className="h-44 -mx-1">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={chartData} margin={{ top: 4, right: 12, left: 0, bottom: 0 }}>
@@ -2848,13 +2848,13 @@ function AssetDetail({ assetId, currency, locale: loc, dateLocale: dateLoc, purc
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" strokeOpacity={0.5} />
                 <XAxis
                   dataKey="date"
-                  tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
+                  tick={{ fontSize: '0.75rem', fill: 'var(--muted-foreground)' }}
                   axisLine={false}
                   tickLine={false}
                   tickFormatter={dateTickFormatter(chartData.map(p => String(p.date)), dateLoc)}
                 />
                 <YAxis
-                  tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
+                  tick={{ fontSize: '0.75rem', fill: 'var(--muted-foreground)' }}
                   axisLine={false}
                   tickLine={false}
                   width={56}
@@ -2873,17 +2873,17 @@ function AssetDetail({ assetId, currency, locale: loc, dateLocale: dateLoc, purc
                     if (!active || !payload?.length) return null
                     const pt = payload[0].payload as { amount?: number; trades?: AssetTransaction[] }
                     return (
-                      <div style={{ background: 'var(--card)', color: 'var(--foreground)', border: '1px solid var(--border)', borderRadius: '0.75rem', fontSize: '12px', boxShadow: '0 4px 12px rgba(0,0,0,0.08)', padding: '8px 10px' }}>
+                      <div style={{ background: 'var(--card)', color: 'var(--foreground)', border: '1px solid var(--border)', borderRadius: '0.75rem', fontSize: '0.75rem', boxShadow: '0 4px 12px rgba(0,0,0,0.08)', padding: '8px 10px' }}>
                         <p style={{ fontWeight: 600, marginBottom: 4 }}>
                           {new Date(String(label) + 'T00:00:00').toLocaleDateString(dateLoc, { day: 'numeric', month: 'long', year: 'numeric' })}
                         </p>
                         <div style={{ fontVariantNumeric: 'tabular-nums' }}>{mask(formatCurrency(pt.amount ?? 0, currency, loc))}</div>
                         {pt.trades?.map((tx) => tx.kind === 'split' ? (
-                          <div key={tx.id} style={{ marginTop: 3, fontSize: 11, fontWeight: 500, color: '#6366F1' }}>
+                          <div key={tx.id} style={{ marginTop: 3, fontSize: '0.75rem', fontWeight: 500, color: '#6366F1' }}>
                             {t('assets.txSplit')} {splitRatio(tx, loc)}
                           </div>
                         ) : (
-                          <div key={tx.id} style={{ marginTop: 3, fontSize: 11, fontWeight: 500, color: tx.kind === 'buy' ? '#10B981' : '#F43F5E' }}>
+                          <div key={tx.id} style={{ marginTop: 3, fontSize: '0.75rem', fontWeight: 500, color: tx.kind === 'buy' ? '#10B981' : '#F43F5E' }}>
                             {tx.kind === 'buy' ? t('assets.txBuy') : t('assets.txSell')} {mask(`${tx.quantity}`)} × {mask(formatCurrency(tx.price, currency, loc))}
                           </div>
                         ))}
@@ -2909,7 +2909,7 @@ function AssetDetail({ assetId, currency, locale: loc, dateLocale: dateLoc, purc
       {/* Add Value Form — only for manual assets */}
       {!chartOnly && valuationMethod === 'manual' && canWrite && <div className="flex items-end gap-2">
         <div className="flex-1">
-          <Label className="text-[11px] text-muted-foreground">{t('assets.amount')}</Label>
+          <Label className="text-xs text-muted-foreground">{t('assets.amount')}</Label>
           <Input
             type="number"
             step="any"
@@ -2920,7 +2920,7 @@ function AssetDetail({ assetId, currency, locale: loc, dateLocale: dateLoc, purc
           />
         </div>
         <div className="w-36">
-          <Label className="text-[11px] text-muted-foreground">{t('assets.date')}</Label>
+          <Label className="text-xs text-muted-foreground">{t('assets.date')}</Label>
           <DatePickerInput value={valueDate} onChange={setValueDate} />
         </div>
         <Button
@@ -2944,7 +2944,7 @@ function AssetDetail({ assetId, currency, locale: loc, dateLocale: dateLoc, purc
 
       {/* Value History */}
       {!chartOnly && <div>
-        <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">{t('assets.valueHistory')}</p>
+        <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">{t('assets.valueHistory')}</p>
         {valuesLoading ? (
           <Skeleton className="h-20 w-full rounded-lg" />
         ) : valuesWithPurchase.length > 0 ? (
@@ -2963,17 +2963,17 @@ function AssetDetail({ assetId, currency, locale: loc, dateLocale: dateLoc, purc
                       {mask(formatCurrency(v.amount, currency, loc))}
                     </span>
                     {change != null && (
-                      <span className={`text-[11px] tabular-nums font-medium ${change >= 0 ? 'text-emerald-600' : 'text-rose-500'}`}>
+                      <span className={`text-xs tabular-nums font-medium ${change >= 0 ? 'text-amount-positive' : 'text-amount-negative'}`}>
                         <span dir="ltr">{change >= 0 ? '+' : ''}{mask(formatCurrency(change, currency, loc))}</span>
                         {changePct != null && ` (${changePct >= 0 ? '+' : ''}${changePct.toFixed(2)}%)`}
                       </span>
                     )}
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <Badge variant={isPurchase ? 'default' : 'outline'} className={`text-[10px] px-1.5 py-0 ${isPurchase ? 'bg-primary/15 text-primary border-primary/30' : ''}`}>
+                    <Badge variant={isPurchase ? 'default' : 'outline'} className={`text-xs px-1.5 py-0 ${isPurchase ? 'bg-primary/15 text-primary border-primary/30' : ''}`}>
                       {t(`assets.source${v.source.charAt(0).toUpperCase() + v.source.slice(1)}`)}
                     </Badge>
-                    <span className="text-[11px] text-muted-foreground tabular-nums">
+                    <span className="text-xs text-muted-foreground tabular-nums">
                       {new Date(v.date + 'T00:00:00').toLocaleDateString(dateLoc)}
                     </span>
                     {valuationMethod === 'manual' && v.source === 'manual' && canWrite && (
@@ -3202,7 +3202,7 @@ function AssetTransactionsTab({
                 <p className="text-sm font-medium text-amber-900 dark:text-amber-200 truncate">
                   {h.ticker || h.name}
                 </p>
-                <p className="text-[11px] text-amber-700 dark:text-amber-300/80">
+                <p className="text-xs text-amber-700 dark:text-amber-300/80">
                   {t('assets.noPriceWarning')}
                 </p>
               </div>
@@ -3241,7 +3241,7 @@ function AssetTransactionsTab({
               <div key={tx.id} className="flex items-center gap-3 px-4 py-3 hover:bg-muted/20 transition-colors">
                 <Badge
                   variant="outline"
-                  className={`text-[10px] px-1.5 py-0 shrink-0 ${TX_KIND_CONFIG[tx.kind].tone}`}
+                  className={`text-xs px-1.5 py-0 shrink-0 ${TX_KIND_CONFIG[tx.kind].tone}`}
                 >
                   {t(TX_KIND_CONFIG[tx.kind].labelKey)}
                 </Badge>
@@ -3249,7 +3249,7 @@ function AssetTransactionsTab({
                   <p className="text-sm font-medium text-foreground truncate">
                     {tx.ticker || tx.asset_name}
                   </p>
-                  <p className="text-[11px] text-muted-foreground tabular-nums">
+                  <p className="text-xs text-muted-foreground tabular-nums">
                     {new Date(tx.date + 'T00:00:00').toLocaleDateString(dateLocale)} ·{' '}
                     {tx.kind === 'split'
                       ? splitRatio(tx, locale)
@@ -3262,7 +3262,7 @@ function AssetTransactionsTab({
                       {mask(formatCurrency(total, cur, locale))}
                     </p>
                     {tx.fee > 0 && (
-                      <p className="text-[10px] text-muted-foreground tabular-nums">
+                      <p className="text-xs text-muted-foreground tabular-nums">
                         {t('assets.txFee')} {mask(formatCurrency(tx.fee, cur, locale))}
                       </p>
                     )}
@@ -3498,7 +3498,7 @@ export function HoldingLedger({
   return (
     <div className="border-t border-border bg-muted/10 px-4 py-4 space-y-3">
       <div className="flex items-center justify-between">
-        <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+        <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
           {t('assets.ledgerTitle')}
         </p>
         {canWrite && (
@@ -3518,11 +3518,11 @@ export function HoldingLedger({
             <div key={tx.id} className="flex items-center gap-3 px-3 py-2">
               <Badge
                 variant="outline"
-                className={`text-[9px] px-1 py-0 shrink-0 ${TX_KIND_CONFIG[tx.kind].tone}`}
+                className={`text-xs px-1 py-0 shrink-0 ${TX_KIND_CONFIG[tx.kind].tone}`}
               >
                 {t(TX_KIND_CONFIG[tx.kind].labelKey)}
               </Badge>
-              <span className="text-[11px] text-muted-foreground tabular-nums flex-1">
+              <span className="text-xs text-muted-foreground tabular-nums flex-1">
                 {new Date(tx.date + 'T00:00:00').toLocaleDateString(dateLocale)} ·{' '}
                 {tx.kind === 'split'
                   ? splitRatio(tx, locale)

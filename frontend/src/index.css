@@ -44,6 +44,9 @@
   /* Money in and money out, wherever a chart draws them. */
   --chart-income: #10B981;
   --chart-expense: #F43F5E;
+  /* fork #146: sign colours for amounts, from the theme's income/expense, darkened for contrast on light. */
+  --amount-positive: color-mix(in srgb, var(--chart-income) 70%, #000);
+  --amount-negative: color-mix(in srgb, var(--chart-expense) 78%, #000);
   --sidebar: #FFFFFF;
   --sidebar-foreground: #0F172A;
   --sidebar-primary: #6366F1;
@@ -75,6 +78,8 @@
   --border: #2A2D3A;
   --input: #2A2D3A;
   --ring: #818CF8;
+  --amount-positive: color-mix(in srgb, var(--chart-income) 80%, #fff);
+  --amount-negative: color-mix(in srgb, var(--chart-expense) 80%, #fff);
   --sidebar: #16171F;
   --sidebar-foreground: #F0F0F5;
   --sidebar-primary: #818CF8;
@@ -120,6 +125,8 @@
   --color-chart-muted: var(--chart-muted);
   --color-chart-income: var(--chart-income);
   --color-chart-expense: var(--chart-expense);
+  --color-amount-positive: var(--amount-positive);
+  --color-amount-negative: var(--amount-negative);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -157,6 +164,10 @@
 }
 
 @layer base {
+  /* fork #146: Large is the default text size; the Text size setting overrides it inline. */
+  html {
+    font-size: 112.5%;
+  }
   * {
     @apply border-border outline-ring/50;
   }

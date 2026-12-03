@@ -57,7 +57,7 @@ export function AccountantExportSection() {
       <p className="text-sm text-muted-foreground">{t('accountantExport.description')}</p>
       <div className="flex flex-wrap items-end gap-4">
         <div className="space-y-1.5">
-          <Label htmlFor="accountant-start" className="text-[13px]">
+          <Label htmlFor="accountant-start" className="text-[0.8125rem]">
             {t('accountantExport.startDate')}
           </Label>
           <Input
@@ -70,7 +70,7 @@ export function AccountantExportSection() {
           />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="accountant-end" className="text-[13px]">
+          <Label htmlFor="accountant-end" className="text-[0.8125rem]">
             {t('accountantExport.endDate')}
           </Label>
           <Input

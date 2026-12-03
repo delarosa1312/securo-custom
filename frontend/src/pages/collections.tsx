@@ -237,7 +237,7 @@ function CollectionDialog({
                       className="h-4 w-4 rounded border-border accent-primary"
                     />
                     <span className="flex-1 truncate">{a.label}</span>
-                    <span className="text-[10.5px] uppercase tracking-wide text-muted-foreground/70">{a.currency}</span>
+                    <span className="text-xs uppercase tracking-wide text-muted-foreground/70">{a.currency}</span>
                   </label>
                 ))
               )}

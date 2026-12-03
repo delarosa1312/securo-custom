@@ -408,7 +408,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
                 onValueChange={setQuery}
                 placeholder={t('cmdk.placeholder')}
                 className={cn(
-                  'flex-1 bg-transparent text-[14.5px] text-foreground outline-none',
+                  'flex-1 bg-transparent text-[0.9062rem] text-foreground outline-none',
                   'placeholder:text-muted-foreground/70',
                   'caret-primary'
                 )}
@@ -416,7 +416,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
               {isFetching && debounced && (
                 <div className="h-3 w-3 shrink-0 animate-spin rounded-full border border-muted-foreground/30 border-t-primary" />
               )}
-              <kbd className="hidden sm:inline-flex h-5 items-center rounded border border-border/80 bg-muted/60 px-1.5 font-mono text-[10px] font-medium text-muted-foreground">
+              <kbd className="hidden sm:inline-flex h-5 items-center rounded border border-border/80 bg-muted/60 px-1.5 font-mono text-xs font-medium text-muted-foreground">
                 ESC
               </kbd>
             </div>
@@ -456,9 +456,9 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
                             <Compass size={14} />
                           </ItemIcon>
                           <div className="min-w-0 flex-1">
-                            <div className="truncate text-[13.5px] text-foreground">{transactionDescription(r.label, r.icon === 'transaction' ? r.source : undefined, t)}</div>
+                            <div className="truncate text-[0.8438rem] text-foreground">{transactionDescription(r.label, r.icon === 'transaction' ? r.source : undefined, t)}</div>
                             {r.sublabel && (
-                              <div className="truncate text-[11.5px] text-muted-foreground">{r.sublabel}</div>
+                              <div className="truncate text-xs text-muted-foreground">{r.sublabel}</div>
                             )}
                           </div>
                           <ArrowUpRight size={13} className="text-muted-foreground/50 group-data-[selected=true]:text-primary" />
@@ -487,7 +487,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
                               <Icon size={14} />
                             </ItemIcon>
                             <div className="min-w-0 flex-1">
-                              <div className="truncate text-[13.5px] text-foreground">{t(a.labelKey)}</div>
+                              <div className="truncate text-[0.8438rem] text-foreground">{t(a.labelKey)}</div>
                             </div>
                             <CornerDownLeft size={12} className="text-muted-foreground/40 group-data-[selected=true]:text-primary" />
                           </Command.Item>
@@ -518,8 +518,8 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
                               <Icon size={14} />
                             </ItemIcon>
                             <div className="min-w-0 flex-1">
-                              <div className="truncate text-[13.5px] text-foreground">{t(n.labelKey)}</div>
-                              <div className="truncate text-[11px] text-muted-foreground/80">{n.path}</div>
+                              <div className="truncate text-[0.8438rem] text-foreground">{t(n.labelKey)}</div>
+                              <div className="truncate text-xs text-muted-foreground/80">{n.path}</div>
                             </div>
                           </Command.Item>
                         )
@@ -535,10 +535,10 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
                       <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-muted/60">
                         <Flame size={15} className="text-muted-foreground" />
                       </div>
-                      <p className="text-[13px] font-medium text-foreground">
+                      <p className="text-[0.8125rem] font-medium text-foreground">
                         {t('cmdk.empty.title', { query: debounced })}
                       </p>
-                      <p className="mt-1 text-[12px] text-muted-foreground">{t('cmdk.empty.hint')}</p>
+                      <p className="mt-1 text-[0.75rem] text-muted-foreground">{t('cmdk.empty.hint')}</p>
                     </Command.Empty>
                   )}
 
@@ -582,9 +582,9 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
                                 <GroupIcon size={14} />
                               </ItemIcon>
                               <div className="min-w-0 flex-1">
-                                <div className="truncate text-[13.5px] text-foreground">{label}</div>
+                                <div className="truncate text-[0.8438rem] text-foreground">{label}</div>
                                 {hit.subtitle && (
-                                  <div className="truncate text-[11.5px] text-muted-foreground/90">
+                                  <div className="truncate text-xs text-muted-foreground/90">
                                     {hit.subtitle}
                                     {dateLabel && <span className="mx-1.5 text-muted-foreground/40">•</span>}
                                     {dateLabel}
@@ -594,7 +594,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
                               {amount && (
                                 <div
                                   className={cn(
-                                    'shrink-0 tabular-nums text-[12.5px] font-medium',
+                                    'shrink-0 tabular-nums text-[0.7812rem] font-medium',
                                     isNegative && 'text-rose-500 dark:text-rose-400',
                                     isPositive && 'text-emerald-500 dark:text-emerald-400',
                                     !isNegative && !isPositive && 'text-muted-foreground'
@@ -631,7 +631,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
                               <Icon size={14} />
                             </ItemIcon>
                             <div className="min-w-0 flex-1">
-                              <div className="truncate text-[13.5px] text-foreground">{t(a.labelKey)}</div>
+                              <div className="truncate text-[0.8438rem] text-foreground">{t(a.labelKey)}</div>
                             </div>
                             <CornerDownLeft size={12} className="text-muted-foreground/40 group-data-[selected=true]:text-primary" />
                           </Command.Item>
@@ -663,8 +663,8 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
                               <Icon size={14} />
                             </ItemIcon>
                             <div className="min-w-0 flex-1">
-                              <div className="truncate text-[13.5px] text-foreground">{t(n.labelKey)}</div>
-                              <div className="truncate text-[11px] text-muted-foreground/80">{n.path}</div>
+                              <div className="truncate text-[0.8438rem] text-foreground">{t(n.labelKey)}</div>
+                              <div className="truncate text-xs text-muted-foreground/80">{n.path}</div>
                             </div>
                           </Command.Item>
                         )
@@ -677,13 +677,13 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
 
             {/* Footer */}
             <div className="flex items-center justify-between gap-4 border-t border-border/60 bg-muted/30 px-4 py-2">
-              <div className="flex items-center gap-1.5 text-[10.5px] text-muted-foreground">
+              <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                 <CircleDollarSign size={11} className="text-primary" />
                 <span className="font-semibold tracking-tight text-foreground/90">Securo</span>
                 <span className="text-muted-foreground/50">/</span>
                 <span>{t('cmdk.footer.tagline')}</span>
               </div>
-              <div className="flex items-center gap-3 text-[10px] text-muted-foreground">
+              <div className="flex items-center gap-3 text-xs text-muted-foreground">
                 <KbdHint>
                   <Kbd>↑</Kbd>
                   <Kbd>↓</Kbd>
@@ -727,7 +727,7 @@ function Group({
       heading={
         <div className="flex items-center gap-1.5 px-3 pt-3 pb-1.5">
           <span className="text-muted-foreground/60">{icon}</span>
-          <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground/70">
+          <span className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground/70">
             {t(labelKey)}
           </span>
         </div>
@@ -783,7 +783,7 @@ function Kbd({ children }: { children: React.ReactNode }) {
     <kbd
       className={cn(
         'inline-flex h-[17px] min-w-[17px] items-center justify-center rounded border border-border/80',
-        'bg-background px-1 font-mono text-[9.5px] font-medium text-muted-foreground/90',
+        'bg-background px-1 font-mono text-xs font-medium text-muted-foreground/90',
         'shadow-[0_1px_0_rgba(0,0,0,0.05)]'
       )}
     >

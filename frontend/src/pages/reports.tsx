@@ -60,6 +60,7 @@ import {
   getNetWorthDomain,
   shouldFillNetWorthArea,
 } from '@/lib/net-worth-chart-utils'
+import { amountClass } from '@/fork/readability/amount-color' // fork #146
 
 // A small qualitative palette of well-separated hues for the composition
 // detail ring. Capped to a handful of slices, distinct colours make each
@@ -616,7 +617,7 @@ export default function ReportsPage() {
   const compositionBreakdownData = snapshotBreakdownData ?? breakdownData
 
   const changePrefix = (summary?.change_amount ?? 0) >= 0 ? '+' : ''
-  const changeColor = (summary?.change_amount ?? 0) >= 0 ? 'text-emerald-600' : 'text-rose-500'
+  const changeColor = amountClass(summary?.change_amount ?? 0, { neutral: 'text-muted-foreground' })
 
   const tooltipStyle = {
     background: 'var(--card)',
@@ -624,7 +625,7 @@ export default function ReportsPage() {
     border: '1px solid var(--border)',
     borderRadius: '0.75rem',
     boxShadow: '0 4px 12px rgba(0,0,0,0.08)',
-    fontSize: '12px',
+    fontSize: '0.75rem',
   }
 
   const composition = data?.composition ?? []
@@ -1015,7 +1016,7 @@ export default function ReportsPage() {
           >
             {tab.label ?? t(tab.labelKey)}
             {!tab.enabled && (
-              <span className="ms-1.5 text-[10px] text-muted-foreground/50">
+              <span className="ms-1.5 text-xs text-muted-foreground/50">
                 {t('reports.comingSoon')}
               </span>
             )}
@@ -1103,7 +1104,7 @@ export default function ReportsPage() {
                   {t(currentTab.labelKey)}
                 </p>
                 <div className="flex items-baseline gap-3">
-                  <p className="text-3xl font-bold tabular-nums text-foreground">
+                  <p className={`text-3xl font-bold tabular-nums ${amountClass(summary?.primary_value ?? 0, { neutral: 'text-foreground' })}`}>
                     {mask(formatCurrency(summary?.primary_value ?? 0, userCurrency, locale))}
                   </p>
                   {summary?.change_percent !== null && summary?.change_percent !== undefined && (
@@ -1112,7 +1113,7 @@ export default function ReportsPage() {
                     </span>
                   )}
                 </div>
-                <p className="text-xs text-muted-foreground mt-0.5">
+                <p className={`text-xs mt-0.5 ${amountClass(summary?.change_amount ?? 0, { neutral: 'text-muted-foreground' })}`}>
                   {mask(`${changePrefix}${formatCurrency(summary?.change_amount ?? 0, userCurrency, locale)}`)}
                   {' '}{t(meta?.type === 'cash_flow' ? 'reports.vsToday' : 'reports.vsStart')}
                 </p>
@@ -1152,7 +1153,7 @@ export default function ReportsPage() {
                       </p>
                     </div>
                     <p
-                      className={`text-lg font-bold tabular-nums ${runwayDate ? 'text-rose-600 dark:text-rose-400' : 'text-foreground'}`}
+                      className={`text-lg font-bold tabular-nums ${runwayDate ? 'text-amount-negative' : 'text-foreground'}`}
                     >
                       {mask(formatCurrency(lowestBalance, userCurrency, locale))}
                       {/* The day the balance bottoms out, but only when the
@@ -1182,19 +1183,19 @@ export default function ReportsPage() {
             <div className="flex items-center gap-3">
               <div className="flex items-center gap-1.5">
                 <div className="w-2 h-2 rounded-full" style={{ backgroundColor: 'var(--chart-income)' }} />
-                <span className="text-[11px] text-muted-foreground">{t('reports.income')}</span>
+                <span className="text-xs text-muted-foreground">{t('reports.income')}</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <div className="w-2 h-2 rounded-full" style={{ backgroundColor: 'var(--chart-expense)' }} />
-                <span className="text-[11px] text-muted-foreground">{t('reports.expenses')}</span>
+                <span className="text-xs text-muted-foreground">{t('reports.expenses')}</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <div className="w-2 h-2 rounded-full" style={{ backgroundColor: 'var(--chart-5)' }} />
-                <span className="text-[11px] text-muted-foreground">{t('reports.investments')}</span>
+                <span className="text-xs text-muted-foreground">{t('reports.investments')}</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <div className="w-2 h-2 rounded-full" style={{ backgroundColor: 'var(--chart-2)' }} />
-                <span className="text-[11px] text-muted-foreground">{t('reports.deficit')}</span>
+                <span className="text-xs text-muted-foreground">{t('reports.deficit')}</span>
               </div>
             </div>
           </div>
@@ -1221,7 +1222,7 @@ export default function ReportsPage() {
               {meta.type === 'net_worth' ? (
                 <div className="flex items-center gap-1.5">
                   <div className="w-2 h-2 rounded-full" style={{ backgroundColor: 'var(--chart-1)' }} />
-                  <span className="text-[11px] text-muted-foreground">
+                  <span className="text-xs text-muted-foreground">
                     {t('reports.netWorth')}
                   </span>
                 </div>
@@ -1232,7 +1233,7 @@ export default function ReportsPage() {
                       className="w-2 h-2 rounded-full"
                       style={{ backgroundColor: colorMap[key] || 'var(--chart-1)' }}
                     />
-                    <span className="text-[11px] text-muted-foreground">
+                    <span className="text-xs text-muted-foreground">
                       {t(`reports.${key}`, { defaultValue: key })}
                     </span>
                   </div>
@@ -1241,7 +1242,7 @@ export default function ReportsPage() {
               {meta.type === 'income_expenses' && (
                 <div className="flex items-center gap-1.5">
                   <div className="w-3 h-0 border-t-2 border-dashed" style={{ borderColor: 'var(--chart-1)' }} />
-                  <span className="text-[11px] text-muted-foreground">
+                  <span className="text-xs text-muted-foreground">
                     {t('reports.netIncome')}
                   </span>
                 </div>
@@ -1249,7 +1250,7 @@ export default function ReportsPage() {
               {meta.type === 'cash_flow' && (
                 <div className="flex items-center gap-1.5">
                   <div className="w-3 h-0 border-t-2 border-dashed" style={{ borderColor: 'var(--chart-1)' }} />
-                  <span className="text-[11px] text-muted-foreground">
+                  <span className="text-xs text-muted-foreground">
                     {meta.baseline_active ? t('reports.forecastBaseline') : t('reports.forecast')}
                   </span>
                 </div>
@@ -1276,7 +1277,7 @@ export default function ReportsPage() {
                     </defs>
                     <XAxis
                       dataKey="date"
-                      tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
+                      tick={{ fontSize: '0.75rem', fill: 'var(--muted-foreground)' }}
                       axisLine={false}
                       tickLine={false}
                       interval="preserveStartEnd"
@@ -1287,7 +1288,7 @@ export default function ReportsPage() {
                         if (v === 0) return '0'
                         return formatCompactCurrency(v, userCurrency, locale)
                       }}
-                      tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
+                      tick={{ fontSize: '0.75rem', fill: 'var(--muted-foreground)' }}
                       axisLine={false}
                       tickLine={false}
                       width={64}
@@ -1343,7 +1344,7 @@ export default function ReportsPage() {
                           value: t('reports.today'),
                           position: 'insideTopRight',
                           fill: 'var(--muted-foreground)',
-                          fontSize: 10,
+                          fontSize: '0.75rem',
                         }}
                       />
                     )}
@@ -1377,7 +1378,7 @@ export default function ReportsPage() {
               <ComposedChart data={chartData} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
                 <XAxis
                   dataKey="date"
-                  tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
+                  tick={{ fontSize: '0.75rem', fill: 'var(--muted-foreground)' }}
                   axisLine={false}
                   tickLine={false}
                   interval="preserveStartEnd"
@@ -1388,7 +1389,7 @@ export default function ReportsPage() {
                     if (v === 0) return '0'
                     return formatCompactCurrency(v, userCurrency, locale)
                   }}
-                  tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
+                  tick={{ fontSize: '0.75rem', fill: 'var(--muted-foreground)' }}
                   axisLine={false}
                   tickLine={false}
                   width={64}
@@ -1432,7 +1433,7 @@ export default function ReportsPage() {
                 </defs>
                 <XAxis
                   dataKey="date"
-                  tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
+                  tick={{ fontSize: '0.75rem', fill: 'var(--muted-foreground)' }}
                   axisLine={false}
                   tickLine={false}
                   interval="preserveStartEnd"
@@ -1443,7 +1444,7 @@ export default function ReportsPage() {
                     if (privacyMode) return ''
                     return formatNetWorthAxisTick(v, netWorthDomain, userCurrency, locale)
                   }}
-                  tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
+                  tick={{ fontSize: '0.75rem', fill: 'var(--muted-foreground)' }}
                   axisLine={false}
                   tickLine={false}
                   width={88}
@@ -1531,7 +1532,7 @@ export default function ReportsPage() {
                   key={opt}
                   type="button"
                   onClick={() => setCompositionView(opt)}
-                  className={`px-2 py-1 text-[11px] font-semibold text-center transition-colors ${
+                  className={`px-2 py-1 text-xs font-semibold text-center transition-colors ${
                     compositionView === opt
                       ? 'bg-primary text-primary-foreground'
                       : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
@@ -1647,7 +1648,7 @@ export default function ReportsPage() {
                             />
                         </PieChart>
                         <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none" style={{ zIndex: 0 }}>
-                          <span className="text-[10px] text-muted-foreground">
+                          <span className="text-xs text-muted-foreground">
                             {compositionView === 'assetsAndAccounts'
                               ? t(isHistoricalSnapshot ? 'reports.youOwned' : 'reports.youOwn', { defaultValue: isHistoricalSnapshot ? 'You Owned' : 'You Own' })
                               : compositionView === 'liabilities'
@@ -1678,7 +1679,7 @@ export default function ReportsPage() {
                           {innerDonutData.map((d, i) => (
                             <div key={`${i}-${d.name}`} className="flex items-center gap-1.5">
                               <div className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: d.color }} />
-                              <span className="text-[11px] text-muted-foreground whitespace-nowrap">
+                              <span className="text-xs text-muted-foreground whitespace-nowrap">
                                 {d.name.length > 30 ? d.name.slice(0, 27) + '…' : d.name}
                               </span>
                             </div>
@@ -1692,7 +1693,7 @@ export default function ReportsPage() {
                               {visible.map((d, i) => (
                                 <div key={`${i}-${d.name}`} className="flex items-center gap-1.5">
                                   <div className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: d.color }} />
-                                  <span className="text-[11px] text-muted-foreground whitespace-nowrap">
+                                  <span className="text-xs text-muted-foreground whitespace-nowrap">
                                     {d.name.length > 30 ? d.name.slice(0, 27) + '…' : d.name}
                                   </span>
                                 </div>
@@ -1702,7 +1703,7 @@ export default function ReportsPage() {
                                   <PopoverTrigger asChild>
                                     <button
                                       type="button"
-                                      className="text-[11px] font-semibold text-primary hover:text-primary/80 transition-colors"
+                                      className="text-xs font-semibold text-primary hover:text-primary/80 transition-colors"
                                     >
                                       +{hiddenCount} more
                                     </button>
@@ -1717,7 +1718,7 @@ export default function ReportsPage() {
                                         return (
                                           <div key={`${i}-${d.name}`} className="flex items-center gap-2">
                                             <div className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: d.color }} />
-                                            <span className="text-[11px] text-muted-foreground flex-1 truncate">
+                                            <span className="text-xs text-muted-foreground flex-1 truncate">
                                               {d.name.length > 25 ? d.name.slice(0, 22) + '…' : d.name}
                                             </span>
                                             <span className="text-xs text-muted-foreground shrink-0">
@@ -1759,7 +1760,7 @@ export default function ReportsPage() {
                 <button
                   type="button"
                   onClick={() => setSelectedDate(null)}
-                  className="flex items-center gap-1 rounded-full bg-primary/10 border border-primary/30 px-2 py-0.5 text-[11px] font-semibold text-primary transition-colors hover:bg-primary/20 whitespace-nowrap"
+                  className="flex items-center gap-1 rounded-full bg-primary/10 border border-primary/30 px-2 py-0.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/20 whitespace-nowrap"
                 >
                   {selectedDate}
                   <X className="h-3 w-3" />
@@ -1798,7 +1799,7 @@ export default function ReportsPage() {
                       <button
                         key={opt}
                         onClick={() => { setSparklineView(opt); setSparklinePage(0) }}
-                        className={`px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                        className={`px-2.5 py-1 text-xs font-semibold transition-colors ${
                           sparklineView === opt
                             ? 'bg-primary text-primary-foreground'
                             : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
@@ -1863,7 +1864,7 @@ export default function ReportsPage() {
                                   className="w-2 h-2 rounded-full shrink-0"
                                   style={{ backgroundColor: item.color }}
                                 />
-                                <span className="text-[11px] text-muted-foreground truncate">
+                                <span className="text-xs text-muted-foreground truncate">
                                   {item.key === 'uncategorized' ? t('reports.uncategorized') : item.key === 'other' ? t('reports.other') : item.label}
                                 </span>
                               </div>
@@ -1930,7 +1931,7 @@ export default function ReportsPage() {
                 >
                   <XAxis
                     dataKey="date"
-                    tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
+                    tick={{ fontSize: '0.75rem', fill: 'var(--muted-foreground)' }}
                     axisLine={false}
                     tickLine={false}
                     interval="preserveStartEnd"
@@ -1941,7 +1942,7 @@ export default function ReportsPage() {
                       if (v === 0) return '0'
                       return formatCompactCurrency(v, userCurrency, locale)
                     }}
-                    tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
+                    tick={{ fontSize: '0.75rem', fill: 'var(--muted-foreground)' }}
                     axisLine={false}
                     tickLine={false}
                     width={64}
@@ -2003,7 +2004,7 @@ export default function ReportsPage() {
                   <Legend
                     iconType="circle"
                     iconSize={8}
-                    wrapperStyle={{ fontSize: '12px', paddingTop: '8px' }}
+                    wrapperStyle={{ fontSize: '0.75rem', paddingTop: '8px' }}
                     formatter={(value: string) => t(`reports.${value}`, { defaultValue: value })}
                   />
                   {(() => {

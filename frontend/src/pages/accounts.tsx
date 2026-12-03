@@ -55,6 +55,7 @@ import { AvailableBalanceMarker } from '@/fork/available-balance/available-balan
 import { AvailableBalanceSwitch } from '@/fork/available-balance/available-balance-switch'
 import { AccountAppearanceFields } from '@/fork/account-appearance/account-appearance-fields' // fork #119
 import { hasAvailableSetting } from '@/fork/available-balance/available-account'
+import { amountClass } from '@/fork/readability/amount-color' // fork #146
 
 // Account types offered in the create/edit dialog. Shared between the manual
 // type selector and the connected-account override selector so the list stays
@@ -400,15 +401,15 @@ export default function AccountsPage() {
                         </div>
                       </Link>
                       <div className="shrink-0 text-end">
-                        <p className={`text-xs sm:text-sm font-semibold tabular-nums ${(acc.type === 'credit_card' ? bal > 0 : bal < 0) ? 'text-rose-500' : 'text-foreground'}`}>
+                        <p className={`text-xs sm:text-sm font-semibold tabular-nums ${amountClass(bal, { neutral: 'text-foreground' })}`}>
                           {mask(formatCurrency(bal, acc.currency, locale))}
                         </p>
                         {isCC && acc.available_credit != null ? (
-                          <p className="text-[10px] text-muted-foreground tabular-nums">
+                          <p className="text-xs text-muted-foreground tabular-nums">
                             {t('accounts.availableCredit')}: {mask(formatCurrency(Number(acc.available_credit), acc.currency, locale))}
                           </p>
                         ) : acc.balance_primary != null && acc.currency !== userCurrency && (
-                          <p className="text-[10px] text-muted-foreground tabular-nums">
+                          <p className="text-xs text-muted-foreground tabular-nums">
                             {mask(formatCurrency(acc.balance_primary, userCurrency, locale))}
                           </p>
                         )}
@@ -458,7 +459,7 @@ export default function AccountsPage() {
                             seed={conn.plugin_id}
                             label={localized(pluginsById.get(conn.plugin_id)?.name ?? { en: conn.institution_name }, i18n.language)}
                             src={pluginIcons.get(conn.plugin_id)}
-                            className="h-8 w-8 rounded-lg text-[11px]"
+                            className="h-8 w-8 rounded-lg text-xs"
                           />
                         ) : (
                           <ConnectionLogo
@@ -472,15 +473,15 @@ export default function AccountsPage() {
                               variant={conn.status === 'active' ? 'default' : 'secondary'}
                               className={
                                 conn.status === 'active'
-                                  ? 'text-[10px] px-1.5 py-0 h-4'
-                                  : 'text-[10px] px-1.5 py-0 h-4 border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                                  ? 'text-xs px-1.5 py-0 h-4'
+                                  : 'text-xs px-1.5 py-0 h-4 border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
                               }
                             >
                               {t(`accounts.connectionStatus.${conn.status}`, conn.status)}
                             </Badge>
                           </div>
                           {conn.last_sync_at && (
-                            <p className="text-[11px] text-muted-foreground mt-0.5">
+                            <p className="text-xs text-muted-foreground mt-0.5">
                               {t('accounts.lastSync')}: {new Date(conn.last_sync_at).toLocaleString(dateLocale)}
                             </p>
                           )}
@@ -489,7 +490,7 @@ export default function AccountsPage() {
                             const action = syncFailureAction(failure.code)
                             return (
                               <p
-                                className="text-[11px] text-amber-700 dark:text-amber-300 mt-0.5"
+                                className="text-xs text-amber-700 dark:text-amber-300 mt-0.5"
                                 data-testid="sync-failure"
                               >
                                 {t('accounts.syncFailure.failedAt', {
@@ -607,15 +608,15 @@ export default function AccountsPage() {
                                 </div>
                               </Link>
                               <div className="shrink-0 text-end">
-                                <p className={`text-xs sm:text-sm font-semibold tabular-nums ${(acc.type === 'credit_card' ? bal > 0 : bal < 0) ? 'text-rose-500' : 'text-foreground'}`}>
+                                <p className={`text-xs sm:text-sm font-semibold tabular-nums ${amountClass(bal, { neutral: 'text-foreground' })}`}>
                                   {mask(formatCurrency(bal, acc.currency, locale))}
                                 </p>
                                 {isCC && acc.available_credit != null ? (
-                                  <p className="text-[10px] text-muted-foreground tabular-nums">
+                                  <p className="text-xs text-muted-foreground tabular-nums">
                                     {t('accounts.availableCredit')}: {mask(formatCurrency(Number(acc.available_credit), acc.currency, locale))}
                                   </p>
                                 ) : acc.balance_primary != null && acc.currency !== userCurrency && (
-                                  <p className="text-[10px] text-muted-foreground tabular-nums">
+                                  <p className="text-xs text-muted-foreground tabular-nums">
                                     {mask(formatCurrency(acc.balance_primary, userCurrency, locale))}
                                   </p>
                                 )}
@@ -674,7 +675,7 @@ export default function AccountsPage() {
                           {t('accounts.reopen')}
                         </Button>
                       )}
-                      <p className="text-sm font-semibold tabular-nums text-muted-foreground w-32 text-end">
+                      <p className={`text-sm font-semibold tabular-nums w-32 text-end ${amountClass(Number(acc.current_balance), { neutral: 'text-muted-foreground' })}`}>
                         {mask(formatCurrency(Number(acc.current_balance), acc.currency, locale))}
                       </p>
                     </div>

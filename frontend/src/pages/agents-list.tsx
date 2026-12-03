@@ -148,7 +148,7 @@ export default function AgentsListPage() {
                         {a.name}
                       </div>
                       {a.is_default && (
-                        <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-200/70 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200 shrink-0">
+                        <span className="text-xs uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-200/70 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200 shrink-0">
                           {t('agents.defaultBadge', 'Default')}
                         </span>
                       )}

@@ -508,14 +508,14 @@ function ChatEmptyState({ agent, onPick }: { agent: Agent; onPick: (text: string
           <p className="text-xs text-muted-foreground line-clamp-2">{agent.description}</p>
         )}
         {connectorLabel && (
-          <div className="text-[11px] text-muted-foreground/80 mt-1.5">
+          <div className="text-xs text-muted-foreground/80 mt-1.5">
             {t('agents.emptyState.connectedVia', 'via')} <span className="font-mono">{connectorLabel}</span>
           </div>
         )}
       </div>
       {picks.length > 0 && (
         <div className="w-full px-3 mt-1">
-          <div className="text-[11px] uppercase tracking-wider text-muted-foreground/80 mb-2 text-center">
+          <div className="text-xs uppercase tracking-wider text-muted-foreground/80 mb-2 text-center">
             {t('agents.emptyState.tryAsking', 'Try asking')}
           </div>
           <div className="flex flex-col gap-1.5">

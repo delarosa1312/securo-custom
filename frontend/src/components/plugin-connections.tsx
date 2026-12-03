@@ -150,7 +150,7 @@ export function PluginConnections({ plugin }: { plugin: InstalledPlugin }) {
                 <div className="min-w-0 flex-1 space-y-0.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="truncate text-sm font-medium">{connection.name}</p>
-                    <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium', STATUS_STYLE[connection.status])}>
+                    <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium', STATUS_STYLE[connection.status])}>
                       {t(`plugins.connections.status.${statusKey}`)}
                     </span>
                   </div>

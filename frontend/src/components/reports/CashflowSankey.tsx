@@ -463,9 +463,9 @@ export function CashflowSankey({ composition, currency, locale }: CashflowSankey
                         </rect>
                       )
                     })}
-                    <text x={cx} y={10} textAnchor="middle" className="fill-foreground pointer-events-none" style={{ fontSize: 11, fontWeight: 600 }}>
+                    <text x={cx} y={10} textAnchor="middle" className="fill-foreground pointer-events-none" style={{ fontSize: '0.75rem', fontWeight: 600 }}>
                       {node.name}
-                      <tspan x={cx} dy={13} className="fill-muted-foreground" style={{ fontSize: 10, fontFamily: 'var(--font-mono, monospace)', fontWeight: 400 }}>
+                      <tspan x={cx} dy={13} className="fill-muted-foreground" style={{ fontSize: '0.75rem', fontFamily: 'var(--font-mono, monospace)', fontWeight: 400 }}>
                         {fmtAmount(node.value ?? 0)}
                       </tspan>
                     </text>
@@ -493,7 +493,7 @@ export function CashflowSankey({ composition, currency, locale }: CashflowSankey
                     textAnchor={onLeft ? 'start' : 'end'}
                     dominantBaseline="middle"
                     className="fill-foreground"
-                    style={{ fontSize: 11, fontWeight: 500 }}
+                    style={{ fontSize: '0.75rem', fontWeight: 500 }}
                   >
                     {labelLines.map((line, li) => (
                       <tspan key={li} x={labelX} dy={li === 0 ? 0 : LABEL_LINE_HEIGHT}>
@@ -504,7 +504,7 @@ export function CashflowSankey({ composition, currency, locale }: CashflowSankey
                       x={labelX}
                       dy={LABEL_LINE_HEIGHT}
                       className="fill-muted-foreground"
-                      style={{ fontSize: 10, fontFamily: 'var(--font-mono, monospace)' }}
+                      style={{ fontSize: '0.75rem', fontFamily: 'var(--font-mono, monospace)' }}
                     >
                       {fmtAmount(node.value ?? 0)}
                     </tspan>

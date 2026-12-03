@@ -181,7 +181,7 @@ function BillRow({ item, f, onOpen, signed }: {
   ].filter(Boolean).join(' · ')
   const body = (
     <>
-      <span className={cn('w-14 shrink-0 text-xs tabular-nums', item.bucket === 'overdue' ? 'font-medium text-rose-600 dark:text-rose-400' : 'text-muted-foreground')}>
+      <span className={cn('w-14 shrink-0 text-xs tabular-nums', item.bucket === 'overdue' ? 'font-medium text-amount-negative' : 'text-muted-foreground')}>
         {item.bucket === 'overdue' && <AlertCircle size={11} className="me-0.5 inline" aria-label={t('fork.dashboardViews.bucket.overdue')} />}
         {f.day(item.date)}
       </span>
@@ -192,7 +192,7 @@ function BillRow({ item, f, onOpen, signed }: {
         <span className="block truncate text-sm">{provisionDescription(item.description, item.provision_used, t, locale)}</span>
         {detail && <span className="block truncate text-xs text-muted-foreground">{detail}</span>}
       </span>
-      <span className={cn('w-24 shrink-0 text-end text-sm tabular-nums', item.counts ? 'font-semibold' : 'text-muted-foreground', signed && item.direction === 'receivable' && 'text-emerald-600 dark:text-emerald-400')}>
+      <span className={cn('w-24 shrink-0 text-end text-sm tabular-nums', item.counts ? 'font-semibold' : 'text-muted-foreground', signed && item.direction === 'receivable' && 'text-amount-positive')}>
         {signed && (item.direction === 'receivable' ? '+' : '-')}{f.money(amount, code)}
       </span>
     </>

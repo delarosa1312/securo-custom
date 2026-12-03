@@ -185,7 +185,7 @@ export function WorkspaceSwitcher({
             />
             <div className={cn('flex-1 min-w-0', collapsed && 'lg:hidden')}>
               <p className="text-xs font-semibold truncate">{current.name}</p>
-              <p className="text-[10px] text-sidebar-muted/70 truncate">
+              <p className="text-xs text-sidebar-muted/70 truncate">
                 {user.email}
                 {roleLabel && (
                   <span className="ms-1 uppercase tracking-wide">· {roleLabel}</span>
@@ -199,7 +199,7 @@ export function WorkspaceSwitcher({
           {/* Workspaces — only show the switcher list when there's more than one. */}
           {hasMultipleWorkspaces && (
             <>
-              <DropdownMenuLabel className="px-2 py-1 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/70">
+              <DropdownMenuLabel className="px-2 py-1 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground/70">
                 {t('workspace.switcherTitle', 'Switch workspace')}
               </DropdownMenuLabel>
               {workspaces.map((w) => {
@@ -217,7 +217,7 @@ export function WorkspaceSwitcher({
                       className="shrink-0"
                     />
                     <span className="flex-1 truncate">{w.name}</span>
-                    <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                    <span className="text-xs uppercase tracking-wide text-muted-foreground">
                       {w.role && ROLE_LABEL_KEY[w.role] && t(ROLE_LABEL_KEY[w.role])}
                     </span>
                     {isActive && <Check size={12} className="text-primary ms-1" />}
@@ -346,13 +346,13 @@ export function WorkspaceSwitcher({
             <DropdownMenuSubTrigger className="flex items-center gap-2">
               <Languages size={14} />
               <span className="flex-1">{t('setup.language')}</span>
-              <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+              <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 {currentLang.split('-')[0]}
               </span>
             </DropdownMenuSubTrigger>
             <DropdownMenuPortal>
               <DropdownMenuSubContent className="w-40">
-                <DropdownMenuLabel className="px-2 py-1 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/70">
+                <DropdownMenuLabel className="px-2 py-1 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground/70">
                   {t('setup.language')}
                 </DropdownMenuLabel>
                 <DropdownMenuItem
@@ -511,7 +511,7 @@ export function WorkspaceSwitcher({
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="ws-create-name" className="text-[13px]">
+              <Label htmlFor="ws-create-name" className="text-[0.8125rem]">
                 {t('common.name', 'Name')}
               </Label>
               <Input
@@ -525,7 +525,7 @@ export function WorkspaceSwitcher({
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-[13px]">{t('workspace.kind', 'Type')}</Label>
+              <Label className="text-[0.8125rem]">{t('workspace.kind', 'Type')}</Label>
               <div className="grid grid-cols-2 gap-2">
                 {WORKSPACE_KINDS.map((kind) => {
                   const isSelected = kind === newKind
@@ -547,14 +547,14 @@ export function WorkspaceSwitcher({
                         size="sm"
                         className="shrink-0"
                       />
-                      <span className="text-[13px] font-medium leading-tight">
+                      <span className="text-[0.8125rem] font-medium leading-tight">
                         {t(WORKSPACE_KIND_LABEL_KEY[kind])}
                       </span>
                     </button>
                   )
                 })}
               </div>
-              <p className="text-[11px] text-muted-foreground leading-relaxed">
+              <p className="text-xs text-muted-foreground leading-relaxed">
                 {t(
                   'workspace.kindHint',
                   "Pick what this workspace tracks. This can't be changed later.",

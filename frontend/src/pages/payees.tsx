@@ -392,7 +392,7 @@ export default function PayeesPage() {
               placeholder={t('payees.searchPlaceholder')}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="flex-1 bg-transparent px-1.5 text-[13.5px] outline-none placeholder:text-muted-foreground/75"
+              className="flex-1 bg-transparent px-1.5 text-[0.8438rem] outline-none placeholder:text-muted-foreground/75"
             />
           </div>
 
@@ -406,7 +406,7 @@ export default function PayeesPage() {
                   setFilterType('')
                   setFilterFavorites(false)
                 }}
-                className="hidden h-7 items-center rounded-md px-2 text-[11.5px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:inline-flex"
+                className="hidden h-7 items-center rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:inline-flex"
               >
                 {t('transactions.clearFilters')}
               </button>
@@ -417,7 +417,7 @@ export default function PayeesPage() {
                 <button
                   type="button"
                   className={cn(
-                    'inline-flex h-8 items-center gap-1.5 rounded-md border border-border/80 bg-card px-2.5 text-[12px] font-medium text-muted-foreground transition-colors',
+                    'inline-flex h-8 items-center gap-1.5 rounded-md border border-border/80 bg-card px-2.5 text-[0.75rem] font-medium text-muted-foreground transition-colors',
                     'hover:bg-muted hover:text-foreground',
                     (filterType || filterFavorites) && 'border-primary/30 text-primary hover:text-primary',
                   )}
@@ -427,7 +427,7 @@ export default function PayeesPage() {
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-[200px] p-1 bg-card border border-border rounded-xl shadow-md">
-                <DropdownMenuLabel className="px-2 py-1 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+                <DropdownMenuLabel className="px-2 py-1 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                   {t('transactions.filtersBar.filterBy') || 'Filter By'}
                 </DropdownMenuLabel>
                 
@@ -436,7 +436,7 @@ export default function PayeesPage() {
                     <ListFilter size={13} className="text-muted-foreground shrink-0" />
                     <span className="flex-1 text-start">{t('payees.type')}</span>
                     {filterType && (
-                      <span className="text-[10px] bg-primary/10 text-primary px-1.5 py-0.5 rounded-full font-medium">
+                      <span className="text-xs bg-primary/10 text-primary px-1.5 py-0.5 rounded-full font-medium">
                         {typeLabels[filterType]}
                       </span>
                     )}
@@ -504,7 +504,7 @@ export default function PayeesPage() {
               <button
                 type="button"
                 onClick={() => setFilterType('')}
-                className="group inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-border/80 bg-muted/50 ps-2 pe-1.5 text-[11.5px] text-foreground transition-colors hover:border-destructive/40 hover:bg-destructive/5"
+                className="group inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-border/80 bg-muted/50 ps-2 pe-1.5 text-xs text-foreground transition-colors hover:border-destructive/40 hover:bg-destructive/5"
               >
                 <span className="flex items-center text-muted-foreground group-hover:text-destructive">
                   <ListFilter size={12} />
@@ -523,7 +523,7 @@ export default function PayeesPage() {
               <button
                 type="button"
                 onClick={() => setFilterFavorites(false)}
-                className="group inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-border/80 bg-muted/50 ps-2 pe-1.5 text-[11.5px] text-foreground transition-colors hover:border-destructive/40 hover:bg-destructive/5"
+                className="group inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-border/80 bg-muted/50 ps-2 pe-1.5 text-xs text-foreground transition-colors hover:border-destructive/40 hover:bg-destructive/5"
               >
                 <span className="flex items-center text-amber-400 group-hover:text-destructive">
                   <Star size={12} className="fill-amber-400" />

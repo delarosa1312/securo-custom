@@ -289,7 +289,7 @@ export function PayeeFormDialog({
             <div className="space-y-2">
               <Label>{t('payees.taxIds', 'Tax IDs')}</Label>
               {taxIdRows.length === 0 && (
-                <p className="text-[11px] text-muted-foreground leading-relaxed">
+                <p className="text-xs text-muted-foreground leading-relaxed">
                   {t('payees.taxIdsEmpty', 'None yet. Add one if you need it for tax purposes.')}
                 </p>
               )}

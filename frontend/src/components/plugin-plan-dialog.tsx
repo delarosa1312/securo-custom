@@ -225,7 +225,7 @@ function CodeConsent({ code, action }: { code: PluginCodeConsent; action: Plugin
   const providers = code.integrations.filter((integration) => integration.provides?.length)
   const isNew = (value: string, list: string[]) =>
     list.includes(value) && (
-      <span className="ms-1.5 rounded bg-amber-100 px-1 py-px text-[10px] font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
+      <span className="ms-1.5 rounded bg-amber-100 px-1 py-px text-xs font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
         {t('plugins.code.new')}
       </span>
     )

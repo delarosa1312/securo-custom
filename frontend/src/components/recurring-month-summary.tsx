@@ -46,20 +46,20 @@ export function RecurringMonthSummary() {
         <>
           <span className="flex items-baseline gap-1.5 text-xs">
             <span className="text-muted-foreground">{t('recurring.summaryIncome')}</span>
-            <span className="text-sm font-semibold tabular-nums text-emerald-600">
+            <span className="text-sm font-semibold tabular-nums text-amount-positive">
               {money(data.income)}
             </span>
           </span>
           <span className="flex items-baseline gap-1.5 text-xs">
             <span className="text-muted-foreground">{t('recurring.summaryExpenses')}</span>
-            <span className="text-sm font-semibold tabular-nums text-rose-500">
+            <span className="text-sm font-semibold tabular-nums text-amount-negative">
               {money(data.expenses)}
             </span>
           </span>
           <span className="flex items-baseline gap-1.5 text-xs">
             <span className="text-muted-foreground">{t('recurring.summaryNet')}</span>
             <span
-              className={`text-sm font-bold tabular-nums ${net >= 0 ? 'text-emerald-600' : 'text-rose-500'}`}
+              className={`text-sm font-bold tabular-nums ${net >= 0 ? 'text-amount-positive' : 'text-amount-negative'}`}
             >
               {money(data.net)}
             </span>

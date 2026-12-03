@@ -136,7 +136,7 @@ export function TimezoneSelect({
             {groups.map(({ region, names }) => (
               <CommandGroup key={region || 'other'}>
                 {region && (
-                  <div className="px-2 py-1 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/70">
+                  <div className="px-2 py-1 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground/70">
                     {region}
                   </div>
                 )}

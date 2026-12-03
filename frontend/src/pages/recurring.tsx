@@ -338,10 +338,10 @@ function RecurringTab() {
                     {isTransferSchedule(rt) && <TransferRoute schedule={rt} accounts={accountsList ?? []} />}
                     <SeriesSince rt={rt} all={allRecurring} />
                   </td>
-                  <td className={`py-3 text-xs sm:text-sm font-bold tabular-nums ${isTransferSchedule(rt) ? 'text-foreground' : rt.type === 'credit' ? 'text-emerald-600' : 'text-rose-500'}`}>
+                  <td className={`py-3 text-xs sm:text-sm font-bold tabular-nums ${isTransferSchedule(rt) ? 'text-foreground' : rt.type === 'credit' ? 'text-amount-positive' : 'text-amount-negative'}`}>
                     {mask(ltrAmount(`${isTransferSchedule(rt) ? '' : rt.type === 'credit' ? '+' : '−'}${formatCurrency(rt.amount, rt.currency, locale)}`))}
                     {rt.currency !== userCurrency && rt.amount_primary != null && (
-                      <div className="flex items-center gap-1 text-[11px] font-normal text-muted-foreground">
+                      <div className="flex items-center gap-1 text-xs font-normal text-muted-foreground">
                         <span>{mask(formatCurrency(rt.amount_primary, userCurrency, locale))}</span>
                         <span title={t('recurring.fxEstimate', { rate: rt.fx_rate_used?.toFixed(4) ?? '–' })}>
                           <Info size={11} className="inline opacity-60" />
@@ -359,7 +359,7 @@ function RecurringTab() {
                   </td>
                   <td className="py-3 hidden sm:table-cell">
                     <span className={cn(
-                      'text-[11px] font-semibold px-2 py-0.5 rounded-full border',
+                      'text-xs font-semibold px-2 py-0.5 rounded-full border',
                       rt.is_active
                         ? 'bg-emerald-50 text-emerald-600 border-emerald-100'
                         : 'bg-muted text-muted-foreground border-border'
@@ -453,7 +453,7 @@ function RecurringTab() {
               ) : priceHistory ? (
                 <div className="space-y-3">
                   {priceHistory.changes.length > 0 && (
-                    <span className="inline-block text-[11px] font-semibold px-2 py-0.5 rounded-full border bg-muted text-muted-foreground border-border">
+                    <span className="inline-block text-xs font-semibold px-2 py-0.5 rounded-full border bg-muted text-muted-foreground border-border">
                       {t('recurring.priceChangeBadge')}
                     </span>
                   )}

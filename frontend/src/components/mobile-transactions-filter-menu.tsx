@@ -142,12 +142,12 @@ function MobileRootOption({
         event.preventDefault()
         onSelect(option.view)
       }}
-      className="gap-2 py-2 text-[13px]"
+      className="gap-2 py-2 text-[0.8125rem]"
     >
       <Icon size={14} className="text-muted-foreground" />
       <span className="flex-1">{option.label}</span>
       {option.summary && (
-        <span className="max-w-24 truncate text-[11px] text-muted-foreground">
+        <span className="max-w-24 truncate text-xs text-muted-foreground">
           {option.summary}
         </span>
       )}
@@ -170,7 +170,7 @@ function MobileFilterRoot({
   const { t } = useTranslation()
   return (
     <>
-      <DropdownMenuLabel className="px-2 py-1 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/70">
+      <DropdownMenuLabel className="px-2 py-1 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground/70">
         {t('transactions.filtersBar.filterBy')}
       </DropdownMenuLabel>
       {options.map((option) => (
@@ -188,7 +188,7 @@ function MobileClearFilters({ onClear }: { onClear: () => void }) {
       <DropdownMenuSeparator />
       <DropdownMenuItem
         onSelect={onClear}
-        className="gap-2 text-[12.5px] text-muted-foreground"
+        className="gap-2 text-[0.7812rem] text-muted-foreground"
       >
         <X size={13} />
         {t('transactions.clearFilters')}
@@ -215,7 +215,7 @@ function MobileDetailHeader({
         <ChevronLeft size={14} />
         {t('common.back')}
       </button>
-      <DropdownMenuLabel className="px-2 py-1 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/70">
+      <DropdownMenuLabel className="px-2 py-1 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground/70">
         {title}
       </DropdownMenuLabel>
     </>
@@ -238,13 +238,13 @@ function MobileAccountOption({
         event.preventDefault()
         onChange()
       }}
-      className="gap-2 py-2 text-[13px]"
+      className="gap-2 py-2 text-[0.8125rem]"
     >
       <span className="min-w-0 flex-1 truncate text-start">
         {getAccountName(account)}
       </span>
       {account.currency && (
-        <span className="text-[10.5px] uppercase tracking-wide text-muted-foreground/70">
+        <span className="text-xs uppercase tracking-wide text-muted-foreground/70">
           {account.currency}
         </span>
       )}
@@ -321,7 +321,7 @@ function MobileLinkedCardView({
     <>
       {[...cardsByAccount].map(([accountId, accountCards]) => (
         <div key={accountId}>
-          <DropdownMenuLabel className="px-2 pb-1 pt-2 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/70">
+          <DropdownMenuLabel className="px-2 pb-1 pt-2 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground/70">
             {getAccountName(accountById.get(accountId) ?? { name: '', display_name: null })}
           </DropdownMenuLabel>
           {accountCards.map((card) => (
@@ -332,7 +332,7 @@ function MobileLinkedCardView({
                 event.preventDefault()
                 onChange(toggleSelection(selectedIds, card.id))
               }}
-              className="gap-2 py-2 text-[13px]"
+              className="gap-2 py-2 text-[0.8125rem]"
             >
               <CreditCard size={14} className="text-muted-foreground" />
               <span className="min-w-0 flex-1 truncate text-left">
@@ -384,7 +384,7 @@ function MobileSelectionView({
         onChange(option.value)
       }}
       className={cn(
-        'gap-2 py-2 text-[13px]',
+        'gap-2 py-2 text-[0.8125rem]',
         selectedValue === option.value && 'bg-primary/5',
       )}
     >
@@ -425,7 +425,7 @@ function MobileDateView({
       <DropdownMenuSeparator />
       <DropdownMenuItem
         onSelect={onOpenCustomRange}
-        className="justify-between py-2 text-[13px]"
+        className="justify-between py-2 text-[0.8125rem]"
       >
         {t('transactions.filtersBar.customRange')}
         <ChevronRight size={13} className="text-muted-foreground/60" />
@@ -449,7 +449,7 @@ function MobileAmountField({
   onChange: (value: string) => void
 }) {
   return (
-    <label className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/80">
+    <label className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground/80">
       {label}
       <input
         type="number"
@@ -459,7 +459,7 @@ function MobileAmountField({
         placeholder="0.00"
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="mt-1 h-9 w-full rounded-md border border-border bg-card px-2 text-[13px] font-normal tracking-normal text-foreground outline-none focus:border-primary/60"
+        className="mt-1 h-9 w-full rounded-md border border-border bg-card px-2 text-[0.8125rem] font-normal tracking-normal text-foreground outline-none focus:border-primary/60"
       />
     </label>
   )
@@ -495,7 +495,7 @@ function MobileAmountView({
           onChange={setMaxAmount}
         />
       </div>
-      <p className="mt-2 text-[10.5px] leading-snug text-muted-foreground/80">
+      <p className="mt-2 text-xs leading-snug text-muted-foreground/80">
         {t('transactions.filtersBar.amountHint')}
       </p>
       <div className="mt-2 flex items-center justify-between gap-2">

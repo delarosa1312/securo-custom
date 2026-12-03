@@ -124,7 +124,7 @@ export function AccessLogDialog({ open, onClose }: AccessLogDialogProps) {
                   </p>
                   <ChangeLines entry={entry} />
                   <p className="rounded-md bg-muted px-2 py-1 text-xs break-words">{entry.reason}</p>
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     {t('accessLog.by', { email: entry.actor_email })}
                     {' · '}
                     {new Date(entry.created_at).toLocaleString(dateLocale, {

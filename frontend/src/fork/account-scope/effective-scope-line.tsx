@@ -45,7 +45,7 @@ export function EffectiveScopeLine({
   }
   const what = urlAccountCount > 0 ? t('fork.accountScope.line.filtered', { count: urlAccountCount }) : summary
   return (
-    <p className={className ?? 'text-[11px] text-muted-foreground'} data-testid="effective-scope-line" aria-live="polite">
+    <p className={className ?? 'text-xs text-muted-foreground'} data-testid="effective-scope-line" aria-live="polite">
       {t('fork.accountScope.line.text', { what, source })}
     </p>
   )

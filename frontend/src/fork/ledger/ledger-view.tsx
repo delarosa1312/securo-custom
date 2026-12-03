@@ -187,7 +187,7 @@ function LedgerTable({ data, rows, canWrite, onAction }: {
               </p>
             </div>
             <div className="shrink-0 text-right">
-              <p className={cn('text-sm font-medium tabular-nums', row.type === 'credit' && !row.counterpart && 'text-emerald-600 dark:text-emerald-400')}>
+              <p className={cn('text-sm font-medium tabular-nums', row.type === 'credit' && !row.counterpart && 'text-amount-positive')}>
                 {money(row.type === 'credit' ? row.amount : `-${row.amount}`, true, row.currency)}
               </p>
               <p className="text-xs tabular-nums text-muted-foreground" data-testid="ledger-running">{money(row.running_projected, true)}</p>
@@ -225,7 +225,7 @@ function LedgerTable({ data, rows, canWrite, onAction }: {
           <tr key={row.key} className={cn('align-top', MUTED_STATES.has(row.state) && 'text-muted-foreground')} data-testid="ledger-row" data-state={row.state}>
             <td className="whitespace-nowrap px-3 py-2 tabular-nums">
               {showDate(row.date, dateLocale)}
-              {row.due_date && <span className="block text-[11px] text-amber-700 dark:text-amber-400">{t('fork.ledger.due', { date: showDate(row.due_date, dateLocale) })}</span>}
+              {row.due_date && <span className="block text-xs text-amber-700 dark:text-amber-400">{t('fork.ledger.due', { date: showDate(row.due_date, dateLocale) })}</span>}
             </td>
             <td className="max-w-0 px-3 py-2">
               <span className={cn('block truncate', row.state === 'skipped' && 'line-through')}>{row.kind === 'adjustment' ? t('fork.ledger.adjustment') : describe(row)}</span>
@@ -233,7 +233,7 @@ function LedgerTable({ data, rows, canWrite, onAction }: {
             </td>
             <td className="max-w-40 px-3 py-2"><span className="flex min-w-0 items-center gap-1.5"><AccountMark accountId={row.account_id} /><span className="truncate">{row.account_name ?? ''}</span></span></td>
             <td className="max-w-40 truncate px-3 py-2">{row.category_name ?? ''}</td>
-            <td className={cn('whitespace-nowrap px-3 py-2 text-right tabular-nums', row.type === 'credit' && !row.counterpart && 'text-emerald-600 dark:text-emerald-400')}>
+            <td className={cn('whitespace-nowrap px-3 py-2 text-right tabular-nums', row.type === 'credit' && !row.counterpart && 'text-amount-positive')}>
               {money(row.type === 'credit' ? row.amount : `-${row.amount}`, true, row.currency)}
             </td>
             <td className="whitespace-nowrap px-3 py-2 text-right font-medium tabular-nums" data-testid="ledger-running">{money(row.running_projected, true)}</td>
@@ -252,7 +252,7 @@ function LedgerTable({ data, rows, canWrite, onAction }: {
 function RowBadges({ row }: { row: LedgerRow }) {
   const { t } = useTranslation()
   const dateLocale = useDateLocale()
-  const chip = 'inline-flex items-center gap-1 rounded border px-1.5 py-0 text-[11px] leading-5'
+  const chip = 'inline-flex items-center gap-1 rounded border px-1.5 py-0 text-xs leading-5'
   const out = []
   if (row.state === 'pending_overdue' || row.state === 'overdue_occurrence') {
     out.push(

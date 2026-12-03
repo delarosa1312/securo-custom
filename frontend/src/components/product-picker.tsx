@@ -117,7 +117,7 @@ export function ProductPicker({
                   <span className="flex-1 min-w-0">
                     <span className="block truncate">{product.name}</span>
                     {product.description && (
-                      <span className="block truncate text-[11px] text-muted-foreground">
+                      <span className="block truncate text-xs text-muted-foreground">
                         {product.description}
                       </span>
                     )}

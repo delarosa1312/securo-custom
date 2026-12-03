@@ -543,8 +543,14 @@
     },
     "hideIcons": "Ocultar ícones",
     "colors": {
-      "teal": "Verde-azulado", "indigo": "Índigo", "violet": "Violeta", "rose": "Rosa",
-      "amber": "Âmbar", "emerald": "Esmeralda", "sky": "Azul-céu", "slate": "Ardósia"
+      "teal": "Verde-azulado",
+      "indigo": "Índigo",
+      "violet": "Violeta",
+      "rose": "Rosa",
+      "amber": "Âmbar",
+      "emerald": "Esmeralda",
+      "sky": "Azul-céu",
+      "slate": "Ardósia"
     }
   },
   "accountScope": {
@@ -931,6 +937,14 @@
       "keeps": "Suas observações ficam como estão; as tags entram no fim. Uma tag que já está na observação não é repetida.",
       "apply": "Adicionar tags a {{count}}",
       "done": "{{count}} transações atualizadas"
+    }
+  },
+  "readability": {
+    "textSize": "Tamanho do texto",
+    "size": {
+      "normal": "Normal",
+      "large": "Grande",
+      "larger": "Maior"
     }
   }
 }

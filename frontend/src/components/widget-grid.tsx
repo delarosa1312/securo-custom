@@ -235,7 +235,7 @@ function SortableWidget({
             </button>
             <span className="truncate text-xs font-medium text-muted-foreground">{title}</span>
             {resizing && (
-              <span className="shrink-0 rounded-md bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground">
+              <span className="shrink-0 rounded-md bg-primary px-1.5 py-0.5 text-xs font-semibold text-primary-foreground">
                 {t(`library.width.${shownSpan}`)}
               </span>
             )}

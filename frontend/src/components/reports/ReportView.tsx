@@ -29,6 +29,7 @@ import { usePrivacyMode } from '@/hooks/use-privacy-mode'
 import { formatCompactCurrency, formatCurrency, ltrAmount } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import type { ReportView as View, ReportViewBlock, ReportViewFormat, ReportViewWidth } from '@/types'
+import { amountClass } from '@/fork/readability/amount-color' // fork #146
 
 // The theme's series colors, as Securo's own charts use them.
 const PALETTE = Array.from({ length: 12 }, (_, i) => `var(--chart-${i + 1})`)
@@ -40,10 +41,10 @@ const tooltipStyle: React.CSSProperties = {
   color: 'var(--popover-foreground)',
   border: '1px solid var(--border)',
   borderRadius: 8,
-  fontSize: 12,
+  fontSize: '0.75rem',
 }
 
-const axis = { fontSize: 11 }
+const axis = { fontSize: '0.75rem' }
 
 // Full class names, so the stylesheet keeps them. Widths follow the space the
 // view has, not the screen: a phone, or a narrow dashboard widget, stacks every block.
@@ -119,7 +120,7 @@ function Kpi({ block, f }: { block: Block<'kpi'>; f: Formatter }) {
       <p className="text-xs font-medium text-muted-foreground">{block.label}</p>
       <p className="mt-1 text-2xl font-semibold tabular-nums">{f.value(block.value, format)}</p>
       {delta !== null && delta !== undefined && (
-        <p className={cn('mt-0.5 text-xs tabular-nums', good ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400')}>
+        <p className={cn('mt-0.5 text-xs tabular-nums', good ? 'text-amount-positive' : 'text-amount-negative')}>
           {delta >= 0 ? '+' : ''}{f.value(delta, block.delta_format ?? format)}
         </p>
       )}
@@ -168,7 +169,7 @@ function CartesianView({ block, f }: { block: Block<'chart'>; f: Formatter }) {
           return f.value(Number(v), block.series[s]?.axis === 'right' ? rightFormat : format)
         }}
       />
-      {block.series.length > 1 && <Legend wrapperStyle={{ fontSize: 12 }} />}
+      {block.series.length > 1 && <Legend wrapperStyle={{ fontSize: '0.75rem' }} />}
       {(block.references ?? []).map((ref, i) => (
         <ReferenceLine
           key={`ref-${i}`}
@@ -176,7 +177,7 @@ function CartesianView({ block, f }: { block: Block<'chart'>; f: Formatter }) {
           {...(ref.y != null ? { y: ref.y } : { x: f.xLabel(ref.x as string | number, block.x_format) })}
           stroke={ref.color ?? 'var(--muted-foreground)'}
           strokeDasharray="4 4"
-          label={ref.label ? { value: ref.label, position: 'insideTopRight', fontSize: 11, fill: 'var(--muted-foreground)' } : undefined}
+          label={ref.label ? { value: ref.label, position: 'insideTopRight', fontSize: '0.75rem', fill: 'var(--muted-foreground)' } : undefined}
         />
       ))}
       {block.series.flatMap((series, s) => {
@@ -232,7 +233,7 @@ function ChartView({ block, f }: { block: Block<'chart'>; f: Formatter }) {
           ))}
         </Pie>
         <Tooltip contentStyle={tooltipStyle} formatter={(v) => f.value(Number(v), format)} />
-        <Legend wrapperStyle={{ fontSize: 12 }} />
+        <Legend wrapperStyle={{ fontSize: '0.75rem' }} />
       </PieChart>
     )
   } else if (block.chart === 'horizontal_bar') {
@@ -248,7 +249,7 @@ function ChartView({ block, f }: { block: Block<'chart'>; f: Formatter }) {
         <XAxis type="number" tick={axis} stroke="var(--muted-foreground)" tickFormatter={(v) => f.compact(Number(v), format)} />
         <YAxis type="category" dataKey="x" width={120} tick={axis} stroke="var(--muted-foreground)" />
         <Tooltip contentStyle={tooltipStyle} cursor={{ fill: 'var(--muted)' }} formatter={(v) => f.value(Number(v), format)} />
-        {!single && <Legend wrapperStyle={{ fontSize: 12 }} />}
+        {!single && <Legend wrapperStyle={{ fontSize: '0.75rem' }} />}
         {block.series.map((series, s) => {
           const fill = series.color ?? PALETTE[s % PALETTE.length]
           return (
@@ -269,7 +270,7 @@ function ChartView({ block, f }: { block: Block<'chart'>; f: Formatter }) {
         <XAxis dataKey="x" type="number" tick={axis} stroke="var(--muted-foreground)" />
         <YAxis dataKey="y" width={64} tick={axis} stroke="var(--muted-foreground)" tickFormatter={(v) => f.compact(Number(v), format)} />
         <Tooltip contentStyle={tooltipStyle} formatter={(v) => f.value(Number(v), format)} />
-        {block.series.length > 1 && <Legend wrapperStyle={{ fontSize: 12 }} />}
+        {block.series.length > 1 && <Legend wrapperStyle={{ fontSize: '0.75rem' }} />}
         {block.series.map((series, s) => (
           <Scatter key={s} name={series.name} fill={series.color ?? PALETTE[s % PALETTE.length]}
             data={block.x.map((x, i) => ({ x: Number(x), y: series.values[i] })).filter((p) => p.y !== null)} />
@@ -292,7 +293,7 @@ function Heatmap({ block, f }: { block: Block<'heatmap'>; f: Formatter }) {
   const base = block.color ?? 'var(--chart-1)'
   return (
     <div className="overflow-x-auto">
-      <table className="w-full border-separate border-spacing-1 text-[11px]" aria-label={block.title ?? undefined}>
+      <table className="w-full border-separate border-spacing-1 text-xs" aria-label={block.title ?? undefined}>
         <thead>
           <tr>
             <th><span className="sr-only">{block.title ?? ''}</span></th>
@@ -342,7 +343,7 @@ function TreemapCell({ x = 0, y = 0, width = 0, height = 0, name, fill, depth, v
     <g>
       <rect x={x} y={y} width={width} height={height} fill={fill} stroke="var(--card)" strokeWidth={2} rx={4} />
       {width > 60 && height > 28 && (
-        <text x={x + 6} y={y + 16} fontSize={11} fill="white">
+        <text x={x + 6} y={y + 16} fontSize={'0.75rem'} fill="white">
           <tspan>{name}</tspan>
           {height > 40 && <tspan x={x + 6} dy={14} opacity={0.85}>{f.value(value ?? 0, format)}</tspan>}
         </text>
@@ -385,7 +386,7 @@ function SankeyNode({ x = 0, y = 0, width = 0, height = 0, index = 0, payload, f
   return (
     <g>
       <rect x={x} y={y} width={width} height={height} fill={PALETTE[index % PALETTE.length]} rx={2} />
-      <text x={x + width + 6} y={y + height / 2} dy={4} fontSize={11} fill="var(--foreground)">
+      <text x={x + width + 6} y={y + height / 2} dy={4} fontSize={'0.75rem'} fill="var(--foreground)">
         {payload?.name} · {f.value(payload?.value ?? 0, format)}
       </text>
     </g>
@@ -535,8 +536,7 @@ function Table({ block, f }: { block: Block<'table'>; f: Formatter }) {
                   return (
                     <td key={column.key}
                       className={cn('relative py-2 pe-3 last:pe-0', numeric(column.format) ? 'text-end tabular-nums' : 'text-start',
-                        column.signed && n !== null && n < 0 && 'text-rose-600 dark:text-rose-400',
-                        column.signed && n !== null && n > 0 && 'text-emerald-600 dark:text-emerald-400')}>
+                        column.signed && amountClass(n))}>
                       {column.bar && n !== null && max > 0 && (
                         <span aria-hidden className="absolute inset-y-1.5 end-0 rounded bg-primary/10" style={{ width: `${(Math.abs(n) / max) * 100}%` }} />
                       )}
@@ -551,7 +551,8 @@ function Table({ block, f }: { block: Block<'table'>; f: Formatter }) {
             <tfoot>
               <tr className="border-t font-semibold">
                 {block.columns.map((column, c) => (
-                  <td key={column.key} className={cn('py-2 pe-3 last:pe-0', numeric(column.format) ? 'text-end tabular-nums' : 'text-start')}>
+                  <td key={column.key} className={cn('py-2 pe-3 last:pe-0', numeric(column.format) ? 'text-end tabular-nums' : 'text-start',
+                    column.total && column.signed && amountClass(block.rows.reduce((sum, row) => sum + (Number(row[column.key]) || 0), 0)))}>
                     {column.total
                       ? f.value(block.rows.reduce((sum, row) => sum + (Number(row[column.key]) || 0), 0), column.format)
                       : c === 0 ? t('reports.pluginReport.totalRow') : ''}

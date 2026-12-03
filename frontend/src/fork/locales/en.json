@@ -543,8 +543,14 @@
     },
     "hideIcons": "Hide icons",
     "colors": {
-      "teal": "Teal", "indigo": "Indigo", "violet": "Violet", "rose": "Rose",
-      "amber": "Amber", "emerald": "Emerald", "sky": "Sky blue", "slate": "Slate"
+      "teal": "Teal",
+      "indigo": "Indigo",
+      "violet": "Violet",
+      "rose": "Rose",
+      "amber": "Amber",
+      "emerald": "Emerald",
+      "sky": "Sky blue",
+      "slate": "Slate"
     }
   },
   "accountScope": {
@@ -931,6 +937,14 @@
       "keeps": "Your notes stay as they are; the tags are added at the end. A tag already in a note is not added twice.",
       "apply": "Add tags to {{count}}",
       "done": "{{count}} transactions updated"
+    }
+  },
+  "readability": {
+    "textSize": "Text size",
+    "size": {
+      "normal": "Normal",
+      "large": "Large",
+      "larger": "Larger"
     }
   }
 }

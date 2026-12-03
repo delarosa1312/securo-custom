@@ -87,7 +87,7 @@ export function ToolsSection({ agentId }: { agentId: string }) {
                       <div className="text-sm font-medium flex items-center gap-2">
                         {tool.name}
                         {tool.is_proposal && (
-                          <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">
+                          <span className="text-xs uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">
                             {t('agents.tools.proposeBadge')}
                           </span>
                         )}

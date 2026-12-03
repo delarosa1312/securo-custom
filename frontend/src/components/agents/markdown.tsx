@@ -34,7 +34,7 @@ function _Markdown({ children, className }: Props) {
           ol: ({ children }: NodeProps) => <ol className="my-2 list-decimal ps-5 space-y-0.5">{children}</ol>,
           li: ({ children }: NodeProps) => <li className="marker:text-muted-foreground/70">{children}</li>,
           h1: ({ children }: NodeProps) => <h1 className="text-base font-bold mt-3 mb-1.5">{children}</h1>,
-          h2: ({ children }: NodeProps) => <h2 className="text-[15px] font-semibold mt-3 mb-1.5">{children}</h2>,
+          h2: ({ children }: NodeProps) => <h2 className="text-[0.9375rem] font-semibold mt-3 mb-1.5">{children}</h2>,
           h3: ({ children }: NodeProps) => <h3 className="text-sm font-semibold mt-2.5 mb-1">{children}</h3>,
           h4: ({ children }: NodeProps) => <h4 className="text-sm font-semibold mt-2 mb-1">{children}</h4>,
           strong: ({ children }: NodeProps) => <strong className="font-semibold">{children}</strong>,
@@ -94,7 +94,7 @@ function _Markdown({ children, className }: Props) {
             }
             return (
               <code
-                className="rounded border border-border/60 bg-background/60 px-1.5 py-0.5 text-[11.5px] font-mono"
+                className="rounded border border-border/60 bg-background/60 px-1.5 py-0.5 text-xs font-mono"
                 {...props}
               >
                 {children}
@@ -161,7 +161,7 @@ class ChartErrorBoundary extends Component<ChartBoundaryProps, ChartBoundaryStat
   render() {
     if (!this.state.hasError) return this.props.children
     return (
-      <pre className="my-3 rounded-md border border-border bg-muted/40 p-3 text-[11px] leading-snug font-mono overflow-x-auto whitespace-pre-wrap">
+      <pre className="my-3 rounded-md border border-border bg-muted/40 p-3 text-xs leading-snug font-mono overflow-x-auto whitespace-pre-wrap">
         {this.props.raw}
       </pre>
     )

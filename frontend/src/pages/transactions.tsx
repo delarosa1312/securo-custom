@@ -1339,7 +1339,7 @@ export default function TransactionsPage() {
           )}
         </span>
         {tx.is_shared && (
-          <p className="text-[10px] text-muted-foreground tabular-nums">
+          <p className="text-xs text-muted-foreground tabular-nums">
             {t('splitGroups.sharedRowParent', {
               total: formatCurrency(Math.abs(Number(tx.amount)), tx.currency, locale),
             })}
@@ -1347,7 +1347,7 @@ export default function TransactionsPage() {
         )}
         {!tx.is_shared && tx.viewer_share != null
           && Math.abs(Number(tx.viewer_share)) !== Math.abs(Number(tx.amount)) && (
-          <p className="text-[10px] text-muted-foreground tabular-nums">
+          <p className="text-xs text-muted-foreground tabular-nums">
             {t('splitGroups.ownerRowYourShare', {
               share: formatCurrency(Math.abs(Number(tx.viewer_share)), tx.currency, locale),
             })}
@@ -1358,7 +1358,7 @@ export default function TransactionsPage() {
             {tx.fx_fallback && (
               <span title={t('transactions.fxFallbackTooltip')}><AlertTriangle size={11} className="text-amber-500 shrink-0" /></span>
             )}
-            <span className="text-[10px] text-muted-foreground tabular-nums">
+            <span className="text-xs text-muted-foreground tabular-nums">
               {mask(formatCurrency(Math.abs(tx.amount_primary), userCurrency, locale))}
             </span>
           </div>
@@ -1402,7 +1402,7 @@ export default function TransactionsPage() {
             <p className="max-w-full text-sm font-semibold text-foreground truncate">{tx.description}</p>
             {tx.group_id && (
               <span
-                className="inline-flex max-w-full items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-violet-700 bg-violet-50 border border-violet-200 dark:bg-violet-950/40 dark:text-violet-300 dark:border-violet-900 px-1.5 py-0.5 rounded-full"
+                className="inline-flex max-w-full items-center gap-1 text-xs font-semibold uppercase tracking-wide text-violet-700 bg-violet-50 border border-violet-200 dark:bg-violet-950/40 dark:text-violet-300 dark:border-violet-900 px-1.5 py-0.5 rounded-full"
                 title={t('splitGroups.sharedRowTooltip')}
               >
                 <span className="truncate" title={groupBadgeLabel}>{groupBadgeLabel}</span>
@@ -1426,7 +1426,7 @@ export default function TransactionsPage() {
                 to="/rules?tab=queue"
                 onClick={(e) => e.stopPropagation()}
                 title={t('transactions.suggestionBadgeTooltip')}
-                className="inline-flex max-w-full items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-amber-700 bg-amber-50 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-900 px-1.5 py-0.5 rounded-full hover:bg-amber-100 dark:hover:bg-amber-950/70 transition-colors"
+                className="inline-flex max-w-full items-center gap-1 text-xs font-semibold uppercase tracking-wide text-amber-700 bg-amber-50 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-900 px-1.5 py-0.5 rounded-full hover:bg-amber-100 dark:hover:bg-amber-950/70 transition-colors"
               >
                 <HelpCircle className="h-3 w-3 shrink-0" />
                 <span className="truncate">{t('transactions.suggestionBadge')}</span>
@@ -1438,7 +1438,7 @@ export default function TransactionsPage() {
                 to={`/invoices/${link.invoice_id}`}
                 onClick={(e) => e.stopPropagation()}
                 title={t('transactions.invoiceBadgeTooltip')}
-                className="inline-flex max-w-full items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-emerald-700 bg-emerald-50 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900 px-1.5 py-0.5 rounded-full hover:bg-emerald-100 dark:hover:bg-emerald-950/70 transition-colors"
+                className="inline-flex max-w-full items-center gap-1 text-xs font-semibold uppercase tracking-wide text-emerald-700 bg-emerald-50 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900 px-1.5 py-0.5 rounded-full hover:bg-emerald-100 dark:hover:bg-emerald-950/70 transition-colors"
               >
                 <Receipt className="h-3 w-3 shrink-0" />
                 <span className="truncate">
@@ -1461,14 +1461,14 @@ export default function TransactionsPage() {
             {tx.is_read === false && !tx.is_shared && (
               <span
                 title={t('transactions.newBadgeTooltip')}
-                className="inline-flex shrink-0 items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-sky-700 bg-sky-50 border border-sky-200 px-1.5 py-0.5 rounded-full dark:text-sky-300 dark:bg-sky-500/15 dark:border-sky-500/30"
+                className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold uppercase tracking-wide text-sky-700 bg-sky-50 border border-sky-200 px-1.5 py-0.5 rounded-full dark:text-sky-300 dark:bg-sky-500/15 dark:border-sky-500/30"
               >
                 <span className="h-1.5 w-1.5 rounded-full bg-sky-500" aria-hidden="true" />
                 {t('transactions.newBadge')}
               </span>
             )}
             {isTransferTransaction(tx) && (
-              <span className="inline-flex max-w-full items-center gap-1 overflow-hidden text-[10px] font-semibold uppercase tracking-wide text-blue-600 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded-full">
+              <span className="inline-flex max-w-full items-center gap-1 overflow-hidden text-xs font-semibold uppercase tracking-wide text-blue-600 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded-full">
                 <ArrowLeftRight className="h-3 w-3 shrink-0" />
                 <span className="shrink-0">{t('transactions.transfer')}</span>
                 {tx.transfer_counterpart && (
@@ -1517,7 +1517,7 @@ export default function TransactionsPage() {
                 disabled={!canWrite || tx.is_shared || togglePaidMutation.isPending}
                 title={t('transactions.markPaidHint')}
                 aria-label={t('transactions.markPaid')}
-                className="inline-flex shrink-0 items-center gap-1 rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-400 dark:hover:bg-amber-500/20"
+                className="inline-flex shrink-0 items-center gap-1 rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-amber-700 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-400 dark:hover:bg-amber-500/20"
               >
                 <CircleDashed size={11} className="shrink-0" />
                 <span className="truncate">{t('transactions.unpaid')}</span>
@@ -1525,7 +1525,7 @@ export default function TransactionsPage() {
             )}
             {tx.recurring_transaction_id != null && (
               <span
-                className="inline-flex max-w-full items-center text-[10px] font-semibold uppercase tracking-wide text-primary bg-primary/5 border border-primary/10 px-1.5 py-0.5 rounded-full"
+                className="inline-flex max-w-full items-center text-xs font-semibold uppercase tracking-wide text-primary bg-primary/5 border border-primary/10 px-1.5 py-0.5 rounded-full"
                 title={t('transactions.recurringLinkedTooltip')}
               >
                 <span className="truncate">{t('transactions.recurringBadge')}</span>
@@ -1535,7 +1535,7 @@ export default function TransactionsPage() {
               <InstallmentBadge /* fork #26 */
                 tx={tx}
                 onOpenParcel={canWrite ? openTransaction : undefined}
-                className="inline-flex shrink-0 items-center text-[10px] font-bold tabular-nums text-amber-700 dark:text-amber-400 bg-amber-100 dark:bg-amber-500/20 border border-amber-200 dark:border-amber-500/30 px-1.5 py-0.5 rounded-full"
+                className="inline-flex shrink-0 items-center text-xs font-bold tabular-nums text-amber-700 dark:text-amber-400 bg-amber-100 dark:bg-amber-500/20 border border-amber-200 dark:border-amber-500/30 px-1.5 py-0.5 rounded-full"
                 title={tx.installment_total_amount != null
                   ? t('transactions.installmentTooltip', { count: tx.total_installments, total: tx.installment_total_amount })
                   : undefined}
@@ -1574,7 +1574,7 @@ export default function TransactionsPage() {
                   {noteTags.map((tag) => (
                     <span
                       key={tag}
-                      className="inline-block text-[11px] font-medium bg-primary/5 text-primary border border-primary/10 px-1.5 py-0 rounded-full leading-5 cursor-pointer hover:bg-primary/10 transition-colors"
+                      className="inline-block text-xs font-medium bg-primary/5 text-primary border border-primary/10 px-1.5 py-0 rounded-full leading-5 cursor-pointer hover:bg-primary/10 transition-colors"
                       onClick={(e) => { e.stopPropagation(); addTagFilter(tag) }}
                     >
                       {tag}
@@ -1658,7 +1658,7 @@ export default function TransactionsPage() {
                 {tags.map((tag) => (
                   <span
                     key={tag}
-                    className="inline-block text-[11px] font-medium bg-primary/5 text-primary border border-primary/10 px-1.5 py-0 rounded-full leading-5 cursor-pointer hover:bg-primary/10"
+                    className="inline-block text-xs font-medium bg-primary/5 text-primary border border-primary/10 px-1.5 py-0 rounded-full leading-5 cursor-pointer hover:bg-primary/10"
                     onClick={(e) => { e.stopPropagation(); addTagFilter(tag) }}
                   >
                     {tag}
@@ -1900,7 +1900,7 @@ export default function TransactionsPage() {
         </div>
       )}
       {isAccrual && (filterFrom || filterTo) && (
-        <div className="mb-4 flex items-start gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-[11px] text-muted-foreground">
+        <div className="mb-4 flex items-start gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
           <Info size={12} className="mt-0.5 shrink-0" />
           <span>{t('dashboard.accrualNote')}</span>
         </div>
@@ -2226,13 +2226,13 @@ export default function TransactionsPage() {
             <div className="flex items-center justify-between sm:hidden">
               <span className="flex items-baseline gap-1.5 text-xs">
                 <span className="text-muted-foreground">{t('transactions.summaryIncome')}</span>
-                <span className="text-sm font-semibold tabular-nums text-emerald-600">
+                <span className="text-sm font-semibold tabular-nums text-amount-positive">
                   {mask(formatCurrency(data.summary.income, data.summary.currency, locale))}
                 </span>
               </span>
               <span className="flex items-baseline gap-1.5 text-xs">
                 <span className="text-muted-foreground">{t('transactions.summaryExpenses')}</span>
-                <span className="text-sm font-semibold tabular-nums text-rose-500">
+                <span className="text-sm font-semibold tabular-nums text-amount-negative">
                   {mask(formatCurrency(data.summary.expense, data.summary.currency, locale))}
                 </span>
               </span>
@@ -2260,13 +2260,13 @@ export default function TransactionsPage() {
             )}
             <span className="hidden sm:flex items-baseline gap-1.5 text-xs">
               <span className="text-muted-foreground">{t('transactions.summaryIncome')}</span>
-              <span className="text-sm font-semibold tabular-nums text-emerald-600">
+              <span className="text-sm font-semibold tabular-nums text-amount-positive">
                 {mask(formatCurrency(data.summary.income, data.summary.currency, locale))}
               </span>
             </span>
             <span className="hidden sm:flex items-baseline gap-1.5 text-xs">
               <span className="text-muted-foreground">{t('transactions.summaryExpenses')}</span>
-              <span className="text-sm font-semibold tabular-nums text-rose-500">
+              <span className="text-sm font-semibold tabular-nums text-amount-negative">
                 {mask(formatCurrency(data.summary.expense, data.summary.currency, locale))}
               </span>
             </span>
@@ -2400,7 +2400,7 @@ export default function TransactionsPage() {
                 {selectedIds.size}
               </span>
               <div className="hidden sm:flex flex-col leading-tight">
-                <span className="text-[11px] font-medium text-muted-foreground">
+                <span className="text-xs font-medium text-muted-foreground">
                   {t('transactions.selected')}
                 </span>
                 <span

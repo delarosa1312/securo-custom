@@ -149,7 +149,7 @@ export default function InvoiceSchedulesPage() {
                 <p className="text-2xl font-semibold tracking-tight tabular-nums">
                   {money(row.monthly_recurring, row.currency)}
                 </p>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   {t('invoices.schedules.summary.activeCount', { count: row.active_count })}
                 </p>
               </div>
@@ -302,7 +302,7 @@ function Stat({
     <div>
       <p className="text-xs font-medium text-muted-foreground mb-0.5">{label}</p>
       <p className={cn('text-lg font-semibold tracking-tight tabular-nums', tone)}>{value}</p>
-      {hint && <p className="text-[11px] text-muted-foreground">{hint}</p>}
+      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
     </div>
   )
 }

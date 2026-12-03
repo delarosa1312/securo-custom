@@ -29,8 +29,10 @@ test('#145 full width toggle, transactions, panel, dashboard, rules', async ({ p
       await expect(toggle).toHaveAttribute('aria-pressed', String(defaultFull))
       await screenshot(page, `${size.width}-${name}-${defaultFull ? 'full' : 'box'}`)
       await setToggle(page, defaultFull ? 'box' : 'full')
-      expect(Math.round(await mainBox(page))).toBeLessThanOrEqual(defaultFull ? 1280 : size.width)
-      if (!defaultFull && size.width > 1500) expect(await mainBox(page)).toBeGreaterThan(1300)
+      // The box is 80rem, so it grows with the Text size setting (#146).
+      const boxPx = (80 * (await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize))))
+      expect(Math.round(await mainBox(page))).toBeLessThanOrEqual(defaultFull ? boxPx : size.width)
+      if (!defaultFull && size.width > 1500) expect(await mainBox(page)).toBeGreaterThan(boxPx + 20)
       await screenshot(page, `${size.width}-${name}-${defaultFull ? 'box' : 'full'}`)
       await setToggle(page, defaultFull ? 'full' : 'box') // leave the user as found
     }

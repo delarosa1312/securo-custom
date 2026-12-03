@@ -435,7 +435,7 @@ export default function RulesPage() {
                 <span className="inline-flex items-center gap-1.5">
                   {t('rules.tab.queue')}
                   {!!pending?.length && (
-                    <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-amber-500 text-white text-[10px] font-semibold tabular-nums">
+                    <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-amber-500 text-white text-xs font-semibold tabular-nums">
                       {pending.length}
                     </span>
                   )}
@@ -642,11 +642,11 @@ export default function RulesPage() {
                     <div className="flex items-center gap-2 mb-1">
                       <p className="text-sm font-semibold text-foreground">{rule.name}</p>
                       {!rule.is_active && (
-                        <span className="text-[10px] font-semibold bg-muted text-muted-foreground px-1.5 py-0 rounded-full">
+                        <span className="text-xs font-semibold bg-muted text-muted-foreground px-1.5 py-0 rounded-full">
                           {t('rules.inactive')}
                         </span>
                       )}
-                      <span className="text-[10px] font-semibold bg-muted text-muted-foreground px-1.5 py-0 rounded-full">
+                      <span className="text-xs font-semibold bg-muted text-muted-foreground px-1.5 py-0 rounded-full">
                         p:{rule.priority}
                       </span>
                     </div>

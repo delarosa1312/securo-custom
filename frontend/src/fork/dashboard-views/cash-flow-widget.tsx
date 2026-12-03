@@ -53,7 +53,7 @@ export function CashFlowWidget({ month, currency }: { month: string; currency: s
             <div className="h-48 min-h-0 flex-1">
               <ResponsiveContainer width="100%" height="100%">
                 <ComposedChart data={points} margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>
-                  <XAxis dataKey="day" tickLine={false} axisLine={false} tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }} interval="preserveStartEnd" />
+                  <XAxis dataKey="day" tickLine={false} axisLine={false} tick={{ fontSize: '0.75rem', fill: 'var(--muted-foreground)' }} interval="preserveStartEnd" />
                   <YAxis hide domain={['auto', 'auto']} />
                   <ReferenceLine y={0} stroke="var(--color-border)" />
                   {d.days.some((day) => day.date === d.today) && (
@@ -102,7 +102,7 @@ function DayTooltip({ active, payload, f }: {
           {moves.map((m, i) => (
             <li key={`${m.id ?? m.recurring_id}-${i}`} className="flex justify-between gap-3">
               <span className="truncate">{m.description}</span>
-              <span className={cn('shrink-0 tabular-nums', m.amount < 0 ? 'text-foreground' : 'text-emerald-600 dark:text-emerald-400')}>{f.money(m.amount)}</span>
+              <span className={cn('shrink-0 tabular-nums', m.amount < 0 ? 'text-foreground' : 'text-amount-positive')}>{f.money(m.amount)}</span>
             </li>
           ))}
           {day.movements.length > TOOLTIP_MOVES && (

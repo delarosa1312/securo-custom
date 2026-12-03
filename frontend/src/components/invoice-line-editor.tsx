@@ -32,7 +32,7 @@ import type { InvoiceLineInput } from '@/types'
 const BLANK: InvoiceLineInput = { description: '', quantity: '1', unit_price: '0' }
 
 /** Table header cell, matching the module's other tables. */
-const TH = 'text-[11px] font-medium text-muted-foreground pb-1.5'
+const TH = 'text-xs font-medium text-muted-foreground pb-1.5'
 
 function lineAmount(line: InvoiceLineInput): number {
   const quantity = Number(line.quantity)
@@ -191,7 +191,7 @@ export function InvoiceLineEditor({
                     of the two fields beside it, and a place to type it
                     would be a place for it to disagree with them. */}
                 <div className="text-end">
-                  <span className="sm:hidden text-[11px] text-muted-foreground block">
+                  <span className="sm:hidden text-xs text-muted-foreground block">
                     {t('invoices.column.amount')}
                   </span>
                   <span
@@ -220,7 +220,7 @@ export function InvoiceLineEditor({
                     asked. On its own row so the columns above stay put. */}
                 {showTax && (
                   <div className="col-span-2 sm:col-span-6 flex items-center gap-2 pt-1">
-                    <span className="text-[11px] text-muted-foreground">
+                    <span className="text-xs text-muted-foreground">
                       {t('invoices.field.taxRate')}
                     </span>
                     <Input
@@ -260,7 +260,7 @@ export function InvoiceLineEditor({
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <span className="sm:hidden text-[11px] text-muted-foreground block mb-0.5">{label}</span>
+      <span className="sm:hidden text-xs text-muted-foreground block mb-0.5">{label}</span>
       {children}
     </div>
   )

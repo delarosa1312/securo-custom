@@ -64,7 +64,7 @@ function Figure({
       >
         {value}
       </p>
-      <p className="text-[11px] text-muted-foreground mt-1 truncate">{caption}</p>
+      <p className="text-xs text-muted-foreground mt-1 truncate">{caption}</p>
     </div>
   )
 }
@@ -153,7 +153,7 @@ function PromiseLine({
       <p className="text-sm font-medium text-foreground flex items-center gap-2">
         {name ?? t('reconciliation.pair.draftInvoice')}
         {invoice.state === 'overdue' && (
-          <span className="text-[10px] font-semibold uppercase tracking-wide text-rose-600 dark:text-rose-400">
+          <span className="text-xs font-semibold uppercase tracking-wide text-rose-600 dark:text-rose-400">
             {t('invoices.state.overdue', 'overdue')}
           </span>
         )}
@@ -298,7 +298,7 @@ export function ReconciliationPair({
           boxes inside a row inside a card. */}
       <div className="mt-4 grid gap-4 sm:grid-cols-2 sm:divide-x divide-border">
         <div className="space-y-2 sm:pe-5">
-          <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
+          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
             {t(isTransfer ? 'reconciliation.pair.otherLeg' : 'reconciliation.pair.owed')}
           </p>
           {sides.map((side) => (
@@ -313,7 +313,7 @@ export function ReconciliationPair({
         </div>
 
         <div className="space-y-2 sm:ps-5">
-          <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
+          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
             {t(isTransfer ? 'reconciliation.pair.thisLeg' : 'reconciliation.pair.arrived')}
           </p>
           {transaction ? (

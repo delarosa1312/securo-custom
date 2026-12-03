@@ -120,7 +120,7 @@ function KpiCard({
         aria-expanded={open}
       >
         <div className="flex items-center justify-between">
-          <p className="text-[10px] sm:text-xs font-medium text-muted-foreground uppercase tracking-wide">
+          <p className="text-xs sm:text-xs font-medium text-muted-foreground uppercase tracking-wide">
             {label}
           </p>
           <div className="flex items-center gap-1 text-muted-foreground">
@@ -602,14 +602,14 @@ export default function GroupDetailPage() {
               <BarChart data={monthlyData}>
                 <XAxis
                   dataKey="month"
-                  tick={{ fontSize: 11 }}
+                  tick={{ fontSize: '0.75rem' }}
                   axisLine={false}
                   tickLine={false}
                 />
                 <Tooltip
                   cursor={{ fill: 'var(--muted)' }}
                   contentStyle={{
-                    fontSize: 12,
+                    fontSize: '0.75rem',
                     borderRadius: 8,
                     border: '1px solid var(--border)',
                     background: 'var(--card)',

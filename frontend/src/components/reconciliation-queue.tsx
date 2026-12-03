@@ -55,7 +55,7 @@ function KindBadge({ kind }: { kind: ReconciliationSuggestion['expectation_kind'
   return (
     <span
       className={cn(
-        'shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded-full',
+        'shrink-0 text-xs font-semibold px-1.5 py-0.5 rounded-full',
         tone,
       )}
     >
@@ -110,8 +110,8 @@ function Evidence({ suggestion }: { suggestion: ReconciliationSuggestion }) {
           key={claim.label}
           className={
             claim.good
-              ? 'text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
-              : 'text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground'
+              ? 'text-xs font-medium px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
+              : 'text-xs font-medium px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground'
           }
         >
           {claim.label}
@@ -162,7 +162,7 @@ export function ReconciliationQueue({ canWrite }: { canWrite: boolean }) {
         <p className="text-sm font-semibold text-foreground">
           {t('reconciliation.queue.title')}
           {suggestions.length > 0 && (
-            <span className="ms-2 text-[10px] font-semibold bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300 px-1.5 py-0.5 rounded-full">
+            <span className="ms-2 text-xs font-semibold bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300 px-1.5 py-0.5 rounded-full">
               {suggestions.length}
             </span>
           )}

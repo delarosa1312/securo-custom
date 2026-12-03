@@ -234,7 +234,7 @@ export function GlobalChatPanel({ open, onOpenChange, initialMessage, onInitialM
                           />
                           <span>{a.name}</span>
                           {a.is_default && (
-                            <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-200/70 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">
+                            <span className="text-xs uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-200/70 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">
                               {t('agents.defaultBadge', 'Default')}
                             </span>
                           )}
@@ -254,7 +254,7 @@ export function GlobalChatPanel({ open, onOpenChange, initialMessage, onInitialM
                     {activeAgent?.name ?? t('agents.globalChat.title')}
                   </span>
                   {activeAgent?.is_default && (
-                    <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-200/70 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200 shrink-0">
+                    <span className="text-xs uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-200/70 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200 shrink-0">
                       {t('agents.defaultBadge', 'Default')}
                     </span>
                   )}
@@ -434,7 +434,7 @@ function ConversationRow({
         <span className="text-sm font-medium truncate">
           {conv.title || 'Untitled'}
         </span>
-        <span className="text-[11px] text-muted-foreground shrink-0 tabular-nums">
+        <span className="text-xs text-muted-foreground shrink-0 tabular-nums">
           {formatRelative(conv.updated_at)}
         </span>
       </div>

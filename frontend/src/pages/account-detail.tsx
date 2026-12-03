@@ -53,6 +53,7 @@ import {
 } from 'recharts'
 import { InstallmentBadge } from '@/fork/installment-series/installment-badge' // fork #26
 import { provisionDescription } from '@/fork/recurring-provision/projected-description' // fork #99
+import { amountClass } from '@/fork/readability/amount-color' // fork #146
 
 // Rows per "Show more" on a non-credit-card account. Balances come from the
 // server, so they hold whatever has been loaded (#1202).
@@ -1005,7 +1006,7 @@ export default function AccountDetailPage() {
                 return (
                   <>
                     <span className="text-muted-foreground text-xs">·</span>
-                    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${cfg.bg} ${cfg.text}`}>
+                    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold ${cfg.bg} ${cfg.text}`}>
                       {cfg.label}
                     </span>
                   </>
@@ -1018,7 +1019,7 @@ export default function AccountDetailPage() {
                     type="button"
                     onClick={() => setCcSettingsOpen(true)}
                     title={t('accounts.cycleMissingHint')}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-400 hover:bg-amber-200 dark:hover:bg-amber-500/30 transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-400 hover:bg-amber-200 dark:hover:bg-amber-500/30 transition-colors cursor-pointer"
                   >
                     <HelpCircle className="h-3 w-3" />
                     {t('accounts.cycleMissing')}
@@ -1233,10 +1234,10 @@ export default function AccountDetailPage() {
                         />
                       )}
                     </div>
-                    <p className={`text-[10px] sm:text-xs font-medium capitalize ${isCurrent ? 'text-rose-700 dark:text-rose-400' : 'text-muted-foreground'}`}>
+                    <p className={`text-xs sm:text-xs font-medium capitalize ${isCurrent ? 'text-rose-700 dark:text-rose-400' : 'text-muted-foreground'}`}>
                       {label}
                     </p>
-                    <p className={`text-[10px] sm:text-xs font-semibold tabular-nums ${isCurrent ? 'text-foreground' : 'text-muted-foreground'}`}>
+                    <p className={`text-xs sm:text-xs font-semibold tabular-nums ${isCurrent ? 'text-foreground' : 'text-muted-foreground'}`}>
                       {c.loading ? '—' : mask(formatCurrency(c.total, account.currency, locale))}
                     </p>
                   </button>
@@ -1313,40 +1314,40 @@ export default function AccountDetailPage() {
         return (
           <div className="grid grid-cols-3 gap-2 sm:gap-4 mb-6">
             <div className="bg-card rounded-xl border border-border shadow-sm p-3 sm:p-4 overflow-hidden">
-              <p className="text-[10px] sm:text-xs font-medium text-muted-foreground mb-1 truncate">
+              <p className="text-xs sm:text-xs font-medium text-muted-foreground mb-1 truncate">
                 {t('accounts.cycleBillTotal')}
               </p>
               <p className="text-[length:clamp(0.7rem,3.5vw,1.25rem)] sm:text-2xl font-bold tabular-nums text-foreground">
                 {mask(formatCurrency(billTotal, displayCurrency, locale))}
               </p>
               {deltaPct != null && prevCycleLabel && (
-                <p className={`text-[10px] sm:text-xs font-medium mt-0.5 tabular-nums ${deltaPct > 0 ? 'text-rose-500' : 'text-emerald-600'}`}>
+                <p className={`text-xs sm:text-xs font-medium mt-0.5 tabular-nums ${deltaPct > 0 ? 'text-amount-negative' : 'text-amount-positive'}`}>
                   {deltaPct > 0 ? '+' : ''}{deltaPct.toFixed(0)}% <span className="text-muted-foreground font-normal">vs {prevCycleLabel}</span>
                 </p>
               )}
             </div>
             <div className="bg-card rounded-xl border border-border shadow-sm p-3 sm:p-4 overflow-hidden">
-              <p className="text-[10px] sm:text-xs font-medium text-muted-foreground mb-1 flex items-center gap-1 truncate">
+              <p className="text-xs sm:text-xs font-medium text-muted-foreground mb-1 flex items-center gap-1 truncate">
                 {t('accounts.availableCredit')}
-                <span className="inline-flex items-center px-1 py-0 rounded text-[8px] sm:text-[9px] font-bold uppercase tracking-wide bg-muted text-muted-foreground shrink-0">
+                <span className="inline-flex items-center px-1 py-0 rounded text-xs sm:text-xs font-bold uppercase tracking-wide bg-muted text-muted-foreground shrink-0">
                   {t('accounts.currentTag')}
                 </span>
               </p>
-              <p className="text-[length:clamp(0.7rem,3.5vw,1.25rem)] sm:text-2xl font-bold tabular-nums text-emerald-600">
+              <p className="text-[length:clamp(0.7rem,3.5vw,1.25rem)] sm:text-2xl font-bold tabular-nums text-amount-positive">
                 {account.available_credit != null
                   ? mask(formatCurrency(Number(account.available_credit), account.currency, locale))
                   : '—'}
               </p>
             </div>
             <div className="bg-card rounded-xl border border-border shadow-sm p-3 sm:p-4 overflow-hidden">
-              <p className="text-[10px] sm:text-xs font-medium text-muted-foreground mb-1 truncate">
+              <p className="text-xs sm:text-xs font-medium text-muted-foreground mb-1 truncate">
                 {t('accounts.dueDate')}
               </p>
               <p className="text-[length:clamp(0.7rem,3.5vw,1.25rem)] sm:text-2xl font-bold tabular-nums text-foreground">
                 {cycleDueDate ? formatFriendlyDate(cycleDueDate, dateLocale) : '—'}
               </p>
               {dueSubtitle && (
-                <p className={`text-[10px] sm:text-xs font-medium mt-0.5 ${dueSubtitleClass}`}>
+                <p className={`text-xs sm:text-xs font-medium mt-0.5 ${dueSubtitleClass}`}>
                   {dueSubtitle}
                 </p>
               )}
@@ -1356,18 +1357,18 @@ export default function AccountDetailPage() {
       })() : (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-4 mb-6">
           <div className="bg-card rounded-xl border border-border shadow-sm p-3 sm:p-4 overflow-hidden">
-            <p className="text-[10px] sm:text-xs font-medium text-muted-foreground mb-1 truncate">
+            <p className="text-xs sm:text-xs font-medium text-muted-foreground mb-1 truncate">
               {t('accounts.currentBalance')}
             </p>
-            <p className={`text-[length:clamp(0.7rem,3.5vw,1.25rem)] sm:text-2xl font-bold tabular-nums ${(summary?.current_balance ?? 0) < 0 ? 'text-rose-500' : 'text-emerald-600'}`}>
+            <p className={`text-[length:clamp(0.7rem,3.5vw,1.25rem)] sm:text-2xl font-bold tabular-nums ${amountClass(summary?.current_balance ?? 0, { neutral: 'text-foreground' })}`}>
               {mask(formatCurrency(totalBalance, displayCurrency, locale))}
             </p>
           </div>
           <div className="bg-card rounded-xl border border-border shadow-sm p-3 sm:p-4 overflow-hidden">
-            <p className="text-[10px] sm:text-xs font-medium text-muted-foreground mb-1 truncate">
+            <p className="text-xs sm:text-xs font-medium text-muted-foreground mb-1 truncate">
               {t('accounts.projectedBalance', 'Projected balance')}
             </p>
-            <p className={`text-[length:clamp(0.7rem,3.5vw,1.25rem)] sm:text-2xl font-bold tabular-nums ${projectedBalance < 0 ? 'text-rose-500' : 'text-emerald-600'}`}>
+            <p className={`text-[length:clamp(0.7rem,3.5vw,1.25rem)] sm:text-2xl font-bold tabular-nums ${amountClass(projectedBalance, { neutral: 'text-foreground' })}`}>
               {mask(formatCurrency(projectedBalance, displayCurrency, locale))}
             </p>
             {/* Naming the gap keeps the two cards from reading as a
@@ -1375,33 +1376,33 @@ export default function AccountDetailPage() {
                 money that has not settled yet. Same "label: value" shape as
                 the projected income/expense sub-lines beside it. */}
             {Math.abs(projectedBalance - totalBalance) > 0.005 && (
-              <p className="text-[10px] sm:text-xs text-muted-foreground truncate">
+              <p className="text-xs sm:text-xs text-muted-foreground truncate">
                 {t('accounts.notSettled')}: {mask(formatCurrency(Math.abs(projectedBalance - totalBalance), displayCurrency, locale))}
               </p>
             )}
           </div>
           <div className="bg-card rounded-xl border border-border shadow-sm p-3 sm:p-4 overflow-hidden">
-            <p className="text-[10px] sm:text-xs font-medium text-muted-foreground mb-1 truncate">
+            <p className="text-xs sm:text-xs font-medium text-muted-foreground mb-1 truncate">
               {t('accounts.income')}
             </p>
-            <p className="text-[length:clamp(0.7rem,3.5vw,1.25rem)] sm:text-2xl font-bold tabular-nums text-emerald-600">
+            <p className="text-[length:clamp(0.7rem,3.5vw,1.25rem)] sm:text-2xl font-bold tabular-nums text-amount-positive">
               {mask(formatCurrency(actualIncome, displayCurrency, locale))}
             </p>
             {hasProjectedIncome && (
-              <p className="text-[10px] sm:text-xs text-muted-foreground truncate">
+              <p className="text-xs sm:text-xs text-muted-foreground truncate">
                 {t('accounts.projectedIncome')}: {mask(formatCurrency(projectedIncome, displayCurrency, locale))}
               </p>
             )}
           </div>
           <div className="bg-card rounded-xl border border-border shadow-sm p-3 sm:p-4 overflow-hidden">
-            <p className="text-[10px] sm:text-xs font-medium text-muted-foreground mb-1 truncate">
+            <p className="text-xs sm:text-xs font-medium text-muted-foreground mb-1 truncate">
               {t('accounts.expenses')}
             </p>
-            <p className="text-[length:clamp(0.7rem,3.5vw,1.25rem)] sm:text-2xl font-bold tabular-nums text-rose-500">
+            <p className="text-[length:clamp(0.7rem,3.5vw,1.25rem)] sm:text-2xl font-bold tabular-nums text-amount-negative">
               {mask(formatCurrency(actualExpenses, displayCurrency, locale))}
             </p>
             {hasProjectedExpenses && (
-              <p className="text-[10px] sm:text-xs text-muted-foreground truncate">
+              <p className="text-xs sm:text-xs text-muted-foreground truncate">
                 {t('accounts.projectedExpenses')}: {mask(formatCurrency(projectedExpenses, displayCurrency, locale))}
               </p>
             )}
@@ -1414,7 +1415,7 @@ export default function AccountDetailPage() {
           <p className="text-sm font-semibold text-foreground mb-1">
             {t('accounts.reservedBalances')}
           </p>
-          <p className="text-[10px] sm:text-xs text-muted-foreground mb-3">
+          <p className="text-xs sm:text-xs text-muted-foreground mb-3">
             {t('accounts.reservedBalancesHint')}
           </p>
           <ul className="space-y-2">
@@ -1458,17 +1459,17 @@ export default function AccountDetailPage() {
             <div className="flex items-center justify-between mb-3">
               <div className="flex items-center gap-2">
                 {account.card_brand && (
-                  <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-foreground/5 text-foreground text-[10px] sm:text-xs font-bold tracking-wide uppercase">
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-foreground/5 text-foreground text-xs sm:text-xs font-bold tracking-wide uppercase">
                     {account.card_brand}
                   </span>
                 )}
                 {account.card_level && (
-                  <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-400 text-[10px] sm:text-xs font-bold tracking-wide uppercase">
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-400 text-xs sm:text-xs font-bold tracking-wide uppercase">
                     {account.card_level}
                   </span>
                 )}
                 {!account.card_brand && !account.card_level && (
-                  <p className="text-[10px] sm:text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                  <p className="text-xs sm:text-xs font-medium text-muted-foreground uppercase tracking-wide">
                     {t('accounts.typeCreditCard')}
                   </p>
                 )}
@@ -1487,10 +1488,10 @@ export default function AccountDetailPage() {
             {limit != null && pct != null && rawPct != null && (
               <>
                 <div className="flex items-baseline justify-between mb-2">
-                  <p className="text-[10px] sm:text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                  <p className="text-xs sm:text-xs font-medium text-muted-foreground uppercase tracking-wide">
                     {t('accounts.utilization')}
                   </p>
-                  <p className={`text-sm font-bold tabular-nums ${rawPct >= 100 ? 'text-rose-500' : 'text-foreground'}`}>{rawPct.toFixed(1)}%</p>
+                  <p className={`text-sm font-bold tabular-nums ${rawPct >= 100 ? 'text-amount-negative' : 'text-foreground'}`}>{rawPct.toFixed(1)}%</p>
                 </div>
                 <div className="h-2 bg-muted/60 rounded-full overflow-hidden mb-2">
                   <div
@@ -1507,7 +1508,7 @@ export default function AccountDetailPage() {
             )}
             <div className="grid grid-cols-2 gap-3 pt-3 border-t border-border">
               <div>
-                <p className="text-[10px] sm:text-xs font-medium text-muted-foreground mb-0.5">
+                <p className="text-xs sm:text-xs font-medium text-muted-foreground mb-0.5">
                   {t('accounts.creditLimit')}
                 </p>
                 <p className="text-sm sm:text-base font-semibold tabular-nums text-foreground">
@@ -1519,7 +1520,7 @@ export default function AccountDetailPage() {
                     bill's due_date + account.statement_close_day (handles
                     dynamic close days). For cycle-math cycles, filterTo is
                     the day before the close, so close = filterTo + 1. */}
-                <p className="text-[10px] sm:text-xs font-medium text-muted-foreground mb-0.5">
+                <p className="text-xs sm:text-xs font-medium text-muted-foreground mb-0.5">
                   {t('accounts.statementCloseDay')}
                 </p>
                 <p className="text-sm sm:text-base font-semibold tabular-nums text-foreground">
@@ -1620,7 +1621,7 @@ export default function AccountDetailPage() {
                 </defs>
                 <XAxis
                   dataKey="label"
-                  tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
+                  tick={{ fontSize: '0.75rem', fill: 'var(--muted-foreground)' }}
                   axisLine={false}
                   tickLine={false}
                   interval="preserveStartEnd"
@@ -1632,7 +1633,7 @@ export default function AccountDetailPage() {
                     if (v === 0) return '0'
                     return formatCompactCurrency(v, displayCurrency, locale)
                   }}
-                  tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
+                  tick={{ fontSize: '0.75rem', fill: 'var(--muted-foreground)' }}
                   axisLine={false}
                   tickLine={false}
                   width={64}
@@ -1654,7 +1655,7 @@ export default function AccountDetailPage() {
                     border: '1px solid var(--border)',
                     borderRadius: '0.75rem',
                     boxShadow: '0 4px 12px rgba(0,0,0,0.08)',
-                    fontSize: '12px',
+                    fontSize: '0.75rem',
                   }}
                 />
                 <Area
@@ -1789,7 +1790,7 @@ export default function AccountDetailPage() {
                             )}
                             {tx.recurring_transaction_id != null && !isVirtual && (
                               <span
-                                className="text-[10px] font-semibold uppercase tracking-wide text-primary bg-primary/5 border border-primary/10 px-1.5 py-0.5 rounded-full shrink-0"
+                                className="text-xs font-semibold uppercase tracking-wide text-primary bg-primary/5 border border-primary/10 px-1.5 py-0.5 rounded-full shrink-0"
                                 title={t('transactions.recurringLinkedTooltip')}
                               >
                                 {t('transactions.recurringBadge')}
@@ -1799,7 +1800,7 @@ export default function AccountDetailPage() {
                               <InstallmentBadge /* fork #26 */
                                 tx={tx}
                                 onOpenParcel={canWrite ? (parcel) => { setEditingTx(parcel); setDialogOpen(true) } : undefined}
-                                className="ms-2 inline-flex items-center text-[10px] font-bold tabular-nums text-amber-700 dark:text-amber-400 bg-amber-100 dark:bg-amber-500/20 border border-amber-200 dark:border-amber-500/30 px-1.5 py-0.5 rounded-full"
+                                className="ms-2 inline-flex items-center text-xs font-bold tabular-nums text-amber-700 dark:text-amber-400 bg-amber-100 dark:bg-amber-500/20 border border-amber-200 dark:border-amber-500/30 px-1.5 py-0.5 rounded-full"
                                 title={tx.installment_total_amount != null
                                   ? t('transactions.installmentTooltip', { count: tx.total_installments, total: tx.installment_total_amount })
                                   : undefined}
@@ -1846,17 +1847,17 @@ export default function AccountDetailPage() {
                             <span className="text-muted-foreground">—</span>
                           )}
                         </td>
-                        <td className={`px-2 sm:px-4 py-3 text-end text-xs sm:text-sm font-semibold tabular-nums whitespace-nowrap ${tx.is_ignored ? 'text-gray-500' : tx.type === 'credit' ? 'text-emerald-600' : 'text-rose-500'}`}>
+                        <td className={`px-2 sm:px-4 py-3 text-end text-xs sm:text-sm font-semibold tabular-nums whitespace-nowrap ${tx.is_ignored ? 'text-gray-500' : tx.type === 'credit' ? 'text-amount-positive' : 'text-amount-negative'}`}>
                           <span dir="ltr">{mask(`${tx.is_ignored ? ' ' : tx.type === 'credit' ? '+' : '-'}${formatCurrency(Math.abs(Number(tx.amount)), tx.currency, locale)}`)}</span>
                           {tx.currency !== userCurrency && tx.amount_primary != null && (
-                            <span className="block text-[10px] text-muted-foreground tabular-nums">
+                            <span className="block text-xs text-muted-foreground tabular-nums">
                               {mask(formatCurrency(Math.abs(tx.amount_primary), userCurrency, locale))}
                             </span>
                           )}
                         </td>
                         {/* A card's column holds the balance, not cycle spend,
                             so debt is negative here like everywhere else (#920). */}
-                        <td className={`px-4 py-3 text-end tabular-nums text-sm hidden sm:table-cell whitespace-nowrap ${tx.runningBalance < 0 ? 'text-rose-500' : 'text-muted-foreground'}`}>
+                        <td className={`px-4 py-3 text-end tabular-nums text-sm hidden sm:table-cell whitespace-nowrap ${amountClass(tx.runningBalance, { neutral: 'text-muted-foreground' })}`}>
                           {mask(formatCurrency(tx.runningBalance, displayCurrency, locale))}
                         </td>
                       </tr>

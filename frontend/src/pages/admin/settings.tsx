@@ -374,13 +374,13 @@ export default function AdminSettingsPage() {
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-medium text-foreground truncate">{u.email}</span>
                     {isSelf(u) && (
-                      <span className="text-[10px] font-medium text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
+                      <span className="text-xs font-medium text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
                         {t('admin.users.you')}
                       </span>
                     )}
                     {u.pending_email && (
                       <span
-                        className="text-[10px] font-medium text-amber-600 bg-amber-500/10 px-1.5 py-0.5 rounded"
+                        className="text-xs font-medium text-amber-600 bg-amber-500/10 px-1.5 py-0.5 rounded"
                         title={t('admin.users.pendingEmail', { email: u.pending_email })}
                       >
                         {t('admin.users.pending')}
@@ -394,7 +394,7 @@ export default function AdminSettingsPage() {
 
                 <div className="flex items-center gap-2 shrink-0">
                   {!u.is_active && (
-                    <Badge variant="secondary" className="text-[10px] font-medium">
+                    <Badge variant="secondary" className="text-xs font-medium">
                       {t('admin.users.inactive')}
                     </Badge>
                   )}
@@ -445,7 +445,7 @@ export default function AdminSettingsPage() {
           <div className="p-5 grid grid-cols-1 md:grid-cols-2 gap-6">
             {/* Light Mode Colors */}
             <div className="space-y-3">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+              <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
                 {t('settings.lightMode')}
               </p>
               <div className="space-y-1.5">
@@ -465,7 +465,7 @@ export default function AdminSettingsPage() {
 
             {/* Dark Mode Colors */}
             <div className="space-y-3">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+              <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
                 {t('settings.darkMode')}
               </p>
               <div className="space-y-1.5">
@@ -706,16 +706,16 @@ export default function AdminSettingsPage() {
           }}>
             <div className="space-y-4 py-2">
               <div className="space-y-1.5">
-                <Label className="text-[13px]">{t('admin.users.email')}</Label>
+                <Label className="text-[0.8125rem]">{t('admin.users.email')}</Label>
                 <Input type="email" value={formEmail} onChange={(e) => setFormEmail(e.target.value)} required className="h-10 rounded-lg" placeholder="user@example.com" />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-[13px]">{t('auth.password')}</Label>
+                <Label className="text-[0.8125rem]">{t('auth.password')}</Label>
                 <Input type="password" value={formPassword} onChange={(e) => setFormPassword(e.target.value)} required minLength={8} className="h-10 rounded-lg" />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <Label className="text-[13px]">{t('setup.language')}</Label>
+                  <Label className="text-[0.8125rem]">{t('setup.language')}</Label>
                   <select
                     value={formLanguage}
                     onChange={(e) => setFormLanguage(e.target.value)}
@@ -727,7 +727,7 @@ export default function AdminSettingsPage() {
                   </select>
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="text-[13px]">{t('setup.currency')}</Label>
+                  <Label className="text-[0.8125rem]">{t('setup.currency')}</Label>
                   <Select value={formCurrency} onValueChange={setFormCurrency}>
                     <SelectTrigger className="h-10 rounded-lg w-full">
                       <SelectValue />
@@ -801,9 +801,9 @@ export default function AdminSettingsPage() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label className="text-[13px]">{t('admin.users.email')}</Label>
+                  <Label className="text-[0.8125rem]">{t('admin.users.email')}</Label>
                   <Input type="email" value={editEmail} onChange={(e) => setEditEmail(e.target.value)} required autoComplete="off" className="h-10 rounded-lg" />
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     {editEmail !== editUser.email
                       ? t('admin.users.emailPendingHint')
                       : editUser.pending_email
@@ -812,7 +812,7 @@ export default function AdminSettingsPage() {
                   </p>
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="text-[13px]">{t('admin.users.reason')}</Label>
+                  <Label className="text-[0.8125rem]">{t('admin.users.reason')}</Label>
                   <Input
                     value={editReason}
                     onChange={(e) => setEditReason(e.target.value)}
@@ -823,7 +823,7 @@ export default function AdminSettingsPage() {
                     autoComplete="off"
                     className="h-10 rounded-lg"
                   />
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     {t('admin.users.reasonHint')}
                   </p>
                 </div>
@@ -880,7 +880,7 @@ export default function AdminSettingsPage() {
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-1.5">
-            <Label className="text-[13px]">{t('admin.users.reason')}</Label>
+            <Label className="text-[0.8125rem]">{t('admin.users.reason')}</Label>
             <Input
               value={deleteReason}
               onChange={(e) => setDeleteReason(e.target.value)}
@@ -891,7 +891,7 @@ export default function AdminSettingsPage() {
               autoComplete="off"
               className="h-10 rounded-lg"
             />
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               {t('admin.users.reasonHint')}
             </p>
           </div>

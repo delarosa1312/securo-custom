@@ -94,6 +94,7 @@ import { InstallmentDeleteScopeDialog } from '@/fork/installments/delete-scope'
 import { useInstallmentDelete } from '@/fork/installments/use-installment-delete'
 import { InstallmentBadge } from '@/fork/installment-series/installment-badge' // fork #26
 import { provisionDescription } from '@/fork/recurring-provision/projected-description' // fork #99
+import { amountClass } from '@/fork/readability/amount-color' // fork #146
 
 function formatDate(dateStr: string, locale = 'pt-BR') {
   return new Date(dateStr + 'T00:00:00').toLocaleDateString(locale)
@@ -964,7 +965,7 @@ export default function DashboardPage() {
                   colour is left to mean direction (income, expenses) and
                   exception (a negative balance), so it still says something
                   when it does appear. */}
-              <p className={`text-3xl font-bold tabular-nums leading-tight ${availableBalance < 0 ? 'text-rose-500' : 'text-foreground'}`}>
+              <p className={`text-3xl font-bold tabular-nums leading-tight ${amountClass(availableBalance, { neutral: 'text-foreground' })}`}>
                 {mask(formatCurrency(availableBalance, primaryCurrency, locale))}
               </p>
               {/* Visible text, not a hover title, so touch users can read it. */}
@@ -987,7 +988,7 @@ export default function DashboardPage() {
                       <Link
                         key={acc.id}
                         to={`/accounts/${acc.id}`}
-                        className="group inline-flex items-center gap-1 text-[11px] ps-1 pe-2 py-0.5 rounded-full border border-border bg-background transition-transform duration-150 ease-out hover:scale-105 hover:border-foreground/25 focus:outline-none focus-visible:ring-ring/30 focus-visible:ring-[2px]"
+                        className="group inline-flex items-center gap-1 text-xs ps-1 pe-2 py-0.5 rounded-full border border-border bg-background transition-transform duration-150 ease-out hover:scale-105 hover:border-foreground/25 focus:outline-none focus-visible:ring-ring/30 focus-visible:ring-[2px]"
                       >
                         {/* The bank mark is what the eye actually sorts on in a
                             row of chips; the name is the confirmation. Falls
@@ -998,7 +999,7 @@ export default function DashboardPage() {
                             share a name, and the mask suffix is what tells them
                             apart in a row of chips. */}
                         <span className="text-muted-foreground group-hover:text-foreground transition-colors">{getAccountLabel(acc)}</span>
-                        <span className={`font-semibold tabular-nums ${bal < 0 ? 'text-rose-500' : 'text-foreground'}`}>
+                        <span className={`font-semibold tabular-nums ${amountClass(bal, { neutral: 'text-foreground' })}`}>
                           {mask(formatCurrency(bal, balCurrency, locale))}
                         </span>
                       </Link>
@@ -1052,7 +1053,7 @@ export default function DashboardPage() {
               <Skeleton className="h-6 w-20" />
             ) : (
               <>
-                <p className="text-xl font-bold tabular-nums text-emerald-600">
+                <p className="text-xl font-bold tabular-nums text-amount-positive">
                   {mask(ltrAmount(`+${formatCurrency(income, primaryCurrency, locale)}`))}
                 </p>
                 {Math.abs(projectedIncome - income) >= 0.01 && (
@@ -1081,7 +1082,7 @@ export default function DashboardPage() {
               <Skeleton className="h-6 w-20" />
             ) : (
               <>
-                <p className="text-xl font-bold tabular-nums text-rose-500">
+                <p className="text-xl font-bold tabular-nums text-amount-negative">
                   {mask(ltrAmount(`-${formatCurrency(expenses, primaryCurrency, locale)}`))}
                 </p>
                 {Math.abs(projectedExpenses - expenses) >= 0.01 && (
@@ -1101,7 +1102,7 @@ export default function DashboardPage() {
                 <TooltipTrigger asChild>
                   <button
                     type="button"
-                    className="inline-flex items-center justify-center w-3.5 h-3.5 rounded-full bg-muted text-muted-foreground hover:bg-primary hover:text-primary-foreground transition-colors text-[9px] font-bold leading-none"
+                    className="inline-flex items-center justify-center w-3.5 h-3.5 rounded-full bg-muted text-muted-foreground hover:bg-primary hover:text-primary-foreground transition-colors text-xs font-bold leading-none"
                   >
                     i
                   </button>
@@ -1144,7 +1145,7 @@ export default function DashboardPage() {
                       </div>
                     )}
                   </div>
-                  <FxRuleLine accountIds={acctIds} locale={locale} dateLocale={dateLocale} className="mt-1.5 pt-1.5 border-t border-background/20 text-[11px]" />
+                  <FxRuleLine accountIds={acctIds} locale={locale} dateLocale={dateLocale} className="mt-1.5 pt-1.5 border-t border-background/20 text-xs" />
                 </TooltipContent>
               </Tooltip>
             </p>
@@ -1155,7 +1156,7 @@ export default function DashboardPage() {
               <Skeleton className="h-6 w-24" />
             ) : (
               <>
-                <p className={`text-lg sm:text-xl font-bold tabular-nums ${totalBalance < 0 ? 'text-rose-500' : 'text-foreground'}`}>
+                <p className={`text-lg sm:text-xl font-bold tabular-nums ${amountClass(totalBalance, { neutral: 'text-foreground' })}`}>
                   {mask(formatCurrency(totalBalance, primaryCurrency, locale))}
                 </p>
                 {/* Visible text, not a hover title, so touch users can read it. */}
@@ -1179,7 +1180,7 @@ export default function DashboardPage() {
                 <p className={`text-xl font-bold tabular-nums ${savingsRateColor}`}>
                   {savingsRateDisplay}
                 </p>
-                <p className="text-[10px] text-muted-foreground mt-0.5">{t('dashboard.savingsRateCaption')}</p>
+                <p className="text-xs text-muted-foreground mt-0.5">{t('dashboard.savingsRateCaption')}</p>
               </>
             )}
           </div>
@@ -1286,7 +1287,7 @@ export default function DashboardPage() {
                             <div className="flex items-center gap-2 shrink-0">
                               <span className="text-sm font-bold tabular-nums text-foreground">{mask(formatCurrency(item.actual, userCurrency, locale))}</span>
                               {item.momPct !== null && (
-                                <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${item.momPct > 0 ? 'bg-rose-100 text-rose-600 dark:bg-rose-500/20 dark:text-rose-400' : item.momPct < 0 ? 'bg-emerald-100 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-400' : 'bg-muted text-muted-foreground'
+                                <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-bold tabular-nums ${item.momPct > 0 ? 'bg-rose-100 text-rose-600 dark:bg-rose-500/20 dark:text-rose-400' : item.momPct < 0 ? 'bg-emerald-100 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-400' : 'bg-muted text-muted-foreground'
                                   }`}>
                                   {item.momPct > 0 ? '\u2191' : item.momPct < 0 ? '\u2193' : '='}{Math.abs(item.momPct).toFixed(0)}%
                                 </span>
@@ -1326,7 +1327,7 @@ export default function DashboardPage() {
                         aria-label={comparisonMonths.length === 1
                           ? monthLabel(comparisonMonths[0], uiLocale)
                           : `${t('dashboard.compareMonths')} (${comparisonMonths.length})`}
-                        className="h-7 gap-1.5 px-2 text-[11px] font-medium"
+                        className="h-7 gap-1.5 px-2 text-xs font-medium"
                       >
                         <CalendarIcon className="size-3.5" />
                         {comparisonMonths.length === 1
@@ -1377,31 +1378,31 @@ export default function DashboardPage() {
               </div>
               {!balanceHistoryLoading && lastCurrentPoint && (
                 <div className="text-end">
-                  <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">{t('dashboard.balancePeriodVariation')}</p>
-                  <span className={`text-lg font-bold tabular-nums ${monthVariation >= 0 ? 'text-emerald-600' : 'text-rose-500'}`}>
+                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">{t('dashboard.balancePeriodVariation')}</p>
+                  <span className={`text-lg font-bold tabular-nums ${amountClass(monthVariation, { neutral: 'text-foreground' })}`}>
                     {mask(ltrAmount(`${monthVariation > 0 ? '+' : ''}${formatCurrency(monthVariation, userCurrency, locale)}`))}
                   </span>
                 </div>
               )}
             </div>
             <div className="flex items-center gap-3 mt-2">
-              <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+              <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
                 <span className="inline-block w-3 h-0.5 rounded-full bg-chart-income" />
                 {t('dashboard.balanceCurrentMonthLegend')}
               </span>
               {comparisonMonths.length === 1 ? (
-                <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
                   <span className="inline-block w-3 border-t-2 border-dashed border-chart-muted" />
                   {monthLabel(comparisonMonths[0], uiLocale)}
                 </span>
               ) : (
                 <>
-                  <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                  <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
                     <span className="inline-block w-3 h-0.5 rounded-full bg-chart-muted" />
                     {t('dashboard.balanceMedianLegend')}
                   </span>
                   {cumulativeData.some((point) => point.band !== null) && (
-                    <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                    <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
                       <span className="inline-block w-3 h-2 rounded-sm bg-chart-muted/25" />
                       {t('dashboard.balanceRangeLegend')}
                     </span>
@@ -1452,7 +1453,7 @@ export default function DashboardPage() {
                   </defs>
                   <XAxis
                     dataKey="day"
-                    tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
+                    tick={{ fontSize: '0.75rem', fill: 'var(--muted-foreground)' }}
                     axisLine={false}
                     tickLine={false}
                     interval={3}
@@ -1463,7 +1464,7 @@ export default function DashboardPage() {
                       if (v === 0) return '0'
                       return formatCompactCurrency(v, userCurrency, locale)
                     }}
-                    tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
+                    tick={{ fontSize: '0.75rem', fill: 'var(--muted-foreground)' }}
                     axisLine={false}
                     tickLine={false}
                     width={64}
@@ -1511,7 +1512,7 @@ export default function DashboardPage() {
                       border: '1px solid var(--border)',
                       borderRadius: '0.75rem',
                       boxShadow: '0 4px 12px rgba(0,0,0,0.08)',
-                      fontSize: '12px',
+                      fontSize: '0.75rem',
                     }}
                   />
                   <Area
@@ -1628,11 +1629,11 @@ export default function DashboardPage() {
                           style={{ width: `${Math.min(goal.percentage, 100)}%` }}
                         />
                       </div>
-                      <span className="text-[11px] font-bold tabular-nums text-muted-foreground shrink-0">
+                      <span className="text-xs font-bold tabular-nums text-muted-foreground shrink-0">
                         {goal.percentage.toFixed(0)}%
                       </span>
                     </div>
-                    <div className="flex items-center gap-3 mt-1 text-[11px] text-muted-foreground">
+                    <div className="flex items-center gap-3 mt-1 text-xs text-muted-foreground">
                       {goal.monthly_contribution != null && goal.monthly_contribution > 0 && (
                         <span className="tabular-nums">
                           {mask(formatCurrency(goal.monthly_contribution, goal.currency, locale))}{t('goals.perMonth')}
@@ -1729,9 +1730,9 @@ export default function DashboardPage() {
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5">
                             <p className="min-w-0 text-sm font-semibold text-foreground truncate leading-tight">{row.description}</p>
-                            {row.splitSource && <CategorySplitBadge tx={row.splitSource} compact className="shrink-0 text-[9px] px-1" />}
+                            {row.splitSource && <CategorySplitBadge tx={row.splitSource} compact className="shrink-0 text-xs px-1" />}
                             {row.groupId && (
-                              <span className="inline-flex items-center text-[9px] font-semibold uppercase tracking-wide text-violet-700 bg-violet-50 border border-violet-200 dark:bg-violet-950/40 dark:text-violet-300 dark:border-violet-900 px-1 py-0.5 rounded-full shrink-0">
+                              <span className="inline-flex items-center text-xs font-semibold uppercase tracking-wide text-violet-700 bg-violet-50 border border-violet-200 dark:bg-violet-950/40 dark:text-violet-300 dark:border-violet-900 px-1 py-0.5 rounded-full shrink-0">
                                 {row.isShared && row.parentOwnerName
                                   ? t('splitGroups.sharedShortBadgeAuthor', { author: row.parentOwnerName })
                                   : row.groupName ?? t('splitGroups.sharedShortBadge')}
@@ -1745,7 +1746,7 @@ export default function DashboardPage() {
                               <InstallmentBadge /* fork #26 */
                                 tx={row.txRef}
                                 onOpenParcel={openParcel}
-                                className="inline-flex items-center text-[9px] font-bold tabular-nums text-amber-700 dark:text-amber-400 bg-amber-100 dark:bg-amber-500/20 border border-amber-200 dark:border-amber-500/30 px-1 py-0.5 rounded-full shrink-0"
+                                className="inline-flex items-center text-xs font-bold tabular-nums text-amber-700 dark:text-amber-400 bg-amber-100 dark:bg-amber-500/20 border border-amber-200 dark:border-amber-500/30 px-1 py-0.5 rounded-full shrink-0"
                               />
                             )}
                             {row.showPendingBadge && (
@@ -1781,25 +1782,25 @@ export default function DashboardPage() {
 
                         {/* Amount */}
                         <div className="shrink-0 text-end">
-                          <span className={`text-sm font-bold tabular-nums ${row.isIgnored ? 'text-gray-500' : row.type === 'credit' ? 'text-emerald-600' : 'text-rose-500'}`}>
+                          <span className={`text-sm font-bold tabular-nums ${row.isIgnored ? 'text-gray-500' : row.type === 'credit' ? 'text-amount-positive' : 'text-amount-negative'}`}>
                             {mask(ltrAmount(`${row.isIgnored ? ' ' : row.type === 'credit' ? '+' : '\u2212'}${formatCurrency(Math.abs(row.amount), row.currency, locale)}`))}
                           </span>
                           {row.isShared && row.parentTotal != null && (
-                            <div className="text-[10px] text-muted-foreground tabular-nums mt-0.5">
+                            <div className="text-xs text-muted-foreground tabular-nums mt-0.5">
                               {t('splitGroups.sharedRowParent', {
                                 total: formatCurrency(Math.abs(row.parentTotal), row.currency, locale),
                               })}
                             </div>
                           )}
                           {!row.isShared && row.ownerShare != null && (
-                            <div className="text-[10px] text-muted-foreground tabular-nums mt-0.5">
+                            <div className="text-xs text-muted-foreground tabular-nums mt-0.5">
                               {t('splitGroups.ownerRowYourShare', {
                                 share: formatCurrency(Math.abs(row.ownerShare), row.currency, locale),
                               })}
                             </div>
                           )}
                           {!row.isShared && row.currency !== userCurrency && row.amountPrimary != null && (
-                            <div className="text-[10px] text-muted-foreground tabular-nums mt-0.5">
+                            <div className="text-xs text-muted-foreground tabular-nums mt-0.5">
                               {mask(formatCurrency(Math.abs(row.amountPrimary), userCurrency, locale))}
                             </div>
                           )}
@@ -1853,7 +1854,7 @@ export default function DashboardPage() {
                                   <p className="min-w-0 text-sm font-semibold text-foreground truncate">{row.description}</p>
                                   {row.splitSource && <CategorySplitBadge tx={row.splitSource} className="shrink-0" />}
                                   {row.groupId && (
-                                    <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-violet-100 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300 shrink-0 uppercase tracking-wide">
+                                    <span className="inline-flex items-center px-1.5 py-0.5 rounded text-xs font-semibold bg-violet-100 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300 shrink-0 uppercase tracking-wide">
                                       {row.isShared && row.parentOwnerName
                                         ? t('splitGroups.sharedShortBadgeAuthor', { author: row.parentOwnerName })
                                         : row.groupName ?? t('splitGroups.sharedShortBadge')}
@@ -1867,7 +1868,7 @@ export default function DashboardPage() {
                                     <InstallmentBadge /* fork #26 */
                                       tx={row.txRef}
                                       onOpenParcel={openParcel}
-                                      className="inline-flex items-center text-[10px] font-bold tabular-nums text-amber-700 dark:text-amber-400 bg-amber-100 dark:bg-amber-500/20 border border-amber-200 dark:border-amber-500/30 px-1.5 py-0.5 rounded-full shrink-0"
+                                      className="inline-flex items-center text-xs font-bold tabular-nums text-amber-700 dark:text-amber-400 bg-amber-100 dark:bg-amber-500/20 border border-amber-200 dark:border-amber-500/30 px-1.5 py-0.5 rounded-full shrink-0"
                                     />
                                   )}
                                   {row.showPendingBadge && (
@@ -1909,25 +1910,25 @@ export default function DashboardPage() {
                             })()}
                           </TableCell>
                           <TableCell className="py-2.5 pe-5 text-end">
-                            <span className={`text-sm font-semibold tabular-nums ${row.isIgnored ? 'text-gray-500' : row.type === 'credit' ? 'text-emerald-600' : 'text-rose-500'}`}>
+                            <span className={`text-sm font-semibold tabular-nums ${row.isIgnored ? 'text-gray-500' : row.type === 'credit' ? 'text-amount-positive' : 'text-amount-negative'}`}>
                               {mask(ltrAmount(`${row.isIgnored ? ' ' : row.type === 'credit' ? '+' : '-'}${formatCurrency(Math.abs(row.amount), row.currency, locale)}`))}
                             </span>
                             {row.isShared && row.parentTotal != null && (
-                              <span className="block text-[10px] text-muted-foreground tabular-nums">
+                              <span className="block text-xs text-muted-foreground tabular-nums">
                                 {t('splitGroups.sharedRowParent', {
                                   total: formatCurrency(Math.abs(row.parentTotal), row.currency, locale),
                                 })}
                               </span>
                             )}
                             {!row.isShared && row.ownerShare != null && (
-                              <span className="block text-[10px] text-muted-foreground tabular-nums">
+                              <span className="block text-xs text-muted-foreground tabular-nums">
                                 {t('splitGroups.ownerRowYourShare', {
                                   share: formatCurrency(Math.abs(row.ownerShare), row.currency, locale),
                                 })}
                               </span>
                             )}
                             {!row.isShared && row.currency !== userCurrency && row.amountPrimary != null && (
-                              <span className="block text-[10px] text-muted-foreground tabular-nums">
+                              <span className="block text-xs text-muted-foreground tabular-nums">
                                 {mask(formatCurrency(Math.abs(row.amountPrimary), userCurrency, locale))}
                               </span>
                             )}
