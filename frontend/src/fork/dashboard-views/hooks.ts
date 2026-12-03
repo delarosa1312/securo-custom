@@ -1,3 +1,4 @@
+import { amountClass } from '@/fork/readability/amount-color'
 // Fork #98: formatting and selection shared by the control-center widgets.
 import { formatCurrency } from '@/lib/format'
 import { useDateLocale, useDisplayLocale } from '@/hooks/use-display-locale'
@@ -25,5 +26,5 @@ export function useViewSelection(viewId: string, month: string, fallback: ScopeD
 
 /** A value in red when below zero, as the dashboard shows a negative balance. */
 export function signedClass(value: number) {
-  return value < 0 ? 'text-rose-500' : 'text-foreground'
+  return amountClass(value, { neutral: 'text-foreground' })
 }

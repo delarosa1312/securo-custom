@@ -401,7 +401,7 @@ export default function AccountsPage() {
                         </div>
                       </Link>
                       <div className="shrink-0 text-end">
-                        <p className={`text-xs sm:text-sm font-semibold tabular-nums ${amountClass(bal, { owed: acc.type === 'credit_card', neutral: 'text-foreground' })}`}>
+                        <p className={`text-xs sm:text-sm font-semibold tabular-nums ${amountClass(bal, { neutral: 'text-foreground' })}`}>
                           {mask(formatCurrency(bal, acc.currency, locale))}
                         </p>
                         {isCC && acc.available_credit != null ? (
@@ -608,7 +608,7 @@ export default function AccountsPage() {
                                 </div>
                               </Link>
                               <div className="shrink-0 text-end">
-                                <p className={`text-xs sm:text-sm font-semibold tabular-nums ${amountClass(bal, { owed: acc.type === 'credit_card', neutral: 'text-foreground' })}`}>
+                                <p className={`text-xs sm:text-sm font-semibold tabular-nums ${amountClass(bal, { neutral: 'text-foreground' })}`}>
                                   {mask(formatCurrency(bal, acc.currency, locale))}
                                 </p>
                                 {isCC && acc.available_credit != null ? (
@@ -675,7 +675,7 @@ export default function AccountsPage() {
                           {t('accounts.reopen')}
                         </Button>
                       )}
-                      <p className={`text-sm font-semibold tabular-nums w-32 text-end ${amountClass(Number(acc.current_balance), { owed: acc.type === 'credit_card', neutral: 'text-muted-foreground' })}`}>
+                      <p className={`text-sm font-semibold tabular-nums w-32 text-end ${amountClass(Number(acc.current_balance), { neutral: 'text-muted-foreground' })}`}>
                         {mask(formatCurrency(Number(acc.current_balance), acc.currency, locale))}
                       </p>
                     </div>
