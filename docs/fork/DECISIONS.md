@@ -1149,3 +1149,6 @@ adjusted the direct way, with no layout engine: the Transactions columns keep th
 gets a drag handle (240 to 640 px, remembered in this browser like the column widths, reset by double click) and
 starts at 384 px from 1700 px windows (288 before), the Account column starts at the longest account name (a width
 the user dragged wins) and the dashboard widgets keep their resize. Text size and colour are lane #146.
+Default Transactions column widths (before a user drags any) went from 105/320/180/160/160 (date, description,
+category, account, amount) to 105/200/140/fitted/140 so the Amount column fits at 1440 wide with the panel open; a
+long description shortens with an ellipsis there, and every saved width still wins.
