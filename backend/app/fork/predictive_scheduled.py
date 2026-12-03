@@ -31,6 +31,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.fork.available_balance import counts_as_available
+from app.fork.installment_forecast_total import allocate
 from app.fork.predictive_commitments import row_source
 from app.models.category import Category
 from app.schemas.forecast import CadenceEnum, FlowDirectionEnum
@@ -160,6 +161,10 @@ async def scheduled_rows(
     )
     card_pairs = {tx.transfer_pair_id for tx in rows if tx.transfer_pair_id and _on_card(tx)}
     legs: dict[Any, list[tuple[ScheduledRow, Decimal]]] = {}
+    # #138: a given purchase total caps what its parcels project.
+    limits: dict[Any, Decimal] = {}
+    for series in (await allocate(session, workspace_id, (tx.installment_series_id for tx in rows), today)).values():
+        limits.update(series.limits)
     for tx in rows:
         if tx.is_ignored or (tx.category and tx.category.is_ignored):
             continue
@@ -173,6 +178,10 @@ async def scheduled_rows(
             continue
         account_currency = tx.account.currency if tx.account else tx.currency
         signed = Decimal(str(_signed_transaction_amount(tx)))
+        if tx.id in limits:
+            if not limits[tx.id]:
+                continue
+            signed = signed * limits[tx.id] / abs(tx.amount)
         amount: Optional[Decimal]
         amount, _ = await convert_or_none(session, signed, account_currency, base_currency, today)
         if amount is None:

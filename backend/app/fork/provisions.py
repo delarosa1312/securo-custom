@@ -171,11 +171,15 @@ def _first_month(today: date) -> date:
     return month_start(month_start(today) - timedelta(days=1))
 
 
-def _share_out(ledger: ProvisionLedger, provisions: Iterable[Any], first: date, last: date) -> None:
+def _share_out(
+    ledger: ProvisionLedger, provisions: Iterable[Any], first: date, last: date,
+    rates: Optional[dict[tuple[str, str], Optional[Decimal]]] = None,
+) -> None:
     """Two provisions of one scope share its month's spending once: outings 300 and cinema 100 with 120 spent leave
     180 and 100, never 180 and 0 or 180 and 280 twice over. A group provision (#121) also leaves out what the
-    provisions of single categories inside its group already count."""
-    from app.fork.recurring_lifecycle import nominal_dates
+    provisions of single categories inside its group already count, converted to the group's currency at ``rates``
+    (#136); an occurrence that is already a row or skipped counts nothing, so it leaves nothing out of the group."""
+    from app.fork.recurring_lifecycle import effective, nominal_dates
 
     groups: dict[tuple[Optional[uuid.UUID], date, str], list[tuple[date, str, Any]]] = {}
     for rule in provisions:
@@ -183,32 +187,56 @@ def _share_out(ledger: ProvisionLedger, provisions: Iterable[Any], first: date, 
             groups.setdefault((ledger.scope(rule), month_start(nominal), rule.currency), []).append(
                 (nominal, str(rule.id), rule)
             )
+    # The currencies of the group provisions of each (group, month): an inner allowance leaves out of one of them
+    # only (its own currency when there is one, else the first), so two group provisions never both take it out.
+    wide_currencies: dict[tuple[Optional[uuid.UUID], date], set[str]] = {}
+    for (scope, month, currency), occurrences in groups.items():
+        if any(ledger.scope(rule) != rule.category_id for _, _, rule in occurrences):
+            wide_currencies.setdefault((scope, month), set()).add(currency)
     # Single-category provisions first, so a group provision can see what they count.
     inner_left: dict[tuple[uuid.UUID, date, str], Decimal] = {}
     for key, occurrences in sorted(groups.items(), key=lambda item: ledger.scope(item[1][0][2]) != item[1][0][2].category_id):
         wide = any(ledger.scope(rule) != rule.category_id for _, _, rule in occurrences)
         left_to_take = max(ledger.spent.get(key, ZERO), ZERO)
         if wide:
-            left_to_take += _inner(ledger, key, inner_left)
+            left_to_take += _inner(ledger, key, inner_left, rates or {}, wide_currencies)
         for nominal, _, rule in sorted(occurrences, key=lambda item: (item[0], item[1])):
             amount = abs(Decimal(str(rule.amount)))
             ledger.pooled[(rule.id, nominal)] = remaining(amount, left_to_take)
             left_to_take = max(left_to_take - amount, ZERO)
-            if not wide:
+            handled = bool({(rule.id, nominal), (rule.id, effective(rule, nominal))} & ledger.handled)
+            if not wide and not handled:
                 inner_left[(rule.category_id, month_start(nominal), rule.currency)] = (
                     inner_left.get((rule.category_id, month_start(nominal), rule.currency), ZERO)
                     + ledger.pooled[(rule.id, nominal)]
                 )
 
 
-def _inner(ledger: ProvisionLedger, key: tuple[Optional[uuid.UUID], date, str], inner_left: dict) -> Decimal:
-    """What the single-category provisions inside the group ``key`` count that month, in its currency."""
+def _inner(
+    ledger: ProvisionLedger, key: tuple[Optional[uuid.UUID], date, str], inner_left: dict,
+    rates: dict[tuple[str, str], Optional[Decimal]],
+    wide_currencies: dict[tuple[Optional[uuid.UUID], date], set[str]],
+) -> Decimal:
+    """What the single-category provisions inside the group ``key`` count that month, in its currency. One in
+    another currency is converted at today's rate (the way the spending is); without a rate it cannot be taken out of
+    the group, and the currency is reported as unconverted. An inner provision leaves out of one group provision
+    only: the one in its own currency, else the first currency (so two group provisions in different currencies on
+    one group do not both take it out)."""
     group, month, currency = key
-    return sum(
-        (left for (category, when, cur), left in inner_left.items()
-         if when == month and cur == currency and ledger.group_of.get(category) == group),
-        ZERO,
-    )
+    total = ZERO
+    available = wide_currencies.get((group, month), {currency})
+    for (category, when, cur), left in inner_left.items():
+        if when != month or ledger.group_of.get(category) != group:
+            continue
+        if (cur if cur in available else min(available)) != currency:
+            continue
+        if cur == currency:
+            total += left
+        elif rates.get((cur, currency)) is not None:
+            total += (left * rates[(cur, currency)]).quantize(CENT)
+        else:
+            ledger.unconverted_currencies.add(cur)
+    return total
 
 
 async def _groups(session: AsyncSession, categories: Collection[Any]) -> dict[uuid.UUID, Optional[uuid.UUID]]:
@@ -328,7 +356,15 @@ async def load(
     ledger.handled = await _materialized_recurring_occurrences(
         session, workspace_id, {rule.id for rule in provisions}, first - timedelta(days=3), last + timedelta(days=3),
     )
-    _share_out(ledger, provisions, first, last)
+    # #136: a group provision takes out what inner provisions in another currency still count, at today's rate.
+    currencies = {rule.currency for rule in provisions}
+    pair_rates: dict[tuple[str, str], Optional[Decimal]] = {}
+    for source in currencies:
+        for target in currencies - {source}:
+            pair_rates[(source, target)] = (await convert_or_none(
+                session, Decimal("1"), source, target, today, allow_fetch=False
+            ))[1]
+    _share_out(ledger, provisions, first, last, pair_rates)
     return ledger
 
 
