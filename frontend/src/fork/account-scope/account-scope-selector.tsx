@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ChevronsUpDown, RotateCcw, Wallet } from 'lucide-react'
 
+import { AccountIcon } from '@/components/account-icon'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -172,6 +173,7 @@ function ScopeBody({
                   checked={checked}
                   onChange={() => scope.toggle(account.id)}
                 />
+                <AccountIcon account={account} size="xs" />
                 <span className="min-w-0 flex-1 truncate">{getAccountName(account)}</span>
                 {balance && (
                   <span className="shrink-0 text-xs tabular-nums text-muted-foreground">

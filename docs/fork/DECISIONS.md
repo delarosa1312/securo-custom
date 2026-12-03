@@ -948,3 +948,19 @@ transfer form saves through `transactions.createTransfer`, as the Transactions p
 transaction's type and the dialog still lets it change. The palette asks for the dialog with a DOM event, so no page
 needs a `?new=1` reader. The button sits under dialogs and fixed bottom bars (z-30) and the page content has
 bottom padding, so footers stay reachable. The sidebar "+" stays and opens the same dialog.
+
+### #119: account appearance (same D-040)
+
+- **Columns, not a side table**: nullable `accounts.icon` (50) and `accounts.color` (7), migration f008, additive and
+  reversible; nothing is backfilled, so every existing account looks as before and no balance is touched.
+- **Fallback chain**: institution logo (an existing request), then the account's own icon and colour, then the type
+  default. A colour without an icon draws the type icon on that colour; an icon without a colour uses slate.
+- **Values**: an icon is a catalogue name or one emoji; a colour is `#RRGGBB` (stored upper-case); an empty value clears.
+  The form offers eight colours, each at 4.5:1 or better against the white icon (tested).
+- **Bank-connected accounts** may be decorated too (like `include_in_available`: a household choice, not provider data);
+  their name, balance and history stay locked.
+- **MCP**: `propose_set_account_appearance` (preview, then `apply`, external callers only); `list_accounts` returns both.
+  Creating a manual account with a look is two steps (create, then set) so the create tool stays upstream's.
+- **Not colour alone**: ledger rows already carry an icon and a word for overdue, pending, projected, skipped and
+  transfers, and amounts a sign. Dashboard widgets are lane C's.
+

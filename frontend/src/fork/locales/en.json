@@ -498,6 +498,17 @@
       "year_other": "years"
     }
   },
+  "accountAppearance": {
+    "title": "Icon and colour",
+    "color": "Colour",
+    "useDefault": "Use the default",
+    "chooseIcon": "Choose an icon",
+    "hideIcons": "Hide icons",
+    "colors": {
+      "teal": "Teal", "indigo": "Indigo", "violet": "Violet", "rose": "Rose",
+      "amber": "Amber", "emerald": "Emerald", "sky": "Sky blue", "slate": "Slate"
+    }
+  },
   "accountScope": {
     "title": "Accounts in this view",
     "hint": "Only this view changes. Your available-balance setting and Collections stay as they are.",
