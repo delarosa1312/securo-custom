@@ -80,6 +80,9 @@ import { useLocalAuthEnabled } from '@/hooks/use-local-auth'
 import { formatCurrency } from '@/lib/format'
 
 const QuickAddTransaction = lazy(() => import('@/components/quick-add-transaction'))
+import { CreateFab } from '@/fork/transaction-entry/create-fab' // fork #116
+import { CREATE_TRANSACTION_EVENT, type CreateKind } from '@/fork/transaction-entry/create-events' // fork #116
+const QuickTransfer = lazy(() => import('@/fork/transaction-entry/quick-transfer')) // fork #116
 
 /** Placeholder rows shown while the workspace's module list is in flight. */
 function NavSkeleton() {
@@ -113,6 +116,8 @@ export function AppLayout() {
   const location = useLocation()
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [quickAddOpen, setQuickAddOpen] = useState(false)
+  const [quickAddType, setQuickAddType] = useState<'debit' | 'credit'>('debit') // fork #116
+  const [quickTransferOpen, setQuickTransferOpen] = useState(false) // fork #116
   const { collapsed: desktopSidebarCollapsed, toggleCollapsed: toggleDesktopSidebar } = useSidebarState()
   const [accountsExpanded, setAccountsExpanded] = useState(true)
   const [accountsShowAll, setAccountsShowAll] = useState(false)
@@ -149,6 +154,21 @@ export function AppLayout() {
   // read-only session only exposes the reading ones; then this becomes
   // `agentsEnabled` again.
   const chatAvailable = agentsEnabled && canWrite
+  // One dialog for every entry point (#116): the button, the palette and the sidebar "+".
+  const openCreate = useCallback((kind: CreateKind) => {
+    if (kind === 'transfer') {
+      setQuickTransferOpen(true)
+      return
+    }
+    setQuickAddType(kind === 'income' ? 'credit' : 'debit')
+    setQuickAddOpen(true)
+  }, [])
+  useEffect(() => {
+    if (!canWrite) return
+    const handler = (e: Event) => openCreate((e as CustomEvent<CreateKind>).detail ?? 'expense')
+    window.addEventListener(CREATE_TRANSACTION_EVENT, handler)
+    return () => window.removeEventListener(CREATE_TRANSACTION_EVENT, handler)
+  }, [canWrite, openCreate])
   const localAuthEnabled = useLocalAuthEnabled()
 
   // ⌘J / Ctrl+J toggles the global slide-over chat from anywhere.
@@ -513,7 +533,7 @@ export function AppLayout() {
                     type="button"
                     onClick={() => {
                       setSidebarOpen(false)
-                      setQuickAddOpen(true)
+                      openCreate('expense')
                     }}
                     title={t('transactions.addManual')}
                     aria-label={t('transactions.addManual')}
@@ -678,7 +698,7 @@ export function AppLayout() {
               </div>
             </div>
           </div>
-          <div className="p-6 max-w-7xl mx-auto">
+          <div className="p-6 pb-24 max-w-7xl mx-auto">
             <Outlet />
           </div>
         </main>
@@ -708,9 +728,15 @@ export function AppLayout() {
       <EmailChangeDialog />
       {quickAddOpen && (
         <Suspense fallback={null}>
-          <QuickAddTransaction open={quickAddOpen} onClose={() => setQuickAddOpen(false)} />
+          <QuickAddTransaction open={quickAddOpen} initialType={quickAddType} onClose={() => setQuickAddOpen(false)} />
         </Suspense>
       )}
+      {quickTransferOpen && (
+        <Suspense fallback={null}>
+          <QuickTransfer open={quickTransferOpen} onClose={() => setQuickTransferOpen(false)} />
+        </Suspense>
+      )}
+      {canWrite && <CreateFab onCreate={openCreate} />}
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
       {/* Slide-over global chat — opened from the sidebar pill or via
           ⌘J. The previous floating bottom-right button was removed
