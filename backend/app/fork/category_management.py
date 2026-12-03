@@ -27,6 +27,10 @@ from app.models.transaction import Transaction
 from app.models.transaction_category_line import TransactionCategoryLine
 
 
+class CategoryNotFound(ValueError):
+    """Either id is not a category of this workspace (REST answers 404)."""
+
+
 def _cs():
     from app.services import category_service  # category_service imports this module
 
@@ -42,6 +46,7 @@ PROVISION_FLAGS = (
 )
 SAME = "A category cannot be merged into itself."
 NOT_FOUND = "Category not found."
+ALREADY_MERGED = "This category is already merged and archived: nothing is left to move."
 
 _KEYS = ("transactions", "split_transactions", "budgets", "recurring", "provisions", "recurring_lines", "rules",
          "forecast_exclusions")
@@ -65,11 +70,11 @@ async def usage_overview(session: AsyncSession, workspace_id: uuid.UUID, unused_
         Budget.workspace_id == workspace_id).group_by(Budget.category_id))
     recurring = await _grouped(session, select(RecurringTransaction.category_id, func.count()).where(
         RecurringTransaction.workspace_id == workspace_id, RecurringTransaction.category_id.is_not(None),
-        RecurringTransaction.is_provision.is_not(True), RecurringTransaction.deleted_at.is_(None),
+        RecurringTransaction.is_provision.is_not(True),
     ).group_by(RecurringTransaction.category_id))
     provisions = await _grouped(session, select(RecurringTransaction.category_id, func.count()).where(
         RecurringTransaction.workspace_id == workspace_id, RecurringTransaction.category_id.is_not(None),
-        RecurringTransaction.is_provision.is_(True), RecurringTransaction.deleted_at.is_(None),
+        RecurringTransaction.is_provision.is_(True),
     ).group_by(RecurringTransaction.category_id))
     rec_lines = await _grouped(session, select(
         RecurringTransactionCategoryLine.category_id,
@@ -113,14 +118,14 @@ async def _pair(session: AsyncSession, workspace_id: uuid.UUID, source_id: uuid.
     source = await _cs().get_category(session, source_id, workspace_id)
     target = await _cs().get_category(session, target_id, workspace_id)
     if source is None or target is None:
-        raise _cs().CategoryTransferError(NOT_FOUND)
+        raise CategoryNotFound(NOT_FOUND)
     return source, target
 
 
 async def _has_provision(session: AsyncSession, workspace_id: uuid.UUID, category_id: uuid.UUID) -> bool:
     found = await session.scalar(select(RecurringTransaction.id).where(
         RecurringTransaction.workspace_id == workspace_id, RecurringTransaction.category_id == category_id,
-        RecurringTransaction.is_provision.is_(True), RecurringTransaction.deleted_at.is_(None),
+        RecurringTransaction.is_provision.is_(True),  # deleted ones too: restoring one must not break the guard
     ).limit(1))
     return found is not None
 
@@ -213,6 +218,9 @@ async def apply_merge(
 ) -> dict[str, Any]:
     """Merge in one transaction. Archived (hidden) by default; ``archive=False`` deletes the source as upstream does."""
     planned = await preview_merge(session, workspace_id, source_id, target_id, archive)
+    source_row, _ = await _pair(session, workspace_id, source_id, target_id)
+    if source_row.is_hidden and not any(planned["moves"].values()):
+        raise _cs().CategoryTransferError(ALREADY_MERGED)
     if planned["blockers"]:
         raise _cs().CategoryTransferError(planned["blockers"][0])
     if not archive:

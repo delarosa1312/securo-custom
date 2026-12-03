@@ -34,6 +34,10 @@ def _bad(exc: ValueError) -> HTTPException:
     return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
 
 
+def _missing(exc: ValueError) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+
+
 @router.get("/api/categories/usage-overview")
 async def usage_overview(
     unused_only: bool = Query(False),
@@ -54,6 +58,8 @@ async def merge_preview(
 ) -> dict[str, Any]:
     try:
         return await management.preview_merge(session, ctx.workspace.id, source_id, target_id, archive)
+    except management.CategoryNotFound as exc:
+        raise _missing(exc)
     except category_service.CategoryTransferError as exc:
         raise _bad(exc)
 
@@ -66,8 +72,12 @@ async def merge(
 ) -> dict[str, Any]:
     try:
         return await management.apply_merge(session, ctx.workspace.id, data.source_id, data.target_id, data.archive)
+    except management.CategoryNotFound as exc:
+        raise _missing(exc)
     except category_service.CategoryTransferError as exc:
         raise _bad(exc)
+    except category_service.CategoryInUseError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
 
 
 @router.get("/api/tags")

@@ -24,6 +24,11 @@ from mcp_server.tools.proposals import _APPLY_FIELD, _PROPOSAL_PREFACE, _can_app
 _ID = {"type": "string", "format": "uuid"}
 
 
+def _plain(value: Any) -> Any:
+    """JSON-safe: MCP serializes the result as it is, and a UUID is not."""
+    return str(value) if value is not None and not isinstance(value, (bool, int, float, str)) else value
+
+
 @tool(
     name="list_category_usage",
     description=(
@@ -73,7 +78,7 @@ async def propose_merge_categories(
         return {"error": management.NOT_FOUND}
     try:
         planned = await management.preview_merge(session, ws_id, source, target, bool(archive))
-    except category_service.CategoryTransferError as exc:
+    except (category_service.CategoryTransferError, management.CategoryNotFound) as exc:
         return {"error": str(exc)}
     nothing = not any(planned["moves"].values())
     cat = await category_service.get_category(session, source, ws_id)
@@ -83,7 +88,7 @@ async def propose_merge_categories(
         return planned
     try:
         return await management.apply_merge(session, ws_id, source, target, bool(archive))
-    except (category_service.CategoryTransferError, ValueError) as exc:
+    except ValueError as exc:
         return {**planned, "error": str(exc)}
 
 
@@ -133,7 +138,9 @@ async def propose_update_category(
         return {"error": "no changes provided"}
     preview = {
         "category": {"id": str(category.id), "name": category.name},
-        "changes": {key: {"from": getattr(category, key), "to": value} for key, value in changes.items()},
+        "changes": {
+            key: {"from": _plain(getattr(category, key)), "to": value} for key, value in changes.items()
+        },
         "apply_endpoint": f"PATCH /api/categories/{category.id}",
     }
     try:

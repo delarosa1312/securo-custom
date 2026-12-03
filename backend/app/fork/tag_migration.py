@@ -23,7 +23,7 @@ from app.services.transaction_service import _TAG_CHAR_CLASS, _parse_hashtags, n
 MARKER = re.compile(r"^[ \t]*Tags \(Meu Dinheiro\):[ \t]*(\[.*\])(?:[ \t]+#\S+)*[ \t]*$", re.MULTILINE)  # hashtags we appended may trail the line
 NOTES_LIMIT = 1000  # transactions.notes is String(1000)
 CHANGED = "These transactions changed since the preview; preview again"
-_UNSUPPORTED = re.compile(rf"(?:(?!{_TAG_CHAR_CLASS}).)+")
+_UNSUPPORTED = re.compile(rf"(?:(?!{_TAG_CHAR_CLASS}).)+", re.DOTALL)
 
 
 class TagMigrationRefused(ValueError):

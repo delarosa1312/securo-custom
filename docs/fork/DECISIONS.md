@@ -970,6 +970,7 @@ Decision:
   spending follows the destination's exclusion; the preview says when they differ.
 - **Provision guards**: a provision never moves into a transfer or ignored category (merge, delete with a
   destination), and a category a provision counts cannot be made a transfer or ignored (update).
+- A deleted provision still guards its category (restoring it must not put a provision in a transfer or ignored category), and deleted schedules count as usage, as upstream's delete counts them.
 - **Tags** (`GET /api/tags`, `GET /api/tags/migrate-imported/preview`, `POST /api/tags/migrate-imported`; MCP
   `list_tags`, `propose_migrate_imported_tags`): the migration only appends hashtags (`name one` becomes
   `#name-one`, unsupported characters become `-`) with upstream's `notes_with_tags_added`; the marker line and

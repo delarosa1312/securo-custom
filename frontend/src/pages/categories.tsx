@@ -296,7 +296,7 @@ export default function CategoriesPage() {
           >
             <Pencil size={13} />
           </button>
-          {cat.is_system && (
+          {(cat.is_system || cat.is_hidden) && (/* fork #122: a merged (hidden) user category can be shown again */
             <button
               className="p-1.5 rounded-md text-muted-foreground hover:text-primary hover:bg-primary/5 transition-colors"
               onClick={() => handleToggleHidden(cat)}

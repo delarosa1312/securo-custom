@@ -1,12 +1,14 @@
 """#122: category usage, merge that archives, the exclusion and provision guards, imported-tag migration, MCP.
 Synthetic data only."""
 
+import json
 import uuid
 from datetime import date
 from decimal import Decimal
 
 import pytest
 import pytest_asyncio
+from httpx import AsyncClient
 from sqlalchemy import select
 
 import mcp_server.tools  # noqa: F401
@@ -168,7 +170,7 @@ async def test_merge_refuses_self_and_other_workspace(session, test_user, test_w
     ws_id, src_id, dst_id, foreign_id = test_workspace.id, src.id, dst.id, foreign.id
     with pytest.raises(category_service.CategoryTransferError):
         await management.preview_merge(session, ws_id, src_id, src_id)
-    with pytest.raises(category_service.CategoryTransferError):
+    with pytest.raises(management.CategoryNotFound):
         await management.preview_merge(session, ws_id, src_id, foreign_id)
     assert (await _fresh(session, Category, dst_id)).is_hidden is False
 
@@ -279,3 +281,62 @@ async def test_mcp_usage_update_and_tags(session, test_user, test_workspace, ext
     assert done["changed"] == 1
     listed = await _call("list_tags")(session=session, ctx=ext)
     assert "#trip-2025" in {i["tag"] for i in listed["items"]}
+
+
+# Review findings ---------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_a_deleted_provision_still_guards_its_category(session, test_user, test_workspace):
+    """A deleted provision comes back on restore: its category cannot become a transfer or take a merge into one."""
+    from datetime import datetime, timezone
+
+    _, src, dst, _, rec, _ = await _world(session, test_user, test_workspace, provision=True)
+    ws_id, src_id, dst_id = test_workspace.id, src.id, dst.id
+    rec.deleted_at = datetime.now(timezone.utc)
+    dst.is_ignored = True
+    await session.commit()
+    assert (await management.preview_merge(session, ws_id, src_id, dst_id))["blockers"] == [management.PROVISION_TO_NON_SPENDING]
+    overview = {i["id"]: i for i in await management.usage_overview(session, ws_id)}
+    assert overview[str(src_id)]["provisions"] == 1 and overview[str(src_id)]["unused"] is False  # delete refuses too
+
+
+@pytest.mark.asyncio
+async def test_mcp_update_preview_is_json_serializable_with_a_group(session, test_user, test_workspace, ext):
+    from app.models.category_group import CategoryGroup
+
+    _, src, dst, *_ = await _world(session, test_user, test_workspace)
+    group = CategoryGroup(id=uuid.uuid4(), user_id=test_user.id, workspace_id=test_workspace.id, name="Synthetic Group")
+    session.add(group)
+    await session.flush()
+    src.group_id = group.id
+    await session.commit()
+    result = await _call("propose_update_category")(session=session, ctx=ext, category_id=str(src.id), group_id=None)
+    assert json.loads(json.dumps(result))["changes"]["group_id"]["from"] == str(group.id)
+
+
+def test_a_newline_in_an_imported_name_gives_a_hashtag_that_parses_back():
+    notes = r'Tags (Meu Dinheiro): ["a\nb"]'  # JSON escape: the name holds a newline
+    found = tag_migration.plan(notes)
+    assert found is not None and found["to_add"] == ["#a-b"]
+    again = tag_migration.plan(found["new_notes"])
+    assert again is not None and again["to_add"] == []  # idempotent
+
+
+@pytest.mark.asyncio
+async def test_rest_merge_statuses_and_roles(client: AsyncClient, auth_headers, viewer_auth_headers, session, test_user, test_workspace):
+    _, src, dst, *_ = await _world(session, test_user, test_workspace)
+    src_id, dst_id = str(src.id), str(dst.id)
+    body = {"source_id": src_id, "target_id": dst_id}
+    assert (await client.post("/api/categories/merge", json=body, headers=viewer_auth_headers)).status_code == 403
+    assert (await client.post("/api/tags/migrate-imported", json={"transaction_ids": [str(uuid.uuid4())]}, headers=viewer_auth_headers)).status_code == 403
+    missing = {"source_id": str(uuid.uuid4()), "target_id": dst_id}
+    assert (await client.get("/api/categories/merge-preview", params=missing, headers=auth_headers)).status_code == 404
+    assert (await client.get("/api/categories/merge-preview", params={"source_id": src_id, "target_id": src_id}, headers=auth_headers)).status_code == 400
+    first = await client.post("/api/categories/merge", json=body, headers=auth_headers)
+    assert first.status_code == 200 and first.json()["applied"] is True
+    again = await client.post("/api/categories/merge", json=body, headers=auth_headers)
+    assert again.status_code == 400  # archived and empty: nothing left to move
+    stale = await client.post("/api/tags/migrate-imported", json={"transaction_ids": [str(uuid.uuid4())]}, headers=auth_headers)
+    assert stale.status_code == 409
+    assert (await client.get("/api/tags", headers=auth_headers)).status_code == 200
