@@ -5,7 +5,7 @@ import { expect, test, type Page } from '@playwright/test'
 
 import { loginInBrowser, mcpClient, rest, restToken, saveEvidence, screenshot as capture } from '../lib/stack'
 
-type Account = { id: string; name: string; type: string; currency: string }
+type Account = { id: string; name: string; type: string; currency: string; is_closed?: boolean }
 type Tx = { id: string; description: string; amount: string; status: string; account_id: string; installment_series_id: string | null }
 type Offer = { cross_account: boolean; suggested_total: string | null; estimated_total: string; apply_body: { transaction_ids: string[]; combine: true; cross_account?: true } }
 type Candidate = { description: string; recorded_count: number; combine_with: Offer[]; apply_body: { transaction_ids: string[] }; estimated_total: string }
@@ -33,7 +33,8 @@ test('#121: purchase total, cross-account, settle, stale parcels, stop, provisio
   const token = await restToken()
   const accounts = await rest<Account[]>(token, 'GET', '/api/accounts')
   const card = accounts.find((a) => a.type === 'credit_card')!
-  const other = accounts.find((a) => a.id !== card.id)!
+  // The cross-account combine needs the card's currency (a purchase is one currency); other specs add foreign accounts.
+  const other = accounts.find((a) => a.id !== card.id && a.type !== 'credit_card' && a.currency === card.currency && !a.is_closed)!
   expect(await rows(token, 'Synthetic F-121'), 'run on a freshly seeded stack').toEqual([])
   const mcp = await mcpClient(token)
 

@@ -191,3 +191,12 @@ workaround, it ships a transition guide with a preview and the user applies it.
 - Automatic conversion or deletion of production records.
 - Changes to the migration tool (`securo-migration` is a separate project).
 - Personal accounts, categories or amounts hardcoded anywhere.
+
+## Categories and tags (#122, D-043)
+
+Merging category A into B moves A's transactions, split lines, budgets, recurring schedules, provisions, rules and
+forecast exclusion to B and hides A (archived, never deleted unless asked). A provision never moves into a transfer
+or ignored category. Tags are hashtags in a transaction's notes; `Tags (Meu Dinheiro): ["trip 2025"]` lines left by
+the import become `#trip-2025` after a preview, with the original notes kept. REST: `/api/categories/usage-overview`,
+`/merge-preview`, `/merge`, `/api/tags`, `/api/tags/migrate-imported`. MCP: `list_category_usage`,
+`propose_merge_categories`, `propose_update_category`, `list_tags`, `propose_migrate_imported_tags`.

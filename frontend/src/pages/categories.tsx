@@ -26,6 +26,10 @@ import { CategoryIcon } from '@/components/category-icon'
 import { CategorySelect } from '@/components/category-select'
 import { IconPicker } from '@/components/icon-picker'
 import { useWorkspace } from '@/contexts/workspace-context'
+import { MergeCategoryButton } from '@/fork/category-management/merge-dialog' // fork #122
+import { NormalizeTagsButton } from '@/fork/category-management/normalize-tags' // fork #122
+import { UnusedFilterToggle } from '@/fork/category-management/unused-filter' // fork #122
+import { useUnusedFilter } from '@/fork/category-management/use-unused-filter' // fork #122
 
 function SectionCard({ children }: { children: React.ReactNode }) {
   return (
@@ -72,6 +76,7 @@ export default function CategoriesPage() {
     { category: Category; usage: CategoryUsage } | null
   >(null)
   const [transferTargetId, setTransferTargetId] = useState('')
+  const unusedFilter = useUnusedFilter() // fork #122
 
   const { data: groups } = useQuery({
     queryKey: ['category-groups', 'management'],
@@ -291,7 +296,7 @@ export default function CategoriesPage() {
           >
             <Pencil size={13} />
           </button>
-          {cat.is_system && (
+          {(cat.is_system || cat.is_hidden) && (/* fork #122: a merged (hidden) user category can be shown again */
             <button
               className="p-1.5 rounded-md text-muted-foreground hover:text-primary hover:bg-primary/5 transition-colors"
               onClick={() => handleToggleHidden(cat)}
@@ -301,6 +306,7 @@ export default function CategoriesPage() {
               {cat.is_hidden ? <Eye size={13} /> : <EyeOff size={13} />}
             </button>
           )}
+          <MergeCategoryButton category={cat} categories={categoriesList ?? []} groups={groups ?? []} />{/* fork #122 */}
           <button
             className="p-1.5 rounded-md text-muted-foreground hover:text-rose-500 hover:bg-rose-50 transition-colors"
             onClick={() => handleDeleteCategory(cat)}
@@ -335,6 +341,7 @@ export default function CategoriesPage() {
         <SectionHeader
           title={t('categories.title')}
           titleExtra={
+            <>
             <button
               className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
               onClick={() => {
@@ -350,10 +357,13 @@ export default function CategoriesPage() {
               <ChevronsUpDown size={13} />
               {groups && groups.every((g) => collapsedGroups.has(g.id)) ? t('categories.expandAll') : t('categories.collapseAll')}
             </button>
+            <UnusedFilterToggle unusedOnly={unusedFilter.unusedOnly} onChange={unusedFilter.setUnusedOnly} count={unusedFilter.count} />
+            </>
           }
           action={
             canWrite ? (
               <div className="flex gap-2">
+                <NormalizeTagsButton />
                 <Button
                   variant="outline"
                   size="sm"
@@ -423,7 +433,7 @@ export default function CategoriesPage() {
                     </div>
                   )}
                 </div>
-                {!isCollapsed && group.categories.map(renderCategoryItem)}
+                {!isCollapsed && group.categories.filter(unusedFilter.isVisible).map(renderCategoryItem)}
               </div>
             )
           })}
@@ -432,7 +442,7 @@ export default function CategoriesPage() {
               <div className="px-5 py-3 border-b border-border bg-muted/40">
                 <span className="text-sm font-semibold text-muted-foreground">{t('groups.noGroup')}</span>
               </div>
-              {ungrouped.map(renderCategoryItem)}
+              {ungrouped.filter(unusedFilter.isVisible).map(renderCategoryItem)}
             </div>
           )}
         </div>

@@ -19,6 +19,7 @@ from app.models.transaction import Transaction
 from app.models.recurring_transaction_category_line import RecurringTransactionCategoryLine
 from app.models.transaction_category_line import TransactionCategoryLine
 from app.schemas.category import CategoryCreate, CategoryUpdate
+from app.fork import category_management as fork_category_management  # fork #122
 from app.services.category_defaults import (
     CATEGORY_TO_GROUP,
     DEFAULT_CATEGORIES,
@@ -256,6 +257,7 @@ async def update_category(
     changes = data.model_dump(exclude_unset=True)
     if "group_id" in changes:
         await _ensure_group_in_workspace(session, workspace_id, changes["group_id"])
+    await fork_category_management.refuse_provision_flags(session, workspace_id, category, changes)  # fork #122
     if changes.get("is_hidden") is True and not category.is_system:
         raise CategoryVisibilityError("Only system categories can be hidden")
     if (
@@ -630,6 +632,7 @@ async def _transfer_category_references(
     destination_id: uuid.UUID,
 ) -> None:
     """Point everything that used one category at another, without committing."""
+    await fork_category_management.repoint_exclusions(session, workspace_id, category_id, destination_id)  # fork #122
     for model in (Transaction, RecurringTransaction):
         await session.execute(
             sa_update(model)
@@ -668,6 +671,7 @@ async def delete_category(
         destination = await get_category(session, transfer_to_id, workspace_id)
         if not destination:
             raise CategoryTransferError("Destination category not found.")
+        await fork_category_management.guard_provisions(session, workspace_id, category_id, destination)  # fork #122
         if (destination.is_ignored or destination.is_hidden) and await _used_in_category_lines(
             session, workspace_id, category_id
         ):
