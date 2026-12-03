@@ -44,6 +44,7 @@ class RecurringTransactionCreate(BaseModel):
     # Split across categories; every occurrence starts with these parts.
     category_lines: Optional[TransactionCategoryLinesInput] = None
     is_provision: bool = False  # fork #99: counts only what its month has left, never generated
+    provision_include_group: Optional[bool] = None  # fork #121: a provision counts its category's whole group
 
     @field_validator("amount")
     @classmethod
@@ -71,6 +72,7 @@ class RecurringTransactionUpdate(BaseModel):
     auto_generate: Optional[bool] = None
     category_lines: Optional[TransactionCategoryLinesInput] = None
     is_provision: Optional[bool] = None  # fork #99
+    provision_include_group: Optional[bool] = None  # fork #121: null goes back to the exact category
 
     @field_validator("interval")  # fork #88: the column is NOT NULL; left out, it is not changed
     @classmethod
@@ -123,6 +125,7 @@ class RecurringTransactionRead(BaseModel):
     predecessor_id: Optional[uuid.UUID] = None  # fork F-005: the part of the series this one continues
     deleted_at: Optional[datetime] = None  # fork F-005: set while in Deleted
     is_provision: bool = False  # fork #99
+    provision_include_group: Optional[bool] = None  # fork #121
 
     model_config = ConfigDict(from_attributes=True)
 

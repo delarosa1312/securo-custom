@@ -1373,6 +1373,8 @@ export interface RecurringTransaction {
   destination_amount?: number | string | null
   /** Fork #99: counts only what is left of its month in its category; never generated. */
   is_provision?: boolean
+  /** Fork #121: a provision counts its category's whole group; null or false is the exact category. */
+  provision_include_group?: boolean | null
 }
 
 // Read-only price-change projections. Derived from linked transaction

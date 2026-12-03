@@ -66,6 +66,16 @@ IS_PROVISION_FIELD: dict[str, Any] = {
     ),
 }
 
+INCLUDE_GROUP_FIELD: dict[str, Any] = {
+    "type": "boolean",
+    "description": (
+        "Provision scope (#121). false or absent: the provision counts spending in its exact category only (the "
+        "default). true: it counts every category of its category's group (Leisure 300 with Entertainment in the "
+        "Leisure group and 100 spent there leaves 200); a category without a group stays exact. A provision of one "
+        "category inside the group is never counted twice with it. Only for a provision."
+    ),
+}
+
 
 async def provision_preview(session: AsyncSession, workspace_id: Any, rule: Any) -> dict[str, Any]:
     """What a provision counts for the current month: spent so far in its category, what is left and from when

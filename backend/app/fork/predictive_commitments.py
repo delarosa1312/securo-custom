@@ -51,17 +51,28 @@ class ParcelsLeft:
     Every occurrence the walk reaches uses one, also one a row stands for (that row is the parcel).
     """
 
-    def __init__(self, left: dict[tuple[str, str], int]) -> None:
+    def __init__(
+        self, left: dict[tuple[str, str], int], stopped: dict[tuple[str, str], tuple[str, str]] | None = None,
+    ) -> None:
         self._left = left
         self._used: dict[int, int] = {}
+        # (key, direction) -> (name, why) of detected patterns the user settled or stopped (#121).
+        self.stopped = stopped or {}
 
     @classmethod
     async def read(
         cls, session: AsyncSession, workspace_id: uuid.UUID, items: Sequence[Any], today: date,
     ) -> "ParcelsLeft":
+        from app.fork import installment_settlement as settlement
+
+        suppressed = await settlement.suppressed_keys(session, workspace_id)
+        stopped: dict[tuple[str, str], tuple[str, str]] = {}
+        for item in items:
+            if (item.normalized_key.lower(), settlement.direction_of(item.direction)) in suppressed:
+                stopped[(item.normalized_key, item.direction)] = (item.merchant_name, "stopped")
         owner = {tx_id: item for item in items for tx_id in item.sample_transaction_ids}
         if not owner:
-            return cls({})
+            return cls({}, stopped)
         rows = (
             await session.execute(
                 select(Transaction).where(Transaction.workspace_id == workspace_id, Transaction.id.in_(owner))
@@ -76,9 +87,18 @@ class ParcelsLeft:
             if purchase is None:
                 continue
             last, number, count = purchase
+            if last.installment_series_id is not None and await settlement.settled_series_among(
+                session, workspace_id, {last.installment_series_id}
+            ):
+                left[(item.normalized_key, item.direction)] = 0
+                stopped[(item.normalized_key, item.direction)] = (item.merchant_name, "settled")
+                continue
             number = max(number, await _latest_due_parcel(session, workspace_id, last, count, today))
             left[(item.normalized_key, item.direction)] = max(count - number, 0)
-        return cls(left)
+        return cls(left, stopped)
+
+    def is_stopped(self, item: Any) -> bool:
+        return (item.normalized_key, item.direction) in self.stopped
 
     def left(self, item: Any) -> Optional[int]:
         return self._left.get((item.normalized_key, item.direction))
@@ -125,6 +145,8 @@ class Explanation:
         self.explain = explain
         self.include_detected = include_detected
         self.days: list[list[tuple[str, bool, Decimal]]] = []
+        # Detected patterns left out because the user settled the purchase or stopped them (#121): (name, why).
+        self.stopped: list[tuple[str, str]] = []
 
     def day(self, items: list[tuple[str, bool, Decimal]]) -> None:
         """(source, is inflow, amount) of each event of one day, in the order of its events."""
@@ -140,6 +162,7 @@ class Explanation:
             CashflowForecastExplainedResponse,
             ExplainedForecastPoint,
             ForecastCommitments,
+            StoppedPattern,
         )
 
         data = response.model_dump()
@@ -152,6 +175,7 @@ class Explanation:
             by_source=self._totals(data["summary"]["total_projected_discretionary"]),
             # Counted tomorrow as `overdue_schedule` (#95); the Cash Flow reports them with the same helper (#85).
             overdue=await summarize(session, workspace_id, today, currency, covered),
+            stopped=[StoppedPattern(name=name, reason=reason) for name, reason in self.stopped] or None,
         )
         return CashflowForecastExplainedResponse(**data, daily_trajectory=points, commitments=commitments)
 

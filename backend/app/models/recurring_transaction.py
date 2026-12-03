@@ -74,6 +74,8 @@ class RecurringTransaction(Base):
     active_before_delete: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
     # Fork #99 (migration f007): never generated; each occurrence counts what its month has left.
     is_provision: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # Fork #121 (migration f010): null or false counts the exact category; true counts the whole category group.
+    provision_include_group: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
     description: Mapped[str] = mapped_column(String(500))
     amount: Mapped[Decimal] = mapped_column(Numeric(precision=15, scale=2))
     currency: Mapped[str] = mapped_column(String(3), default="USD")

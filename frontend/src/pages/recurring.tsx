@@ -646,6 +646,7 @@ function RecurringFormFields({
   const [isActive, setIsActive] = useState(recurring?.is_active ?? initial?.is_active ?? true)
   const [autoGenerate, setAutoGenerate] = useState(recurring?.auto_generate ?? initial?.auto_generate ?? true)
   const [isProvision, setIsProvision] = useState(recurring?.is_provision ?? false)  // fork #99
+  const [includeGroup, setIncludeGroup] = useState(recurring?.provision_include_group ?? false)  // fork #121
   // Split across categories, as in the transaction dialog: every occurrence
   // the schedule generates starts with these parts.
   const [lineRows, setLineRows] = useState<CategoryLineRow[] | null>(() => {
@@ -701,6 +702,7 @@ function RecurringFormFields({
           is_active: isActive,
           auto_generate: autoGenerate,
           is_provision: isProvision,  // fork #99
+          provision_include_group: isProvision && includeGroup ? true : null,  // fork #121
           ...(lineRows
             ? { category_lines: buildLinesPayload(lineRows, lineShareType, displayLocale) }
             : hadInitialLines
@@ -914,6 +916,8 @@ function RecurringFormFields({
         isSplit={!!lineRows}
         frequency={frequency}
         notSpending={categories.some((c) => c.id === categoryId && (c.treat_as_transfer || c.is_ignored))}
+        includeGroup={includeGroup}
+        onIncludeGroup={setIncludeGroup}
       />
       )}
       {recurring && (

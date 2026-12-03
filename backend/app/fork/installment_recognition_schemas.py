@@ -17,6 +17,10 @@ class ApplyRecognition(BaseModel):
     # #86: the rows are two or more whole candidates of one purchase, to become one series (the preview's
     # combine_with[].apply_body). Off by default: the rows must then be exactly one candidate.
     combine: bool = False
+    # #121: the rows may be paid from different accounts (each keeps its own); only with `combine`.
+    cross_account: bool = False
+    # #121: the purchase total the user gave; the remaining is measured against it.
+    purchase_total: Optional[Decimal] = Field(default=None, gt=0)
 
 
 class RecognizedParcelRead(BaseModel):
@@ -51,6 +55,8 @@ class CombineRead(BaseModel):
     remaining_amount: Decimal
     estimated_total: Decimal
     total_is_estimate: bool
+    cross_account: bool = False
+    suggested_total: Optional[Decimal] = None
     apply_body: dict
 
 
@@ -73,6 +79,9 @@ class CandidateRead(BaseModel):
     last_expected: str
     estimated_total: Decimal
     total_is_estimate: bool
+    suggested_total: Optional[Decimal] = None
+    known_total: Optional[Decimal] = None
+    accounts: list[str] = []
     numbers: list[int]
     parcels: list[RecognizedParcelRead]
     extends_series_id: Optional[uuid.UUID] = None
@@ -103,6 +112,9 @@ class RecognizedSeriesRead(BaseModel):
     last_number: int
     remaining_count: int
     remaining_amount: Decimal
+    recorded_amount: Decimal = Decimal("0")
+    known_total: Optional[Decimal] = None
+    settled_at: Optional[str] = None
     recognized_at: Optional[str] = None
 
 

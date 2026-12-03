@@ -18,6 +18,7 @@ from app.fork.api.recurring_transfers import router as fork_recurring_transfers_
 from app.fork.api.transaction_create_checked import router as fork_transaction_create_checked_router
 from app.fork.api.transaction_delete import router as fork_transaction_delete_router
 from app.fork.api.installment_recognition import router as fork_installment_recognition_router  # fork #28
+from app.fork.api.installment_settlement import router as fork_installment_settlement_router  # fork #121
 from app.fork.api.installment_payoff import router as fork_installment_payoff_router
 from app.fork.api.ledger import router as fork_ledger_router  # fork #97
 from app.fork.api.dashboard_views import router as fork_dashboard_views_router  # fork #98
@@ -264,6 +265,7 @@ app.include_router(fork_ledger_router)  # fork #97: before transactions_router (
 app.include_router(transactions_router)
 app.include_router(fork_transaction_delete_router)  # fork #33
 app.include_router(fork_installment_recognition_router)  # fork #28
+app.include_router(fork_installment_settlement_router)  # fork #121
 app.include_router(fork_installment_payoff_router)  # fork #27
 app.include_router(fork_transaction_create_checked_router)  # fork #53
 app.include_router(mortgage_payments_router)
