@@ -48,6 +48,8 @@ import { cashFlowBar, cashFlowTopSeries } from '@/lib/cash-flow-bars'
 import { EstimatePanel, EstimateSettingsButton, EstimateSettingsDialog, cashFlowWithEstimateAndBudgets, useEstimateCombinesWithBudgets, type CashFlowEstimateResponse } from '@/fork/discretionary-estimate'
 import { BUDGET_COLOR, BUDGET_RANGE_KEY, BUDGET_RANGE_OPTION, BudgetForecastPanel, BudgetForecastToggle, budgetCashFlowBar, cashFlowTooltip, cashFlowWithBudgets, isBudgetCompositionGroup, type CashFlowBudgetResponse } from '@/fork/cash-flow-budget'
 import { FxChangeRow, FxRuleLine } from '@/fork/fx-projection'
+import { AccountScopeSelector, useAccountScope, VIEW_IDS } from '@/fork/account-scope' // fork #118
+import { EffectiveScopeLine } from '@/fork/account-scope/effective-scope-line'
 import { localDateString, todayInTimezone } from '@/lib/date-utils'
 import { monthLabel } from '@/lib/month-utils'
 import { clampPeriodWindow, explicitWindow, periodWindow, windowMonths, type PeriodPreset } from '@/lib/report-period'
@@ -317,18 +319,21 @@ export default function ReportsPage() {
   // Active Collection filter (issue #105): scope all report tabs to its
   // accounts; net worth also includes the collection's wallets' assets.
   const { activeAccountIds, activeWalletIds } = useCollectionFilter()
-  const acctIds = activeAccountIds ?? undefined
+  // Fork #118: the Cash Flow tab has its own saved account selection (inline, like Transactions); the other
+  // tabs keep the Collection alone.
+  const cashFlowScope = useAccountScope(VIEW_IDS.reportsCashFlow)
+  const isCashFlow = activeTab === 'cash_flow'
+  const acctIds = isCashFlow ? cashFlowScope.queryIds : (activeAccountIds ?? undefined)
   const walletIds = activeWalletIds ?? undefined
   // Wallet-only collection (active, zero accounts): the account-based reports
   // (income/expenses, cash flow) have no data — only net worth (which includes
   // the wallets' assets) is meaningful.
-  const noAccounts = activeAccountIds !== null && activeAccountIds.length === 0
+  const noAccounts = isCashFlow ? cashFlowScope.isNone : activeAccountIds !== null && activeAccountIds.length === 0
 
   const currentTab = allTabs.find((tab) => tab.key === activeTab) ?? REPORT_TABS[0]
   const isPluginReport = isPluginItemId(activeTab)
   const pluginReport = isPluginReport ? (pluginReports ?? []).find((entry) => entry.id === activeTab) : undefined
 
-  const isCashFlow = activeTab === 'cash_flow'
   const estimateCombines = useEstimateCombinesWithBudgets(isCashFlow)
   // A method switched back to the Securo default no longer combines: keep the budgets.
   useEffect(() => {
@@ -497,7 +502,7 @@ export default function ReportsPage() {
   }
 
   const { data, isLoading: reportLoading, isError, error, refetch } = useQuery<ReportResponse>({
-    queryKey: ['reports', activeTab, rangeKey, months, period ?? null, days ?? null, interval, isCashFlow ? cashFlowBaseline : false, isCashFlow ? cashFlowBudgets : false, activeAccountIds, activeWalletIds, apiStart ?? null, apiEnd ?? null],
+    queryKey: ['reports', activeTab, rangeKey, months, period ?? null, days ?? null, interval, isCashFlow ? cashFlowBaseline : false, isCashFlow ? cashFlowBudgets : false, isCashFlow ? cashFlowScope.queryKey : activeAccountIds, activeWalletIds, apiStart ?? null, apiEnd ?? null],
     queryFn: () =>
       isCashFlow
         ? cashFlowBudgets
@@ -507,7 +512,7 @@ export default function ReportsPage() {
           ? reports.incomeExpenses(months, interval, acctIds, period, days, apiStart, apiEnd, !isCustomRange)
           : reports.netWorth(months, interval, acctIds, walletIds, period, apiStart, apiEnd),
     // Only request a custom report with both committed endpoints.
-    enabled: currentTab.enabled && reportsLayout.ready && activeShown && !isStatement && !isPluginReport && !(noAccounts && activeTab !== 'net_worth') && (!isCustomRange || hasCustomRange),
+    enabled: currentTab.enabled && reportsLayout.ready && (!isCashFlow || cashFlowScope.ready) && activeShown && !isStatement && !isPluginReport && !(noAccounts && activeTab !== 'net_worth') && (!isCustomRange || hasCustomRange),
   })
 
   // Waiting on the saved list of reports counts as loading, not as an empty report.
@@ -1032,6 +1037,13 @@ export default function ReportsPage() {
           <span className="hidden sm:inline">{t('library.manageReportsShort')}</span>
         </Button>
       </div>
+
+      {isCashFlow && (
+        <div className="mb-3 grid gap-2" data-testid="cash-flow-scope">
+          <AccountScopeSelector scope={cashFlowScope} variant="inline" />
+          <EffectiveScopeLine scope={cashFlowScope} />
+        </div>
+      )}
 
       {isStatement && (noAccounts ? (
         <p className="py-10 text-center text-sm text-muted-foreground">{t('reports.noData')}</p>

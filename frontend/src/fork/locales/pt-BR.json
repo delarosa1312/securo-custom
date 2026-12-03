@@ -513,6 +513,15 @@
     "accounts": "Contas",
     "noAccounts": "Nenhuma conta para escolher.",
     "reset": "Restaurar",
+    "projectedShort": "prev.",
+    "line": {
+      "text": "Mostrando {{what}} ({{source}})",
+      "view": "seleção desta visão",
+      "collection": "seleção desta visão, dentro da Coleção {{name}}",
+      "viewOverrides": "seleção desta visão, no lugar da Coleção {{name}}",
+      "url": "filtro de contas do link ou da barra de filtros",
+      "filtered": "{{count}} contas"
+    },
     "saveFailed": "Não foi possível salvar a seleção de contas",
     "emptyText": "Nenhuma conta selecionada, então não há nada para mostrar.",
     "summary": {
@@ -523,6 +532,10 @@
     }
   },
   "ledger": {
+    "context": {
+      "title": "Contexto financeiro das contas selecionadas",
+      "legend": "Confirmado é o que está lançado. Previsto soma pendentes, ocorrências recorrentes e provisões. Os valores seguem as contas selecionadas e o período, nunca os filtros."
+    },
     "summary": {
       "title": "Resumo",
       "confirmed": "Confirmado",
@@ -536,8 +549,8 @@
       "opening": "Saldo anterior",
       "income": "Receitas",
       "expense": "Despesas",
-      "transfers_in": "Transferências recebidas",
-      "transfers_out": "Transferências enviadas",
+      "transfers_in": "Transferências recebidas de fora da seleção",
+      "transfers_out": "Transferências enviadas para fora da seleção",
       "transfers_internal": "Transferências entre contas selecionadas",
       "other": "Fora dos relatórios",
       "adjustment": "Ajuste de câmbio e do banco",
