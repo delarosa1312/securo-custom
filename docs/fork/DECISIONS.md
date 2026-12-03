@@ -1113,3 +1113,19 @@ what is paid, never negative, all in the series' own currency.
   forecast, REST and MCP (including `explain`) share the code, so they agree.
 - Not changed: other readers of pending rows (the budget forecast, the dashboard and Cash Flow lists) still show the
   stale pending parcels; the settlement flow offers to cancel them (D-042).
+## D-045 Group provisions: inner allowances in another currency and skipped inner occurrences (2026-12-03, #136)
+
+Context: D-042 made a group provision leave out what provisions of single categories inside its group already count.
+The deep review of #121 found two gaps: that deduction only matched inner provisions in the group's own currency, and
+it still deducted an inner occurrence that was skipped or already a row.
+
+Decision (backend only, no migration, no new setting): an inner provision in another currency is converted to the
+group's currency at today's rate (the way the group's spending is) before it is taken out (group 300 EUR, inner 100
+USD with 40 USD spent, 0.9 EUR per USD: 300 - 36 - 54 = 210.00 EUR). Without a rate the inner amount is not guessed:
+the group is not reduced by it and the currency is reported as unconverted, as for spending. An inner occurrence that
+is skipped or already a row counts nothing, so it leaves nothing out of the group. Same-currency figures are unchanged.
+An inner allowance leaves out of one group provision only (the one in its own currency, else the first currency), so
+two group provisions on one group in different currencies never both take it out. Known and not changed here: an
+occurrence skipped before the schedule became a provision still takes its share of the month's spending from siblings
+(the ledger cannot tell a skipped one from a recorded one), and the unconverted-currency note is shown by the MCP
+provision preview only, not by the dashboard, forecast or calendar.
