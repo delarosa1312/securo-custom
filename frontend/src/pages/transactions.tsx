@@ -630,6 +630,13 @@ export default function TransactionsPage() {
     queryKey: ['accounts'],
     queryFn: () => accountsApi.list(),
   })
+
+  // fork #145: the account column fits the longest account name (icon, gap, padding, about 7.5 px a character)
+  const longestAccountName = Math.max(0, ...(accountsList ?? []).map((a) => getAccountName(a).length))
+  const setGridDefaultWidth = grid.setDefaultWidth
+  useEffect(() => {
+    setGridDefaultWidth('account', longestAccountName > 0 ? Math.max(110, Math.min(240, 56 + Math.round(longestAccountName * 7.5))) : null)
+  }, [longestAccountName, setGridDefaultWidth])
   const { data: linkedCardsList = [] } = useQuery({
     queryKey: ['accounts', 'linked-cards'],
     queryFn: () => accountsApi.linkedCards(),

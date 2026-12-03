@@ -650,7 +650,7 @@ export default function RulesPage() {
                         p:{rule.priority}
                       </span>
                     </div>
-                    <p className="text-xs text-muted-foreground font-mono truncate">
+                    <p className="text-xs text-muted-foreground font-mono break-words">
                       {conditionSummary(rule.conditions, rule.conditions_op, t, (c) => c.field === 'payee_id' ? (payees.find(p => p.id === c.value)?.name ?? String(c.value)) : undefined)}
                     </p>
                     <p className="text-xs text-emerald-600 font-medium mt-0.5">

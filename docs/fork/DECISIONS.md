@@ -1137,3 +1137,15 @@ two group provisions on one group in different currencies never both take it out
 occurrence skipped before the schedule became a provision still takes its share of the month's spending from siblings
 (the ledger cannot tell a skipped one from a recorded one), and the unconverted-currency note is shown by the MCP
 provision preview only, not by the dashboard, forecast or calendar.
+
+## D-046 Big screens: a per-page full-width toggle and direct resizing (2026-12-03, #145)
+
+Every page sat in one 1280 px box, a third of a 1920 screen was empty and the Transactions table was cut. Decision
+(frontend only, no migration, no backend change): the box width is a per-page, per-user choice kept in
+`user.preferences.page_width` ({ page: boolean }), toggled by an icon button in the top bar (hidden on phones, where
+nothing changes). Full width by default on Dashboard, Transactions, Reports, Budgets and the account detail page;
+boxed (today's layout) everywhere else. Full width removes only the max width, never the padding. Sizes are
+adjusted the direct way, with no layout engine: the Transactions columns keep their drag resize, the context panel
+gets a drag handle (240 to 640 px, remembered in this browser like the column widths, reset by double click) and
+starts at 384 px from 1700 px windows (288 before), the Account column starts at the longest account name (a width
+the user dragged wins) and the dashboard widgets keep their resize. Text size and colour are lane #146.

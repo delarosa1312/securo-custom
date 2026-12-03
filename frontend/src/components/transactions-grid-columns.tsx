@@ -117,6 +117,8 @@ export interface TransactionsGridState {
   resetColumns: () => void
   widthOf: (id: ColumnId) => number
   setWidth: (id: ColumnId, width: number) => void
+  /** A default that depends on the data (fork #145: the account column fits the names); a width the user dragged wins. */
+  setDefaultWidth: (id: ColumnId, width: number | null) => void
   sortBy: ColumnId | null
   sortDir: SortDir
   toggleSort: (id: ColumnId) => void
@@ -127,6 +129,7 @@ export interface TransactionsGridState {
 export function useTransactionsGridState(): TransactionsGridState {
   const [order, setOrder] = useState<ColumnId[]>(() => loadOrder())
   const [widths, setWidths] = useState<Partial<Record<ColumnId, number>>>(() => loadWidths())
+  const [dataDefaults, setDataDefaults] = useState<Partial<Record<ColumnId, number>>>({})
   const [sort, setSort] = useState<{ by: ColumnId | null; dir: SortDir }>(() => loadSort())
 
   useEffect(() => {
@@ -164,7 +167,16 @@ export function useTransactionsGridState(): TransactionsGridState {
     setWidths({})
   }, [])
 
-  const widthOf = useCallback((id: ColumnId) => widths[id] ?? COL_BY_ID[id]?.defaultWidth ?? 120, [widths])
+  const widthOf = useCallback((id: ColumnId) => widths[id] ?? dataDefaults[id] ?? COL_BY_ID[id]?.defaultWidth ?? 120, [widths, dataDefaults])
+  const setDefaultWidth = useCallback((id: ColumnId, width: number | null) => {
+    setDataDefaults(prev => {
+      if ((prev[id] ?? null) === width) return prev
+      const next = { ...prev }
+      if (width === null) delete next[id]
+      else next[id] = width
+      return next
+    })
+  }, [])
   const setWidth = useCallback((id: ColumnId, width: number) => {
     const clamped = Math.max(60, Math.min(800, Math.round(width)))
     setWidths(prev => ({ ...prev, [id]: clamped }))
@@ -197,6 +209,7 @@ export function useTransactionsGridState(): TransactionsGridState {
     resetColumns,
     widthOf,
     setWidth,
+    setDefaultWidth,
     sortBy: sort.by,
     sortDir: sort.dir,
     toggleSort,
