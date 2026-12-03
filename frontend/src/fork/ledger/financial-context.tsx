@@ -21,6 +21,7 @@ import type { Account } from '@/types'
 import { ledgerApi } from './api'
 import type { LedgerFigures, LedgerResponse } from './types'
 import { hiddenResult, visibleResult } from './visible-result'
+import { amountClass } from '@/fork/readability/amount-color' // fork #146
 
 const OPEN_KEY = 'securo.transactions.contextOpen'
 
@@ -193,8 +194,8 @@ function AccountsTable({
               </tr>
               <tr className={cn(!checked && 'text-muted-foreground')}>
                 <td aria-hidden="true"></td>
-                <td className="whitespace-nowrap pb-1 pl-3 text-right tabular-nums">{row ? money(row.confirmed) : ''}</td>
-                <td className="whitespace-nowrap pb-1 pl-3 text-right tabular-nums">{row ? money(row.closing_projected) : ''}</td>
+                <td className={`whitespace-nowrap pb-1 pl-3 text-right tabular-nums ${amountClass(row?.confirmed)}`}>{row ? money(row.confirmed) : ''}</td>
+                <td className={`whitespace-nowrap pb-1 pl-3 text-right tabular-nums ${amountClass(row?.closing_projected)}`}>{row ? money(row.closing_projected) : ''}</td>
               </tr>
             </Fragment>
           )
@@ -204,8 +205,8 @@ function AccountsTable({
         <tfoot>
           <tr className="border-t font-semibold" data-testid="context-total">
             <td className="py-1.5">{t('fork.ledger.context.total')}</td>
-            <td className="whitespace-nowrap py-1.5 pl-3 text-right tabular-nums">{money(data.confirmed.closing)}</td>
-            <td className="whitespace-nowrap py-1.5 pl-3 text-right tabular-nums">{money(data.projected.closing)}</td>
+            <td className={`whitespace-nowrap py-1.5 pl-3 text-right tabular-nums ${amountClass(data.confirmed.closing)}`}>{money(data.confirmed.closing)}</td>
+            <td className={`whitespace-nowrap py-1.5 pl-3 text-right tabular-nums ${amountClass(data.projected.closing)}`}>{money(data.projected.closing)}</td>
           </tr>
         </tfoot>
       )}
@@ -239,8 +240,8 @@ function Results({ data }: { data: LedgerResponse }) {
   const line = (key: keyof LedgerFigures | 'rest', label: string, strong?: boolean, signed = false) => (
     <tr key={key} className={cn(strong && 'border-t font-semibold')} data-testid={`ledger-figure-${key}`}>
       <td className={cn('py-1 pr-2', !strong && 'ps-3')}>{t(`fork.ledger.context.${label}`)}</td>
-      <td className="whitespace-nowrap py-1 pl-3 text-right tabular-nums">{money(value('confirmed', key), signed || key === 'net')}</td>
-      <td className="whitespace-nowrap py-1 pl-3 text-right tabular-nums">{money(value('projected', key), signed || key === 'net')}</td>
+      <td className={`whitespace-nowrap py-1 pl-3 text-right tabular-nums ${amountClass(key === 'net' ? value('confirmed', key) : 0)}`}>{money(value('confirmed', key), signed || key === 'net')}</td>
+      <td className={`whitespace-nowrap py-1 pl-3 text-right tabular-nums ${amountClass(key === 'net' ? value('projected', key) : 0)}`}>{money(value('projected', key), signed || key === 'net')}</td>
     </tr>
   )
   const detailVisible = DETAIL_LINES.filter(
