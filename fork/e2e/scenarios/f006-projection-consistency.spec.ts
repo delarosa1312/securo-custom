@@ -8,7 +8,7 @@ type Point = { date: string; value: number }
 type Report = { trend: Point[] }
 type Summary = { projected_balance_primary: number | null }
 type History = { current: { date?: string; balance: number | null }[] }
-type CalendarItem = { description: string; source: string | null; invoice_number?: string | null }
+type CalendarItem = { description: string; source: string | null; status?: string | null; invoice_number?: string | null }
 type Calendar = { days: { date: string; ending_balance: number; items: CalendarItem[] }[] }
 type Forecast = { daily_trajectory: { date: string; ending_balance: string; events: string[] }[] }
 
@@ -64,7 +64,7 @@ test('F-006 projected balances agree: card, chart, Cash Flow, calendar, predicti
   const accounts = await rest<{ id: string; name: string }[]>(token, 'GET', '/api/accounts')
   const checking = accounts.find((a) => a.name === 'Synthetic Checking')!
 
-  // A monthly bill due three days ago, never generated (Q12): it counts nowhere until it is a row.
+  // A monthly bill due three days ago, never generated: every view counts it tomorrow (#95, Q52) until it is a row.
   const overdueDay = addDays(today, -3)
   await rest(token, 'POST', '/api/recurring-transactions', {
     description: 'Synthetic Overdue bill', amount: '70.00', currency: 'USD', type: 'debit', frequency: 'monthly',
@@ -83,12 +83,12 @@ test('F-006 projected balances agree: card, chart, Cash Flow, calendar, predicti
     allEqual(v.nextMonthEnd, `${scope} ${iso(monthEnd(today, 1))}`)
   }
 
-  // The overdue bill is not listed on its past day, and the calendar month around it agrees with the other views.
+  // The overdue bill is listed on its own past day, marked overdue (#95); its balance move is tomorrow's.
   const overdueMonth = await rest<Calendar>(token, 'GET', `/api/transactions/calendar?month=${monthStart(overdueDay)}`)
   const overdueItems = overdueMonth.days.flatMap((d) => d.items.map((i) => ({ date: d.date, ...i })))
     .filter((i) => i.description === 'Synthetic Overdue bill')
   saveEvidence('f006-overdue.rest.json', overdueItems)
-  expect(overdueItems.filter((i) => i.date <= iso(today))).toEqual([])
+  expect(overdueItems.filter((i) => i.date <= iso(today)).map((i) => [i.date, i.status])).toEqual([[iso(overdueDay), 'overdue']])
 
   // 2. The predictive forecast counts the seed's pending rows once, on their dates (none before F-006).
   const horizon = 45
@@ -100,9 +100,11 @@ test('F-006 projected balances agree: card, chart, Cash Flow, calendar, predicti
   expect(eventsOn('Synthetic Freelance invoice')).toEqual([iso(addDays(today, 20))])
   // Yesterday's pending card purchase is card debt already owed: the predictive leaves it out (card rule).
   expect(eventsOn('Synthetic Bistro (pending)')).toEqual([])
-  // The overdue bill counts only from its next date, a month after the missed one.
+  // The overdue bill counts tomorrow, named with its due date (#95), then on its next date a month later.
   const nextOverdue = new Date(overdueDay.getFullYear(), overdueDay.getMonth() + 1, overdueDay.getDate())
-  expect(eventsOn('Synthetic Overdue bill')).toEqual([iso(nextOverdue)])
+  expect(eventsOn('Synthetic Overdue bill')).toEqual([iso(addDays(today, 1)), iso(nextOverdue)])
+  expect(forecast.daily_trajectory.find((p) => p.date === iso(addDays(today, 1)))!.events)
+    .toContain(`-70.00 Synthetic Overdue bill (overdue since ${iso(overdueDay)})`)
 
   // 3. MCP gives the same figures as REST.
   const mcp = await mcpClient(token)

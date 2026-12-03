@@ -10,7 +10,8 @@ from app.schemas.report import ReportMeta, ReportResponse
 
 
 class OverdueOccurrencesSummary(BaseModel):
-    """Schedule occurrences dated today or earlier that are not rows yet (Q12: they count nowhere).
+    """Schedule occurrences dated today or earlier that are not rows yet; the projection counts them from
+    tomorrow (#95, Q52) and the Cash Flow shows them in the Overdue Scheduled figures.
 
     Amounts are in the report's currency at today's rate. ``transfer`` is a transfer schedule whose
     two accounts are both in view, so it moves no money in or out of the view.

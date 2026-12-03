@@ -22,7 +22,6 @@ from app.schemas.transaction_calendar import (
     TransactionCalendarResponse,
 )
 from app.services.dashboard_service import (
-    _balance_at,
     _daily_balance_deltas_by_date,
     _get_forecast_transactions,
 )
@@ -98,38 +97,14 @@ async def get_transaction_calendar(
         for d in _date_range(grid_start, grid_end)
     }
 
-    start_balance = await _balance_at(
-        session,
-        workspace_id,
-        grid_start - timedelta(days=1),
-        primary_currency_hint=primary_currency,
-        account_ids=requested_account_ids,
-        include_pending=True,
-    )
-
-    # A future calendar month starts after today's current balance. Carry real
-    # forecast rows that fall in the gap into the projected seed, just like
-    # virtual recurring occurrences are carried below.
-    if grid_start > app_today():
-        before_grid_rows = await _get_forecast_transactions(
-            session, workspace_id, app_today() + timedelta(days=1), grid_start,
-            requested_account_ids,
-        )
-        for tx in before_grid_rows:
-            if tx.is_ignored or (tx.category and tx.category.is_ignored):
-                continue
-            start_balance += await _signed_balance_delta_primary(
-                session, tx, primary_currency
-            )
-
-    # Fork F-006: real forecast rows move the balance on their own date (overdue
-    # pending rows from tomorrow), whatever date basis lists them.
+    # Fork F-006, #95: the projected balance before the grid and the grid's virtual moves, shared with the
+    # ledger and the dashboard (`projection_consistency.projected_seed`).
     from app.fork import projection_consistency as fork_projection
-    seed_delta, forecast_deltas = await fork_projection.calendar_row_moves(
-        session, workspace_id, app_today(), grid_start, grid_end, requested_account_ids,
-        lambda tx: _signed_balance_delta_primary(session, tx, primary_currency),
+    seeded = await fork_projection.projected_seed(
+        session, workspace_id, grid_start, requested_account_ids, primary_currency, end=grid_end,
     )
-    start_balance += seed_delta
+    start_balance = seeded.balance
+    forecast_deltas = seeded.row_moves
 
     actual_rows = await _load_actual_transactions(
         session,
@@ -229,15 +204,7 @@ async def get_transaction_calendar(
             _forecast_item(tx, activity_date, amount_primary, is_transfer, ignored)
         )
 
-    projected_items, projected_deltas, carried_projected_delta = await _project_recurring_items(
-        session,
-        workspace_id,
-        primary_currency,
-        grid_start,
-        grid_end,
-        requested_account_ids,
-    )
-    start_balance += carried_projected_delta
+    projected_items, projected_deltas = seeded.recurring_items, seeded.recurring_moves
     for item, signed_delta, parts in projected_items:
         day = days[item.date]
         # Ignored projections stay out of every aggregate, exactly like ignored
@@ -268,10 +235,7 @@ async def get_transaction_calendar(
         balance_deltas[delta_date] = balance_deltas.get(delta_date, 0.0) + delta
     # Fork F-006: open invoice claims, as the dashboard card and Cash Flow count them.
     if requested_account_ids is None:
-        claims_seed, claims = await fork_projection.calendar_claim_moves(
-            session, workspace_id, app_today(), grid_start, grid_end, primary_currency,
-        )
-        start_balance += claims_seed
+        claims = seeded.claims
         for due, signed, claim_item in claims:
             balance_deltas[due] = balance_deltas.get(due, 0.0) + signed
             days[due].projected_count += 1
@@ -573,7 +537,7 @@ def _forecast_item(
 
 
 def _count_occurrences_before(
-    recurring: RecurringTransaction, end: date, skip: frozenset[date] = frozenset(),
+    recurring: RecurringTransaction, end: date, skip: frozenset[date] = frozenset(), counts=None,
 ) -> int:
     """Count still-virtual effective occurrences before ``end`` without truncating."""
     nominal_start = recurring.next_occurrence
@@ -600,7 +564,8 @@ def _count_occurrences_before(
         intended_day=recurring.day_of_month or recurring.start_date.day,
         weekend_adjustment=recurring.weekend_adjustment,
     )
-    return sum(1 for occurrence in occurrences if occurrence not in skip)  # fork F-006: skip
+    # fork F-006: skip; fork #95: ``counts``, the overdue gate
+    return sum(1 for occurrence in occurrences if occurrence not in skip and (counts is None or counts(occurrence)))
 
 
 async def _project_recurring_items(
@@ -645,7 +610,10 @@ async def _project_recurring_items(
     items: list[tuple[TransactionCalendarItem, float, list[tuple[bool, float]]]] = []
     deltas: dict[date, float] = {}
     carried_delta = 0.0
-    tomorrow = app_today() + timedelta(days=1)
+    today = app_today()
+    tomorrow = today + timedelta(days=1)
+    from app.fork.projection_consistency import overdue_gate  # fork #95
+    overdue_counts = await overdue_gate(session, recurring_rows, today)
     fx_rule = fork_fx.TodayRates(session)  # fork #20: one rate per currency for the schedules
     for rec in recurring_rows:
         if rec.account_id is None:
@@ -684,13 +652,21 @@ async def _project_recurring_items(
             is_transfer = _all_parts_are_transfers(part_categories)
         else:
             parts = [(is_transfer, 1.0)]
+        def counted(due: date, rec=rec) -> bool:
+            return overdue_counts(rec, due)
         if not is_ignored:
             skip = frozenset(day for rec_id, day in materialized if rec_id == rec.id)
-            # Fork F-006 (Q12): an occurrence dated today or earlier counts only once it is a row.
-            carried = _count_occurrences_before(rec, start, skip) - _count_occurrences_before(rec, tomorrow, skip)
-            carried_delta += max(carried, 0) * signed_delta
+            # Fork #95 (Q52): an occurrence dated today or earlier that is not a row moves the balance
+            # tomorrow, like an overdue pending row, where the shared gate counts it: in the seed when
+            # tomorrow is before the grid.
+            overdue = _count_occurrences_before(rec, tomorrow, skip, counted)
+            if start > tomorrow:
+                later = _count_occurrences_before(rec, start, skip) - _count_occurrences_before(rec, tomorrow, skip)
+                carried_delta += (later + overdue) * signed_delta
+            elif tomorrow < end and overdue:
+                deltas[tomorrow] = deltas.get(tomorrow, 0.0) + overdue * signed_delta
         for occ_date in occurrences:
-            if (rec.id, occ_date) in materialized or occ_date < tomorrow:
+            if (rec.id, occ_date) in materialized:
                 continue
             item = TransactionCalendarItem(
                 kind="projected",
@@ -711,12 +687,14 @@ async def _project_recurring_items(
                 is_transfer=is_transfer,
                 is_ignored=is_ignored,
                 has_category_lines=bool(rec.has_category_lines),
+                # Fork #95: listed on its due date, its balance move is tomorrow's (above).
+                status="overdue" if occ_date < tomorrow and not is_ignored and counted(occ_date) else None,
             )
             items.append((item, signed_delta, parts))
             # The row is still listed, but an ignored occurrence never moves the
             # projected balance: _daily_balance_deltas_by_date already leaves the
             # posted version out, so counting the projection here would promise a
             # balance that reverts the day the recurring actually posts.
-            if not is_ignored:
+            if not is_ignored and occ_date >= tomorrow:
                 deltas[occ_date] = deltas.get(occ_date, 0.0) + signed_delta
     return items, deltas, carried_delta

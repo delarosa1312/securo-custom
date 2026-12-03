@@ -135,7 +135,7 @@ dashboard's helpers, and a harness (`tests/fork/test_projection_reconciliation.p
 dates so a drift fails a test. One shared engine would rewrite most of upstream's reporting and conflict with
 every sync. Rules taken: rules on closed accounts never project; rows outside P&L move a balance on their own
 date; the predictive forecast follows included liquid accounts and card spending and counts overdue rows
-tomorrow; scheduled credits net against budget spending (Q9), never below zero. Differences that answer another
+tomorrow (since D-034 every view also counts overdue unrecorded occurrences tomorrow); scheduled credits net against budget spending (Q9), never below zero. Differences that answer another
 question (predictive scope and currency, accrual Cash Flow timing, the chart's current month) stay and are
 listed there.
 
@@ -219,7 +219,8 @@ and one use of the F-004 ledger:
   the pointer back only when every occurrence between is in the ledger: one that upstream's bank or import
   match passed gets the ledger row of the transaction it matched; one with no transaction at all refuses.
 - **Overdue occurrences** (Q12) are the dates between the pointer and today with no ledger row and no row: a list
-  of their own with Record, Skip and Link; Upcoming starts tomorrow.
+  of their own with Record, Skip and Link; Upcoming starts tomorrow. Since D-034 (Q52) every projection counts
+  them from tomorrow until one of those actions takes them out.
 - **Delete** sets `deleted_at` and `is_active = false` on every part of the series, remembering
   `active_before_delete`: every upstream reader already ignores inactive schedules, so nothing generates, projects
   or matches it, and its rows stay. Restore puts each part back as it was and records occurrences that fell while
@@ -550,9 +551,13 @@ commitment from an inference. Example (synthetic): checking 1,000, 4 x 100 paid 
 - **Detected patterns stay in by default** (upstream; coordinator decision B2). `include_detected=false` leaves them
   out and nothing else changes.
 - **`explain=true`** adds a source to each event (`event_sources` beside `events`; `detected_installment` for a
-  parcel inferred from history) and totals per source (the burn as `estimate`). Without either parameter the body is upstream's. The overdue unrecorded occurrences (count,
-  amounts, oldest date; reported, never counted, Q12) join it in a follow-up on this issue through #85's
-  `overdue_occurrences.summarize_listed`, so the Cash Flow and the forecast report them with one helper.
+  parcel inferred from history) and totals per source (the burn as `estimate`). Without either parameter the body is upstream's. With it, `commitments.overdue` reports the
+  overdue unrecorded occurrences (count, outflow, inflow, transfer, oldest date; None when there are none) on the
+  accounts the forecast follows, through #85's `overdue_occurrences.summarize`, so the Cash Flow and the forecast
+  report them with one helper. Reported only under Q12; since D-034 the forecast counts them tomorrow (source `overdue_schedule`) and the
+  field describes them. Difference kept: the helper applies the shared gate (`overdue_counts`) but not the
+  forecast's own rule filters (a card, a card credit), so such an occurrence is reported although the forecast
+  leaves it out; the field is informational.
 - **Horizon up to 730 days** (24 months) in REST and MCP, and in the predictive explanation of the estimate.
 - **A standalone transfer between two included accounts** whose legs cancel on the same day adds nothing to gross
   inflow and outflow, as a recurring transfer between them already did. Its legs still stand for a detected
@@ -575,9 +580,59 @@ row and disagree with the bars) or into Starting Balance (it stops being "Saldo 
 rows as the walk counts them, less the share a bar after today already shows, so the identity holds to the cent
 except in the cases `docs/fork/PROJECTIONS.md` lists (future transfers, split rows' other shares, reporting dates
 across today, saved conversions of foreign rows). The response also gets ISO `start_date`, `forecast_start` and `end_date`,
-and the overdue schedule occurrences as a count and amount only (finding F, Q12 stands: numbers unchanged).
+and the overdue schedule occurrences as a count and amount only (finding F, Q12 stands: numbers unchanged; since
+D-034 they are counted and get Overdue Scheduled figures of their own).
 
 Consequence: with no overdue pending row the summary is upstream's four figures; `meta` always has the new keys.
+
+## D-031 Recognized installments before their first release: dates tell purchases apart, Combine, undo trace, a clearing rollback (2026-12-02, #86)
+
+A synthetic review of #28 (D-026) before release v0.23.0-custom.3 found a repeated purchase stranded, credits proposed
+as purchases, no way to join a purchase split by one irregular amount, no trace of an undo and a rollback that left
+recognized rows behind. Matheus's #28 rules stand (preview first, never duplicate, never rewrite history, one
+confirmation per series); the coordinator decided to build Combine (wave 4).
+
+- **Same number, other dates, other purchase**: a parcel number a recognized series already holds counts as a repeat
+  only when the two rows are within 20 days (the duplicate rule's window); more than 20 days apart it is another
+  purchase of the same store, listed and applied on its own (a re-export shifted by 21 days or more is therefore not
+  caught: the cadence rule needs about a month per number, and the window had to fit inside it). A run joins a recognized series only when it holds none
+  of its numbers and every parcel, in number order, stays 20 to 40 days per number after the one before. The twin
+  flag (one file imported twice) needs the same number, amount and a date within 20 days. A = 1 to 4 of 6 at 45.00
+  from March, B = 1 to 2 of 6 at 45.00 from May: two series of 6, 270.00 each, in either order; a true twin is still
+  refused once its pair is applied.
+- **Debits only**: a credit that names a parcel is a refund, not a purchase, and is never proposed, and a credit that
+  carries parcel fields (a bank's refund) never refuses a debit parcel as its duplicate. A refund is a plain credit
+  (D-020).
+- **Combine**: two or more candidates of one purchase key (account, text, count, type, currency) with different
+  parcel numbers, in cadence, none refused and none joining a recognized series, become one new series; the total is
+  measured from all their rows, and the parcels not recorded are estimated at the regular amount (the last amount of
+  the part with the most parcels), never at a fee or a payoff lump: 1 to 3 at 100.00 with 4/10 at 700.00 combine to
+  1,000.00 recorded plus 6 x 100.00 = 1,600.00 (at the lump it would be 5,200.00). Whether a lump settled the rest
+  is not in the export; the confirmation shows the total and the guide says to check it. Overlapping numbers, another
+  key, a part out of cadence or a part of a candidate refuse with nothing written (409 `not_combinable`, or `changed`
+  for a partial set). The preview lists each candidate's `combine_with` (the other part and the purchase as one
+  series); the card offers "Combine" with a second confirmation; REST `combine: true` on apply; MCP
+  `propose_recognize_installments` with `combine`; a combination is applied only with the total the user saw
+  (`estimated_total` required). When every candidate that pairs with one also fits together, the card offers them all
+  in one Combine, so no part is left to apply alone as a second purchase. Combine joins candidates only, never a
+  series already recognized: a purchase recognized one statement at a time whose next part differs in amount is
+  undone first, then combined (the guide says so). Rejected:
+  widening the amount tolerance for a first or last parcel (a payoff lump still splits) and documenting overlapping
+  totals (two series claiming one count).
+- **Undo keeps its trace**: Undo clears the four fields as before and sets `undone_at` on the record instead of
+  deleting it; only records without `undone_at` count as recognized. Re-applying makes a new record. Undo takes the
+  account lock as apply does, so it and a join of the next statement take turns. Undo is refused (409
+  `not_undoable`, no Undo on the screen) once a payoff ended the purchase early (a row's count no longer the
+  export's): the rows would come back without what the payoff settled, and the payoff could not be repeated.
+- **Rollback**: `f005`'s downgrade first clears the four fields on the rows of every series still recognized, then
+  drops the table. Without it those rows would read as ordinary series after `alembic downgrade fork@f004` (upstream's
+  resync would shrink their count and total) and after a later upgrade they could neither be undone nor proposed.
+  Cleared, they are candidates again; re-applying is one confirmation per purchase. A purchase paid off after
+  recognition comes back with the export's figures, not the payoff's: rollback is the emergency path, and the release
+  record says so.
+
+`f005` was never released, so it was edited in place (the `undone_at` column and the clearing downgrade); a database
+that ran the #28 version of f005 (a local or test stack only) needs `downgrade fork@f004` and `upgrade heads` once.
 
 ## D-032 MCP covers the everyday writes REST has: pending create, one-off transfer, `auto_generate` (2026-12-02, #87)
 
@@ -643,6 +698,46 @@ Options weighed: pausing only the earlier part through a second request from the
 still leave it running), a "paused" column per series (a migration for state the parts already hold), deleting the
 later parts on End (a deletion of a schedule the user did not ask for). Existing series paused before this keep their
 rows as they are: nothing is repaired automatically; such a series now reads Active and Pause stops every part.
+
+## D-034 Overdue unrecorded occurrences count from tomorrow; one shared projected seed (2026-12-02, #95)
+
+Context: Q12 (2026-11-26) counted a schedule occurrence dated today or earlier nowhere until it was a row, so a
+bill with automatic generation off left every projection once its date passed, while an overdue pending row
+counted from tomorrow (D-012). Matheus's requirement 6.3 (Q52, 2026-12-02): an unpaid obligation must not vanish
+because its date passed; both kinds are treated alike, with their original dates, counted once. The ledger and
+dashboard lanes (#97, #98) also need the calendar's balance seed without copying it.
+
+Decision:
+- **What is overdue** is F-005's list (`recurring_lifecycle.overdue`): from each schedule's pointer to today, less
+  what the ledger (recorded, skipped, edited) or a row linked on that date covers. Record, Skip and Link take an
+  occurrence out; a materialized row suppresses it, so it never counts twice with its row.
+- **Balances** (dashboard card and chart, calendar, Cash Flow, predictive) move it tomorrow, the first projected
+  day, as an overdue pending row; the card carries it into the current and later months as it carries pending rows.
+  The predictive forecast leaves out one on a card (card debt already owed, as card rows).
+- **Month totals and budgets** count it in its due month, like a pending row dated that day: the fork's Q12 skip in
+  `_get_recurring_projections` is removed (back to upstream's line), and the balance callers, which read from
+  tomorrow, add the overdue ones through `projection_consistency.overdue_occurrences`.
+- **Labels**: the calendar lists it on its due date with `status` "overdue" ("Rent (overdue since 10 Nov, counted
+  tomorrow)"); the Cash Flow gets Overdue Scheduled Income and Expenses beside #85's Overdue Pending figures, so
+  the summary still adds up and the user sees which action each needs; the predictive event names the due date and
+  `explain` gives it the source `overdue_schedule`.
+- **One gate**: whether an overdue occurrence counts is `projection_consistency.overdue_counts(rule, account, due,
+  today)`, asked by `_get_recurring_projections` (card, chart, Cash Flow, P&L), the calendar, the predictive
+  forecast and the overdue figures; per-occurrence rules (provisions, #99) go there. As an overdue pending row, it
+  does not count on a bank-connected account (#39: the provider's balance may hold the charge; bank sync links a
+  matching row anyway), nor on a rule with no account or with an account of another workspace. The overdue list
+  still shows connected-account occurrences for the user to act on; the figures count all counted ones, past the
+  list's 60 per schedule. The Cash Flow counts them in baseline mode too (money owed, not a rule estimate).
+- **Projected seed**: `projection_consistency.projected_seed` is the calendar's seed and grid moves; the calendar
+  calls it, and new views walk from it instead of rebuilding it.
+
+Rejected: counting it on its own past date (a past day's balance would change with no row behind it); folding it
+into the Overdue Pending figures (the user cannot tell a pending row to confirm from an occurrence to record);
+suppressing it when a hand-typed row of the same amount exists (a guess; Link is the explicit way).
+
+Consequence: an overdue bill paid by a row the schedule does not know counts twice until it is linked or skipped
+(the reason for Q12, now a documented limit in `PROJECTIONS.md` with the overdue list, the calendar label and the
+Cash Flow figures to find it). Q12's known limit is gone. No migration.
 
 ## D-038 Spending provisions: a recurring rule that counts only what is left of its month (2026-12-02, #99)
 

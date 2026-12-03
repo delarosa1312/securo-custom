@@ -23,7 +23,7 @@ AUTO_GENERATE_FIELD: dict[str, Any] = {
 
 async def catch_up_preview(session: AsyncSession, rec: RecurringTransaction, auto_generate: bool | None) -> dict[str, Any]:
     """What switching generation on writes at once: the hourly run catches up every occurrence dated today or
-    earlier that is not a row yet (the overdue list, Q12). Nothing when the switch is not turned on."""
+    earlier that is not a row yet (the overdue list). Nothing when the switch is not turned on."""
     if not auto_generate or rec.auto_generate or rec.is_provision:  # #99: a provision never generates
         return {}
     due = [item for item in await recurring_lifecycle.overdue(session, rec.workspace_id, app_today())

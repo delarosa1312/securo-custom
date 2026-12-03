@@ -220,7 +220,7 @@ class Occurrence:
 
     ``state``: ``recorded`` (a row), ``edited`` (recorded ahead with its own values), ``skipped``,
     ``removed`` (recorded, then its row was deleted: never generated again), ``scheduled`` (still
-    to come), ``overdue`` (dated today or earlier, no row: counts nowhere until recorded, Q12),
+    to come), ``overdue`` (dated today or earlier, no row: projections count it tomorrow, Q52),
     ``past`` (behind the schedule from before the ledger existed).
     """
 
@@ -283,8 +283,11 @@ class Overdue:
     date: date
 
 
-async def overdue(session: AsyncSession, workspace_id: uuid.UUID, today: date) -> list[Overdue]:
-    """Occurrences dated today or earlier that are not rows (Q12), oldest first.
+async def overdue(
+    session: AsyncSession, workspace_id: uuid.UUID, today: date, *, limit: Optional[int] = MAX_LISTED,
+) -> list[Overdue]:
+    """Occurrences dated today or earlier that are not rows, oldest first, up to ``limit`` per schedule
+    (None: all). The projections count those `projection_consistency.overdue_counts` lets through (Q52).
 
     Active schedules on an open account only, from each schedule's pointer (what is behind it was
     dealt with), less what the ledger or a linked row on that date already covers.
@@ -326,7 +329,8 @@ async def overdue(session: AsyncSession, workspace_id: uuid.UUID, today: date) -
             continue
         if is_transfer_schedule(rec) and not usable(rec, accounts.get(rec.destination_account_id)):
             continue
-        for nominal in nominal_dates(rec, rec.next_occurrence, today + timedelta(days=3), limit=MAX_LISTED):
+        window = (rec, rec.next_occurrence, today + timedelta(days=3))
+        for nominal in nominal_dates(*window, limit=limit) if limit else nominal_dates(*window):
             on = effective(rec, nominal)
             if on > today:
                 break
