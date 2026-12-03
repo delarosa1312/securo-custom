@@ -12,6 +12,8 @@ import type { LifecycleRecurring } from '@/fork/recurring-lifecycle/edit-scope'
 import { ProvisionBadge } from './provision-badge'
 import { provisionBlock } from './provision'
 import { provisionDescription } from './projected-description'
+import { actionsFor } from '@/fork/ledger/actions'
+import type { LedgerRow } from '@/fork/ledger/types'
 
 vi.mock('@/hooks/use-display-locale', () => ({
   useDateLocale: () => 'en-GB',
@@ -168,5 +170,13 @@ describe('provisionDescription', () => {
     await i18n.changeLanguage('pt-BR')
     expect(provisionDescription('Lazer', 1234.5, i18n.t, 'pt-BR')).toBe('Lazer (Provisão, 1.234,50 usados)')
     await i18n.changeLanguage('en')
+  })
+})
+
+describe('ledger actions for a provision row', () => {
+  it('offers no record, link or skip: only the series actions', () => {
+    const row = { kind: 'occurrence', state: 'projected_recurring', counterpart: null, provision_used: '120.00' } as unknown as LedgerRow
+    expect(actionsFor(row, true)).toEqual(['changeFrom', 'end'])
+    expect(actionsFor({ ...row, provision_used: null }, true)).toEqual(['record', 'skip', 'changeFrom', 'end'])
   })
 })

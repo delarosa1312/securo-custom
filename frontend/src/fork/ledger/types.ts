@@ -64,6 +64,7 @@ export interface LedgerRow {
   invoice_number: string | null
   is_ignored: boolean
   transaction: Transaction | null
+  provision_used?: string | null // #99
 }
 
 export interface LedgerResponse {

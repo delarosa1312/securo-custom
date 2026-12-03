@@ -64,7 +64,7 @@ def row_out(entry: calc.Entry, transaction=None) -> LedgerRow:
         recurring_id=entry.recurring_id, nominal_date=entry.nominal_date, transaction_id=entry.transaction_id,
         installment_number=entry.installment_number, total_installments=entry.total_installments,
         invoice_id=entry.invoice_id, invoice_number=entry.invoice_number, is_ignored=entry.is_ignored,
-        transaction=transaction,
+        provision_used=entry.provision_used, transaction=transaction,
     ))
 
 

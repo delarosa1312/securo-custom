@@ -791,3 +791,34 @@ async def test_the_predictive_default_burn_leaves_the_provisions_category_out(se
     rule.is_provision = False
     await session.commit()
     assert await burn() == D("11.00")  # a plain schedule: upstream's burn, Leisure included
+
+
+# ---------------------------------------------------------------------------
+# The ledger (#97) and the dashboard views (#98) read the same remaining amount
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_the_ledger_and_the_dashboard_views_list_what_is_left(session, test_user, test_workspace, today):
+    from app.fork.ledger import build_ledger
+    from app.fork.month_flow import month_flow
+    from app.fork.upcoming_items import upcoming_items
+
+    checking, leisure, rule = await _with_balance(session, test_user, test_workspace)
+    await data.txn(session, test_user, test_workspace, checking, "120", date(2026, 11, 5), cat=leisure)
+    rule_id, primary = rule.id, test_user.primary_currency
+
+    ledger = await build_ledger(session, test_workspace.id, primary, start=date(2026, 11, 1), end=DEC_31)
+    rows = [r for r in ledger.rows if r.recurring_id == rule_id]
+    assert [(r.day, r.amount, r.effect, r.provision_used, r.nominal_date, r.state) for r in rows] == [
+        (NOV_21, D("180.00"), D("-180.00"), D("120.00"), date(2026, 11, 1), "projected_recurring"),
+        (date(2026, 12, 1), D("300.00"), D("-300.00"), D("0.00"), date(2026, 12, 1), "projected_recurring"),
+    ]
+    assert rows[-1].running_projected == D("400.00")
+
+    upcoming = await upcoming_items(session, test_workspace.id, test_user.id, month=date(2026, 11, 1))
+    listed = [(i.kind, i.date, i.amount, i.provision_used) for i in upcoming.items if i.recurring_id == rule_id]
+    assert listed == [("recurring", NOV_21, D("180.00"), D("120.00"))]  # never an overdue occurrence
+
+    flow = await month_flow(session, test_workspace.id, test_user.id, month=date(2026, 11, 1))
+    assert (flow.projected.expenses, flow.closing) == (D("300.00"), D("700.00"))

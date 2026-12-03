@@ -138,6 +138,7 @@ class UpcomingItemRead(BaseModel):
     installment_number: Optional[int] = None
     total_installments: Optional[int] = None
     invoice_id: Optional[uuid.UUID] = None
+    provision_used: Optional[float] = None  # #99
 
 
 class UpcomingTotals(BaseModel):
@@ -179,6 +180,7 @@ def _item(i: Item) -> UpcomingItemRead:
         category_id=i.category_id, category_name=i.category_name, category_icon=i.category_icon,
         category_color=i.category_color, status=i.status, frequency=i.frequency,
         installment_number=i.installment_number, total_installments=i.total_installments, invoice_id=i.invoice_id,
+        provision_used=None if i.provision_used is None else _f(i.provision_used),
     )
 
 

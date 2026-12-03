@@ -72,6 +72,7 @@ class Entry:
     search_text: str = ""
     tags: tuple[str, ...] = ()
     amount_primary: Decimal = ZERO
+    provision_used: Optional[Decimal] = None  # #99: a provision lists what its month has left; this was spent
     transaction: Any = None
     running_projected: Decimal = ZERO
     running_confirmed: Decimal = ZERO

@@ -897,7 +897,9 @@ Decision:
   edited over its own months, so every view skips the same ones whatever window it reads, and a provision on a
   closed account takes no share of the spending. Every projection reads it: the shared rows
   (`_get_recurring_projections`: card, chart, Cash Flow, P&L, budgets), the Upcoming list, the calendar and the
-  predictive forecast; #95's gate `overdue_counts` answers False for a provision. Lists show "Provision, X used"
+  predictive forecast, and through them the ledger (#97: its rows carry `provision_used` and the nominal date, and
+  offer only change from a date and end) and the dashboard views (#98: Upcoming with `provision_used`, month
+  flow); #95's gate `overdue_counts` answers False for a provision. Lists show "Provision, X used"
   beside the description (`provision_used` on the projected row and the calendar item, localized on screen).
 - **Days**: an occurrence after today counts on its date. One dated today or earlier counts what its month has left
   from tomorrow, while that month still has a day after today; a month that has ended counts nothing. A provision is

@@ -28,6 +28,7 @@ from app.core.app_clock import app_today
 from app.fork import fx_projection_hooks as fork_fx
 from app.fork import ledger_calc as calc
 from app.fork import projection_consistency as fork_projection
+from app.fork import provisions
 from app.fork import recurring_lifecycle as lifecycle
 from app.fork.recurring_transfers import expand_legs, is_transfer_schedule
 from app.models.account import Account
@@ -241,7 +242,7 @@ def _nominal(rec: RecurringTransaction, effective: date) -> date:
 def _occurrence_entry(
     rec: RecurringTransaction, accounts: dict, *, day: date, account_id, type_: str, amount: Decimal,
     currency: str, state: str, effect: Decimal, amount_primary: Decimal, due: Optional[date] = None,
-    counts_from: Optional[date] = None, nominal: Optional[date] = None,
+    counts_from: Optional[date] = None, nominal: Optional[date] = None, provision_used: Optional[Decimal] = None,
 ) -> calc.Entry:
     transfer = is_transfer_schedule(rec)
     counterpart_id = None
@@ -263,7 +264,7 @@ def _occurrence_entry(
         recurring_id=rec.id, nominal_date=nominal or _nominal(rec, due or day),
         is_ignored=ignored, payee_id=getattr(rec, "payee_id", None),
         search_text=_search_text(rec.description, getattr(rec, "notes", None)),
-        amount_primary=amount_primary,
+        amount_primary=amount_primary, provision_used=provision_used,
     )
 
 
@@ -293,10 +294,13 @@ async def _virtual_entries(
         if rec is None:
             continue
         effect = calc.money(signed)
+        provision = item.provision_used is not None  # #99: what its month has left, counted on this day
         out.append(_occurrence_entry(
             rec, all_accounts, day=item.date, account_id=item.account_id, type_=item.type,
             amount=abs(Decimal(str(item.amount))), currency=item.currency, state="projected_recurring",
             effect=ZERO if item.is_ignored else effect, amount_primary=abs(effect),
+            nominal=provisions.nominal_counted_on(rec, item.date, today) if provision else None,
+            provision_used=calc.money(Decimal(str(item.provision_used))) if provision else None,
         ))
 
     async def legs(rec: RecurringTransaction):

@@ -304,6 +304,18 @@ def dated(
     return items
 
 
+def nominal_counted_on(rule: Any, day: date, today: Optional[date] = None) -> Optional[date]:
+    """The nominal date of the provision occurrence that counts on ``day`` (its own day, or tomorrow for this
+    month's rest), for a view that lists it and offers series actions on that date."""
+    from app.fork.recurring_lifecycle import effective, nominal_dates
+
+    today = today or app_today()
+    for nominal in nominal_dates(rule, _first_month(today), _next_month(_next_month(day))):
+        if count_on(nominal, effective(rule, nominal), today) == day:
+            return nominal
+    return None
+
+
 def projection_rows(rule: Any, ledger: ProvisionLedger, start: date, end: date, skip: Collection = ()) -> list[dict]:
     """`dated` as `_get_recurring_projections` rows: each on the day it counts, at what its month has left. Never
     dated today or earlier, so a balance view's overdue walk (#95) never moves it twice."""
