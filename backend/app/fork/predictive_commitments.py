@@ -3,7 +3,7 @@
 - An installment purchase ends: a pattern detected from its parcels projects only the parcels it has left, never
   a bill after the last one. Upstream's detector and burn are unchanged.
 - ``include_detected`` false leaves detected patterns out; ``explain`` returns each event's source, totals per
-  source and the overdue unrecorded occurrences on the accounts it follows (reported only, Q12). Neither changes a number the default response gives.
+  source and the overdue unrecorded occurrences on the accounts it follows (counted tomorrow as `overdue_schedule`, #95). Neither changes a number the default response gives.
 """
 from __future__ import annotations
 
@@ -24,6 +24,7 @@ TRANSFER_SCHEDULE = "transfer_schedule"
 INSTALLMENT = "installment"
 PENDING_ROW = "pending_row"
 OVERDUE_ROW = "overdue_row"
+OVERDUE_SCHEDULE = "overdue_schedule"
 FUTURE_ROW = "future_row"
 DETECTED = "detected"
 DETECTED_LATE = "detected_late"
@@ -94,6 +95,15 @@ def rule_source(rule: Any) -> str:
     return TRANSFER_SCHEDULE if getattr(rule, "transfer_leg", False) else SCHEDULE
 
 
+def rule_event(rule: Any, occ_date: date, today: date, direction: Any, amount: Any) -> tuple:
+    """(name, direction, amount, source) of a schedule's occurrence; one dated today or earlier (counted
+    tomorrow, #95) keeps its due date in the name."""
+    name = rule.description or "Scheduled Recurring"
+    if occ_date <= today:
+        return f"{name} (overdue since {occ_date.isoformat()})", direction, amount, OVERDUE_SCHEDULE
+    return name, direction, amount, rule_source(rule)
+
+
 def row_source(tx: Any, today: date) -> str:
     if is_installment_parcel(tx):
         return INSTALLMENT
@@ -140,7 +150,7 @@ class Explanation:
         commitments = ForecastCommitments(
             include_detected=self.include_detected,
             by_source=self._totals(data["summary"]["total_projected_discretionary"]),
-            # Reported only, never counted (Q12); the Cash Flow reports them with the same helper (#85).
+            # Counted tomorrow as `overdue_schedule` (#95); the Cash Flow reports them with the same helper (#85).
             overdue=await summarize(session, workspace_id, today, currency, covered),
         )
         return CashflowForecastExplainedResponse(**data, daily_trajectory=points, commitments=commitments)

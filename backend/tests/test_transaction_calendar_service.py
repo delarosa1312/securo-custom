@@ -467,8 +467,8 @@ async def test_transaction_calendar_skips_closed_account_recurring_projections(
 async def test_transaction_calendar_splits_mixed_day_and_keeps_combined_totals(
     session: AsyncSession, test_user, test_workspace, monkeypatch
 ):
-    # Fork F-006 (Q12): today is the 15th. The posted rows are actual; today's occurrences count only once
-    # they are rows, so a posted row and a virtual occurrence never share a day any more.
+    # Fork #95 (Q52): today is the 15th. Today's occurrences are not rows yet: listed today in the projected
+    # buckets, their balance move is tomorrow's.
     pin_today(monkeypatch, date(2026, 7, 15))
     account = Account(
         id=uuid.uuid4(), user_id=test_user.id, workspace_id=test_workspace.id,
@@ -509,12 +509,14 @@ async def test_transaction_calendar_splits_mixed_day_and_keeps_combined_totals(
     july_15 = next(day for day in calendar.days if day.date == date(2026, 7, 15))
     assert july_15.actual_income == 400.0
     assert july_15.actual_expense == 120.0
-    assert july_15.projected_income == 0.0
-    assert july_15.projected_expense == 0.0
+    assert july_15.projected_income == 80.0
+    assert july_15.projected_expense == 50.0
     # Combined totals stay the sum of both buckets for backwards compatibility.
-    assert july_15.income == 400.0
-    assert july_15.expense == 120.0
+    assert july_15.income == 480.0
+    assert july_15.expense == 170.0
     assert july_15.ending_balance == 280.0
+    july_16 = next(day for day in calendar.days if day.date == date(2026, 7, 16))
+    assert july_16.ending_balance == 310.0
 
 
 @pytest.mark.asyncio

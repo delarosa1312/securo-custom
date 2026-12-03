@@ -112,6 +112,12 @@ def _classify(items) -> dict[int, str]:
     return found
 
 
+def _deferred(item, today: date) -> bool:
+    """A schedule occurrence dated today or earlier that is not a row: listed on its due date, it moves the balance
+    tomorrow where the projections count it, else never (#95, Q52)."""
+    return item.source == "recurring" and item.id is None and item.recurring_id is not None and item.date <= today
+
+
 def _counted(item) -> bool:
     """The calendar puts this item in the day's income, expense or transfer figures."""
     return not item.is_ignored and not item.exclude_from_pnl
@@ -197,12 +203,24 @@ async def month_flow(
     special = silent | overdue
     placed: list[tuple[date, Any]] = [  # (the day it moves, item): every listed item that moves the balance
         (cal_day.date, item) for cal_day in in_month for item in cal_day.items
-        if not item.is_ignored and item.id not in special
+        if not item.is_ignored and item.id not in special and not _deferred(item, today)
     ]
+    moved_tomorrow: set[int] = set()  # overdue occurrences (#95), placed on tomorrow below
     if month_start <= tomorrow < month_end:
         for tx in overdue_rows:
             if not (tx.is_ignored or (tx.category and tx.category.is_ignored)):
                 placed.append((tomorrow, await _moving_item(session, tx, calendar.currency)))
+        # Every counted one, due this month or earlier: the calendar marks them "overdue".
+        from app.fork.projection_consistency import _EPOCH
+        from app.services.transaction_calendar_service import _project_recurring_items
+
+        listed, _, _ = await _project_recurring_items(
+            session, workspace_id, calendar.currency, _EPOCH, tomorrow, account_ids,
+        )
+        for item, _, _ in listed:
+            if item.status == "overdue" and not item.is_ignored:
+                placed.append((tomorrow, item))
+                moved_tomorrow.add(id(item))
     transfers = [item for _, item in placed if item.is_transfer]
     sides = {id(item): side for item, side in zip(transfers, _classify(transfers).values())}
 
@@ -222,7 +240,7 @@ async def month_flow(
             amount = _signed(item)
             if item.is_transfer and _counted(item):
                 figures["transfers"] -= amount  # whole transfer rows are added back by side below
-            elif item.id in special and _counted(item) and item.source != "opening_balance":
+            elif (item.id in special or _deferred(item, today)) and _counted(item) and item.source != "opening_balance":
                 figures["income" if item.type == "credit" else "expenses"] -= abs(amount)
         # What is left in the transfer net is the transfer-like part of split rows.
         for figures, buckets in ((actual, [confirmed, projected]), (ahead, [projected])):
@@ -266,7 +284,7 @@ async def month_flow(
         elif item.exclude_from_pnl or item.source == "opening_balance":
             for figures in buckets:
                 figures.other += amount
-        elif item.id in overdue:
+        elif item.id in overdue or id(item) in moved_tomorrow:
             for figures in buckets:
                 if item.type == "credit":
                     figures.income += abs(amount)

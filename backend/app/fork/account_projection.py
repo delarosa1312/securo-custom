@@ -154,9 +154,12 @@ async def projected_balances_by_account(
     has_projection = month_end > cutoff and month_end > today
     if has_projection:
         start = cutoff + timedelta(days=1)
+        from app.fork.projection_consistency import overdue_occurrences
+
+        # As the card: the month's occurrences, plus those dated before ``start`` still overdue (#95, Q52).
         for proj in await _get_recurring_projections(
             session, workspace_id, start, month_end, account_ids, include_transfer_like=True,
-        ):
+        ) + await overdue_occurrences(session, workspace_id, today, account_ids, before=start):
             signed = proj["amount"] if proj["type"] == "credit" else -proj["amount"]
             projected_buckets[proj["currency"]] = projected_buckets.get(proj["currency"], 0.0) + signed
             row = rows.get(proj["account_id"])

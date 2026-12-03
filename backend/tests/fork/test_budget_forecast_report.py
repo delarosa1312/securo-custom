@@ -302,8 +302,9 @@ async def test_last_day_of_month_projects_nothing_for_it(session, test_user, tes
     report = await _report(session, test_workspace, test_user, budget_forecast=True)
 
     nov = report.budget_forecast.months[0]
-    # Streaming's rule of the 28th is overdue and not a row (Q12): its 30 is remaining budget again, not scheduled.
-    assert nov.days == 0 and nov.remaining == Decimal("140.00") and nov.forecast == Decimal("0.00")
+    # Streaming's rule of the 28th is overdue and not a row: it still counts in November's scheduled spending
+    # (#95, Q52, like a pending row dated that day), so 110 of the budget remains, and no day is left for it.
+    assert nov.days == 0 and nov.remaining == Decimal("110.00") and nov.forecast == Decimal("0.00")
     assert report.budget_forecast.total == Decimal("850.00")
 
 
@@ -488,10 +489,11 @@ async def test_a_refund_larger_than_posted_spending_moves_nothing_when_it_posts(
 
 
 @pytest.mark.asyncio
-async def test_an_occurrence_dated_today_or_earlier_counts_only_once_it_is_a_row(
+async def test_an_occurrence_dated_today_or_earlier_counts_once(
     session, test_user, test_workspace, today,
 ):
-    """Q12: rules due 11-15 and today, never generated, project nothing this month; generated, they count once."""
+    """#95 (Q52): rules due 11-15 and today, never generated, count in this month's scheduled spending, like a
+    pending row dated that day; generated, they count once, as their rows."""
     checking = await data.account(session, test_user, test_workspace)
     cat = await data.category(session, test_user, test_workspace, "Utilities")
     await data.budget(session, test_user, test_workspace, cat, "250")
@@ -504,7 +506,7 @@ async def test_an_occurrence_dated_today_or_earlier_counts_only_once_it_is_a_row
         row = next(r for r in rows if r.category_id == cat.id)
         return row.actual_amount, row.projected_amount
 
-    assert await read() == (Decimal("0"), Decimal("10"))
+    assert await read() == (Decimal("0"), Decimal("75"))
     for rule, when in ((overdue, date(2026, 11, 15)), (due_today, today)):
         row = await data.txn(session, test_user, test_workspace, checking, str(rule.amount), when, cat=cat,
                              source="recurring")
