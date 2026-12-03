@@ -6,7 +6,7 @@ Cash mode with every account and checking only; accrual mode with every account.
 - Month flow: its closing equals the calendar on the month's last day, and its parts add up with no
   exchange rate adjustment unless a foreign currency is in view.
 - Bills to pay and receive (current month): confirmed + receivables - payables + exchange rate adjustment
-  = projected, except overdue occurrences while the projections do not count them yet (Q12, until #95).
+  = projected (overdue occurrences counted from tomorrow, #95).
 """
 from __future__ import annotations
 
@@ -27,8 +27,6 @@ from tests.fork import _projection_views as views
 COMPONENTS = list(pdata.COMPONENTS)
 MONTHS = (date(2026, 10, 1), date(2026, 11, 1), date(2026, 12, 1))
 FOREIGN = {"foreign_pending", "foreign_rate_moved"}
-# Q52 (#95): flip when the projections count overdue occurrences from tomorrow.
-OVERDUE_OCCURRENCES_PROJECTED = False
 
 
 def _cents(value) -> Decimal:
@@ -91,7 +89,4 @@ async def test_upcoming_adds_up_to_the_projection(session, test_user, test_works
     month = date(2026, 11, 1)
     items = await upcoming(session, test_workspace.id, test_user.id, month, ids)
     balances = await projected_balances_by_account(session, test_workspace.id, test_user.id, month, ids)
-    not_projected = Decimal("0") if OVERDUE_OCCURRENCES_PROJECTED else sum(
-        (i.balance_move_primary for i in items.items if i.kind == "overdue_occurrence" and i.counts), Decimal("0"),
-    )
-    assert balances.totals.confirmed + items.net + items.fx_adjustment - not_projected == balances.totals.projected
+    assert balances.totals.confirmed + items.net + items.fx_adjustment == balances.totals.projected

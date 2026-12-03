@@ -112,7 +112,7 @@ async def _state(session: AsyncSession, rec: RecurringTransaction, nominal: date
         "Read only. The occurrences of one recurring transaction with their state: recorded (a "
         "transaction), edited (recorded ahead with its own amount or date), skipped, removed "
         "(recorded, then its transaction was deleted), scheduled, overdue (dated today or earlier, "
-        "not recorded: counts in no total until recorded) or past. Default window: three months "
+        "not recorded: projections count it tomorrow until recorded, skipped or linked) or past. Default window: three months "
         "back to a year ahead, at most 60. A series changed from a date on is one series in parts: "
         "every part's occurrences are listed, each with its part's recurring_id, and `parts` lists the parts. "
         "Act on one occurrence with its recurring_id and nominal_date."
@@ -147,8 +147,8 @@ async def list_recurring_occurrences(
     name="list_overdue_occurrences",
     description=(
         "Read only. Recurring occurrences dated today or earlier that are not transactions yet "
-        "(typically automatic generation is off). They count in no balance, total or budget until "
-        "recorded. Each can be recorded (propose_record_occurrence), skipped "
+        "(typically automatic generation is off). Every projection counts them from tomorrow (balances) "
+        "and in their due month (totals, budgets) until they are recorded, skipped or linked. Each can be recorded (propose_record_occurrence), skipped "
         "(propose_skip_occurrence) or matched to an existing transaction (propose_link_occurrence)."
     ),
     parameters={"type": "object", "properties": {}, "additionalProperties": False},

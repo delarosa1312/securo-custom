@@ -401,11 +401,12 @@ async def _overdue_occurrence_items(session, workspace_id, today, start, end, ra
 
     ``start`` narrows to a past month's own occurrences; None lists every one (the current month).
     """
+    from app.fork.projection_consistency import overdue_counts
     from app.fork.recurring_lifecycle import overdue
     from app.fork.recurring_transfers import is_transfer_schedule
     from app.models.category import Category
 
-    listed = await overdue(session, workspace_id, today)
+    listed = await overdue(session, workspace_id, today, limit=None)
     ignored = set((await session.execute(select(Category.id).where(
         Category.workspace_id == workspace_id, Category.is_ignored.is_(True),
     ))).scalars().all())
@@ -440,6 +441,8 @@ async def _overdue_occurrence_items(session, workspace_id, today, start, end, ra
                 direction, transfer, counts = side(account_id, counterpart_id, tx_type)
             else:
                 direction, transfer, counts = ("receivable" if tx_type == "credit" else "payable"), None, True
+            # The shared gate (#95): listed either way, counted only where the projections count it.
+            counts = counts and overdue_counts(rec, accounts.get(account_id), o.date, today)
             shown = await rates.to_primary(Decimal(str(amount)), currency)
             items.append(Item(
                 kind="overdue_occurrence", date=o.date, description=rec.description, amount=money(amount),

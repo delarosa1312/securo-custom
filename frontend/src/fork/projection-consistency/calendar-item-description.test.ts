@@ -28,6 +28,13 @@ describe('calendarItemDescription', () => {
     expect(calendarItemDescription(item({ invoice_number: null }), i18n.t)).toBe('Cobrança (prevista)')
   })
 
+  it('marks an overdue occurrence with its due date in English and pt-BR (#95)', async () => {
+    const overdue = item({ source: 'recurring', description: 'Rent', status: 'overdue', date: '2026-11-10' })
+    expect(calendarItemDescription(overdue, i18n.t, 'en-US')).toBe('Rent (overdue since Nov 10, counted tomorrow)')
+    await i18n.changeLanguage('pt-BR')
+    expect(calendarItemDescription(overdue, i18n.t, 'pt-BR')).toBe('Rent (em atraso desde 10 de nov., conta amanhã)')
+  })
+
   it('keeps every other row as the server sent it', () => {
     expect(calendarItemDescription(item({ source: 'recurring', description: 'Rent' }), i18n.t)).toBe('Rent')
   })

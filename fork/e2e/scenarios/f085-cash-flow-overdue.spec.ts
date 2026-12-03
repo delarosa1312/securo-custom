@@ -1,6 +1,6 @@
 // #85: the Cash Flow summary adds up when a pending row is overdue ("Overdue Pending Expenses" card), the
-// response carries ISO dates and the overdue schedule occurrences that count nowhere (Q12). Screen, REST and
-// MCP. Synthetic data only; its own account, so other specs' data does not move its numbers.
+// response carries ISO dates and the overdue schedule occurrences, counted from tomorrow since #95 ("Overdue
+// Scheduled Expenses"). Screen, REST and MCP. Synthetic data only; its own account, so other specs' data does not move its numbers.
 import { expect, test } from '@playwright/test'
 
 import { loginInBrowser, mcpClient, rest, restToken, saveEvidence, screenshot } from '../lib/stack'
@@ -21,6 +21,7 @@ const cents = (value: number | string) => Math.round(Number(value) * 100)
 const figures = (r: Report) => Object.fromEntries(r.summary.breakdowns.map((b) => [b.key, cents(b.value)]))
 const addsUp = (f: Record<string, number>) =>
   f.startingBalance + f.projectedIncome - f.projectedExpenses + (f.overdueIncome ?? 0) - (f.overdueExpenses ?? 0)
+  + (f.overdueScheduledIncome ?? 0) - (f.overdueScheduledExpenses ?? 0)
 
 test('#85 Cash Flow: overdue pending figure, explicit dates, overdue occurrences', async ({ page }) => {
   test.setTimeout(180_000)
@@ -65,11 +66,12 @@ test('#85 Cash Flow: overdue pending figure, explicit dates, overdue occurrences
     expect(addsUp(figures(viaRest)), interval).toBe(figures(viaRest).endingBalance)
     expect(figures(viaRest), interval).toEqual({
       startingBalance: 100000, projectedIncome: 200000, projectedExpenses: 50000, overdueExpenses: 3000,
-      endingBalance: 247000,
+      overdueScheduledExpenses: 12000, endingBalance: 235000,
     })
-    expect(viaRest.summary.breakdowns.map((b) => b.key)).toEqual(
-      ['startingBalance', 'projectedIncome', 'projectedExpenses', 'overdueExpenses', 'endingBalance'],
-    )
+    expect(viaRest.summary.breakdowns.map((b) => b.key)).toEqual([
+      'startingBalance', 'projectedIncome', 'projectedExpenses', 'overdueExpenses', 'overdueScheduledExpenses',
+      'endingBalance',
+    ])
     expect([viaRest.meta.start_date, viaRest.meta.forecast_start, viaRest.meta.end_date]).toEqual([
       iso(new Date(today.getFullYear(), today.getMonth() - 1, 1)), iso(today), iso(end),
     ])

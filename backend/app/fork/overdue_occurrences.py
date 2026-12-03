@@ -1,8 +1,9 @@
-"""How much is overdue and not yet a row (issue #85, finding F): reported, never counted (Q12, D-015).
+"""How much is overdue and not yet a row (issue #85, finding F; #95, D-034).
 
-A projection reads this beside its numbers so the user and the assistant see that obligations exist
-which the balance does not hold. ``recurring_lifecycle.overdue`` decides what is overdue; this only
-totals it for one view.
+Since #95 (Q52) every projection counts these occurrences from tomorrow; this summary says how many
+there are, their amount and the oldest due date, so the user and the assistant see what to record.
+``recurring_lifecycle.overdue`` lists them (uncapped here) and `projection_consistency.overdue_counts` decides which
+count, so these are the amounts the projections hold.
 """
 from __future__ import annotations
 
@@ -16,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.fork.cash_flow_summary_schemas import OverdueOccurrencesSummary
 from app.fork.fx_projection_hooks import TodayRates, code
+from app.fork.projection_consistency import overdue_counts
 from app.fork.recurring_lifecycle import Overdue, overdue
 from app.fork.recurring_transfers import is_transfer_schedule
 from app.models.account import Account
@@ -33,14 +35,15 @@ async def summarize(
     rates: Optional[TodayRates] = None,
 ) -> Optional[OverdueOccurrencesSummary]:
     """The overdue occurrences touching the accounts in view, or None when there are none."""
-    listed = await overdue(session, workspace_id, today)
-    return await summarize_listed(session, workspace_id, listed, currency, account_ids, rates)
+    listed = await overdue(session, workspace_id, today, limit=None)
+    return await summarize_listed(session, workspace_id, listed, today, currency, account_ids, rates)
 
 
 async def summarize_listed(
     session: AsyncSession,
     workspace_id: uuid.UUID,
     listed: list[Overdue],
+    today: date,
     currency: str,
     account_ids: Optional[Iterable[uuid.UUID]] = None,
     rates: Optional[TodayRates] = None,
@@ -51,15 +54,18 @@ async def summarize_listed(
         Category.workspace_id == workspace_id, Category.is_ignored.is_(True),
     ))).scalars().all())
     listed = [item for item in listed if item.schedule.category_id not in ignored]
-    destinations = {
+    ids = {item.schedule.account_id for item in listed} | {
         item.schedule.destination_account_id for item in listed if is_transfer_schedule(item.schedule)
     }
-    dest_currency: dict[uuid.UUID, str] = {}
-    if destinations:
-        rows = await session.execute(select(Account.id, Account.currency).where(
-            Account.workspace_id == workspace_id, Account.id.in_(destinations),
-        ))
-        dest_currency = {account_id: ccy for account_id, ccy in rows.all()}
+    accounts = (
+        {a.id: a for a in (await session.execute(select(Account).where(Account.id.in_(ids)))).scalars().all()}
+        if ids else {}
+    )
+
+    def counted(rec, account_id, item: Overdue) -> bool:
+        return (in_view is None or account_id in in_view) and overdue_counts(
+            rec, accounts.get(account_id), item.date, today,
+        )
 
     rates = rates or TodayRates(session)
     unconverted: set[str] = set()
@@ -79,13 +85,14 @@ async def summarize_listed(
 
     for item in listed:
         rec = item.schedule
-        source_in = in_view is None or rec.account_id in in_view
+        source_in = counted(rec, rec.account_id, item)
         if is_transfer_schedule(rec):
-            dest_in = in_view is None or rec.destination_account_id in in_view
+            dest_in = counted(rec, rec.destination_account_id, item)
             if not (source_in or dest_in):
                 continue
             received = rec.destination_amount if rec.destination_amount is not None else rec.amount
-            received_ccy = dest_currency.get(rec.destination_account_id, rec.currency)
+            destination = accounts.get(rec.destination_account_id)
+            received_ccy = destination.currency if destination else rec.currency
             if source_in and dest_in:
                 await add("transfer", rec.amount, rec.currency)
             elif source_in:

@@ -60,13 +60,16 @@
     "range24m": "24M",
     "overdueIncome": "Receita Pendente Vencida",
     "overdueExpenses": "Despesa Pendente Vencida",
+    "overdueScheduledIncome": "Receita Recorrente Vencida",
+    "overdueScheduledExpenses": "Despesa Recorrente Vencida",
     "fxAdjustment": "Ajuste de Câmbio"
   },
   "projections": {
     "invoiceExpected": "Cobrança {{number}} (prevista)",
     "invoiceExpectedNoNumber": "Cobrança (prevista)",
     "fxRule": "{{currencies}} após hoje à cotação de hoje: {{rates}} ({{date}}). Saldos passados usam a cotação de cada dia.",
-    "fxChange": "Variação cambial"
+    "fxChange": "Variação cambial",
+    "overdueSince": "{{description}} (em atraso desde {{date}}, conta amanhã)"
   },
   "recurringLifecycle": {
     "tabs": {
@@ -94,8 +97,8 @@
     "since": "desde {{date}}: {{amount}} (antes {{previous}})",
     "deletedOn": "Excluída em {{date}}",
     "overdue": {
-      "title_one": "{{count}} ocorrência em atraso (com data de hoje ou anterior, ainda não registrada; não conta em nada até ser registrada)",
-      "title_other": "{{count}} ocorrências em atraso (com data de hoje ou anterior, ainda não registradas; não contam em nada até serem registradas)",
+      "title_one": "{{count}} ocorrência em atraso (com data de hoje ou anterior, ainda não registrada; as projeções a contam a partir de amanhã até ser registrada ou pulada)",
+      "title_other": "{{count}} ocorrências em atraso (com data de hoje ou anterior, ainda não registradas; as projeções as contam a partir de amanhã até serem registradas ou puladas)",
       "record": "Registrar",
       "link": "Vincular uma transação",
       "skip": "Pular",
