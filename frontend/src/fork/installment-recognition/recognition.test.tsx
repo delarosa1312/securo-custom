@@ -54,6 +54,10 @@ const preview: Recognition = {
   as_of: '2026-12-02',
 }
 
+// The settlement list (#121) is its own request: empty here.
+const serve = (value: { data: unknown }) =>
+  http.get.mockImplementation((url: string) => Promise.resolve(url === '/installments/settlement' ? { data: [] } : value))
+
 async function open() {
   const view = renderWithProviders(<RecognizeInstallmentsButton />)
   await view.user.click(screen.getByRole('button', { name: t(`${KEY}.open`) }))
@@ -65,7 +69,7 @@ async function open() {
 beforeEach(() => {
   vi.clearAllMocks()
   workspace.canWrite = true
-  http.get.mockResolvedValue({ data: preview })
+  serve({ data: preview })
   http.post.mockResolvedValue({ data: { series_id: 'new', transaction_ids: [] } })
 })
 
@@ -101,7 +105,7 @@ describe('Recognize installments', () => {
       transaction_ids: ['r3', 'r4', 'r5'], estimated_total: '450.00', combine: false,
     }))
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith(t(`${KEY}.applied`)))
-    await waitFor(() => expect(http.get).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(http.get.mock.calls.filter(([url]) => url === '/installments/recognition')).toHaveLength(2))
   })
 
   it('shows a purchase that repeats a parcel already in Securo, with no Apply', async () => {
@@ -136,7 +140,7 @@ describe('Recognize installments', () => {
   })
 
   it('offers no Undo for a purchase paid off after it was recognized (#86)', async () => {
-    http.get.mockResolvedValue({ data: { ...preview, recognized: [{ ...preview.recognized[0], can_undo: false }] } })
+    serve({ data: { ...preview, recognized: [{ ...preview.recognized[0], can_undo: false }] } })
     await open()
     const row = screen.getByTestId('recognized-series')
     expect(within(row).getByTestId('recognized-not-undoable')).toHaveTextContent(t(`${KEY}.notUndoable`))
@@ -151,7 +155,7 @@ describe('Recognize installments', () => {
   })
 
   it('says when a purchase joins one recognized before, lists parcels with gaps, and flags a twin', async () => {
-    http.get.mockResolvedValue({
+    serve({
       data: {
         ...preview,
         candidates: [{
@@ -181,7 +185,7 @@ describe('Recognize installments', () => {
         apply_body: { transaction_ids: ['b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7', 'b8', 'b9', 'b10'], combine: true },
       }],
     }
-    http.get.mockResolvedValue({ data: { ...preview, candidates: [first] } })
+    serve({ data: { ...preview, candidates: [first] } })
     http.post.mockRejectedValueOnce({ response: { status: 409, data: { detail: { code: 'not_combinable' } } } })
     const { user } = await open()
     const card = screen.getByTestId('recognition-candidate')
@@ -202,7 +206,7 @@ describe('Recognize installments', () => {
   })
 
   it('says what is never listed when nothing is found', async () => {
-    http.get.mockResolvedValue({ data: { ...preview, candidates: [], recognized: [] } })
+    serve({ data: { ...preview, candidates: [], recognized: [] } })
     const view = renderWithProviders(<RecognizeInstallmentsButton />)
     await view.user.click(screen.getByRole('button', { name: t(`${KEY}.open`) }))
     expect(await screen.findByTestId('recognition-empty')).toHaveTextContent(t(`${KEY}.empty`))
@@ -219,5 +223,57 @@ describe('Recognize installments', () => {
     expect(within(card).getByText('Não estão no Securo: parcelas 1, 2')).toBeInTheDocument()
     expect(screen.getByRole('dialog', { name: 'Reconhecer parcelas' })).toBeInTheDocument()
     expect(t(`${KEY}.combine`)).toBe('Juntar')
+  })
+
+  it('offers the suggested total but applies a purchase total only when the user takes it (#121)', async () => {
+    const lump = { ...store, suggested_total: '450.00' }
+    serve({ data: { ...preview, candidates: [lump] } })
+    const { user } = await open()
+    const card = screen.getByTestId('recognition-candidate')
+    await user.click(within(card).getByRole('button', { name: 'Apply Synthetic Store PARC 03/10' }))
+    await user.click(within(card).getByRole('button', { name: t(`${KEY}.useSuggested`, { amount: '$450.00' }) }))
+    await user.click(within(card).getByRole('button', { name: t(`${KEY}.confirmApply`) }))
+    await waitFor(() => expect(http.post).toHaveBeenCalledWith('/installments/recognition/apply', {
+      transaction_ids: ['r3', 'r4', 'r5'], estimated_total: '450.00', combine: false, purchase_total: '450.00',
+    }))
+  })
+
+  it('combines across accounts only with the flag the offer carries (#121)', async () => {
+    const offer = {
+      description: 'Synthetic Store PARC 04/10', numbers: [4], others_amount: '45.00', recorded_numbers: [3, 4, 5],
+      recorded_amount: '135.00', missing_before_last: [], remaining_count: 5, remaining_amount: '225.00',
+      estimated_total: '450.00', total_is_estimate: true, cross_account: true,
+      apply_body: { transaction_ids: ['r3', 'r4', 'r5'], combine: true as const, cross_account: true as const },
+    }
+    serve({ data: { ...preview, candidates: [{ ...store, combine_with: [offer] }] } })
+    const { user } = await open()
+    const card = screen.getByTestId('recognition-candidate')
+    await user.click(within(card).getByRole('button', { name: /Combine Synthetic Store PARC 03\/10 with parcels 4/ }))
+    await user.click(within(card).getByRole('button', { name: t(`${KEY}.confirmCombineButton`) }))
+    await waitFor(() => expect(http.post).toHaveBeenCalledWith('/installments/recognition/apply', {
+      transaction_ids: ['r3', 'r4', 'r5'], estimated_total: '450.00', combine: true, cross_account: true,
+    }))
+  })
+
+  it('lists stale pending parcels and cancels them only after a second confirmation (#121)', async () => {
+    http.get.mockImplementation((url: string) => Promise.resolve(url === '/installments/settlement'
+      ? { data: [{
+        series_id: 'ser1', settled: true, settled_at: '2026-12-02T10:00:00Z', known_total: '360.00', paid_amount: '360.00',
+        reason: 'settled', cancel_body: { transaction_ids: ['p5', 'p6'] },
+        stale: [
+          { id: 'p5', installment_number: 5, date: '2027-01-05', amount: '60.00', description: 'Synthetic Gym 5/6' },
+          { id: 'p6', installment_number: 6, date: '2027-02-05', amount: '60.00', description: 'Synthetic Gym 6/6' },
+        ],
+      }] }
+      : { data: { ...preview, recognized: [{ ...preview.recognized[0], settled_at: '2026-12-02T10:00:00Z', known_total: '360.00' }] } }))
+    const { user } = await open()
+    const panel = await screen.findByTestId('stale-parcels')
+    expect(screen.getByTestId('series-settled')).toBeInTheDocument()
+    await user.click(within(panel).getByRole('button', { name: t(`${KEY}.staleCancel`, { count: 2 }) }))
+    expect(http.post).not.toHaveBeenCalled()
+    await user.click(within(panel).getByRole('button', { name: t(`${KEY}.staleConfirmButton`) }))
+    await waitFor(() => expect(http.post).toHaveBeenCalledWith(
+      '/installments/recognition/ser1/cancel-stale', { transaction_ids: ['p5', 'p6'] },
+    ))
   })
 })

@@ -9,6 +9,8 @@ import { formatCurrency } from '@/lib/format'
 import { showDate } from '@/fork/recurring-lifecycle/format'
 
 import { parcelRange, showMonth } from './format'
+import { PurchaseTotalField } from './purchase-total'
+import type { ApplyOptions } from './api'
 import type { Candidate, CombineOffer } from './types'
 
 const KEY = 'fork.installmentRecognition'
@@ -20,7 +22,7 @@ export function CandidateCard({
   candidate, asOf, canWrite, busy, onApply,
 }: {
   candidate: Candidate; asOf: string; canWrite: boolean; busy: boolean
-  onApply: (ids: string[], total: string, combine: boolean) => void
+  onApply: (options: ApplyOptions) => void
 }) {
   const { t, i18n } = useTranslation()
   const locale = useDisplayLocale()
@@ -29,6 +31,7 @@ export function CandidateCard({
   const [open, setOpen] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [picked, setPicked] = useState<CombineOffer | null>(null)
+  const [purchaseTotal, setPurchaseTotal] = useState('')
   // After a refusal the list reloads: an offer no longer in it closes its confirmation.
   const offerKey = (offer: CombineOffer) => offer.apply_body.transaction_ids.join()
   const combining = picked ? candidate.combine_with.find((offer) => offerKey(offer) === offerKey(picked)) ?? null : null
@@ -101,7 +104,9 @@ export function CandidateCard({
         return (
           <div key={offerKey(offer)} className="flex items-start justify-between gap-3" data-testid="recognition-combine">
             <p className="text-xs text-muted-foreground">
-              {t(`${KEY}.combineHint`, { count: offer.numbers.length, parcels, amount: money(offer.others_amount) })}
+              {t(offer.cross_account ? `${KEY}.combineAcrossHint` : `${KEY}.combineHint`, {
+                count: offer.numbers.length, parcels, amount: money(offer.others_amount),
+              })}
             </p>
             {canWrite && !confirming && !combining && (
               <Button
@@ -111,7 +116,7 @@ export function CandidateCard({
                 disabled={busy}
                 aria-label={t(`${KEY}.combineLabel`, { description: c.description, parcels })}
               >
-                {t(`${KEY}.combine`)}
+                {t(offer.cross_account ? `${KEY}.combineAcross` : `${KEY}.combine`)}
               </Button>
             )}
           </div>
@@ -164,12 +169,18 @@ export function CandidateCard({
                 : money(combining.estimated_total),
             })}
           </p>
+          <PurchaseTotalField
+            value={purchaseTotal} onChange={setPurchaseTotal} suggested={combining.suggested_total} money={money} disabled={busy}
+          />
           <div className="flex gap-2 justify-end">
             <Button size="sm" variant="outline" onClick={() => setPicked(null)} disabled={busy}>{t(`${KEY}.cancel`)}</Button>
             <Button
               size="sm"
               autoFocus
-              onClick={() => onApply(combining.apply_body.transaction_ids, combining.estimated_total, true)}
+              onClick={() => onApply({
+                ids: combining.apply_body.transaction_ids, total: combining.estimated_total, combine: true,
+                crossAccount: Boolean(combining.cross_account), purchaseTotal: purchaseTotal || undefined,
+              })}
               disabled={busy}
             >
               {t(`${KEY}.confirmCombineButton`)}
@@ -185,9 +196,17 @@ export function CandidateCard({
               ? t(`${KEY}.confirmJoin`, { count: ids.length, range: ownRange, total: c.total_installments })
               : t(`${KEY}.confirm`, { count: ids.length, range: ownRange, total: c.total_installments })}
           </p>
+          <PurchaseTotalField
+            value={purchaseTotal} onChange={setPurchaseTotal} suggested={c.suggested_total} money={money} disabled={busy}
+          />
           <div className="flex gap-2 justify-end">
             <Button size="sm" variant="outline" onClick={() => setConfirming(false)} disabled={busy}>{t(`${KEY}.cancel`)}</Button>
-            <Button size="sm" autoFocus onClick={() => onApply(ids, c.estimated_total, false)} disabled={busy}>
+            <Button
+              size="sm"
+              autoFocus
+              onClick={() => onApply({ ids, total: c.estimated_total, combine: false, purchaseTotal: purchaseTotal || undefined })}
+              disabled={busy}
+            >
               {t(`${KEY}.confirmApply`)}
             </Button>
           </div>

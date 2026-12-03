@@ -38,7 +38,9 @@ async def _provision(session, user, ws, account, cat, amount, name, *, group=Non
 
 async def _left(session, rules, rule):
     ledger = await provisions.load(session, rule.workspace_id, rules, NOV, NOV + timedelta(days=40), TODAY)
-    return ledger.count(rule, NOV).amount
+    counted = ledger.count(rule, NOV)
+    assert counted is not None
+    return counted.amount
 
 
 @pytest.mark.asyncio

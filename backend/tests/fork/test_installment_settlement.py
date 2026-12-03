@@ -18,7 +18,7 @@ from app.services.recurring_detector_service import detect_recurring_patterns
 from mcp_server.auth import CallContext
 from mcp_server.registry import REGISTRY
 from tests.fork import _budget_data as data
-from tests.fork._delete_data import card, ids
+from tests.fork._delete_data import card
 from tests.fork.test_installment_recognition import STORE, _month, everything, imported
 
 D = Decimal
@@ -226,7 +226,7 @@ async def test_a_settled_purchase_projects_no_more_parcels_and_explain_says_why(
         session, test_workspace.id, horizon_days=90, include_discretionary_burn=False, explain=True
     )
     assert _events(settled, "Card Store") == []
-    assert [(s.name, s.reason) for s in settled.commitments.stopped] == [("Synthetic Card Store", "settled")]
+    assert [(s.name, s.reason) for s in settled.commitments.stopped] == [("Synthetic Card Store", "settled")]  # ty: ignore[missing-attribute]
 
     await settlement.unsettle(session, test_workspace.id, series)
     again = await generate_cashflow_forecast(session, test_workspace.id, horizon_days=90, include_discretionary_burn=False)
@@ -256,7 +256,7 @@ async def test_a_stopped_pattern_leaves_the_forecast_and_the_rest_stays(session,
         session, test_workspace.id, horizon_days=90, include_discretionary_burn=False, explain=True
     )
     assert _events(stopped, "Synthetic Gym") == [] and _events(stopped, "Synthetic Club")
-    assert [s.reason for s in stopped.commitments.stopped] == ["stopped"]
+    assert [s.reason for s in stopped.commitments.stopped] == ["stopped"]  # ty: ignore[missing-attribute]
     plain = await generate_cashflow_forecast(session, test_workspace.id, horizon_days=90, include_discretionary_burn=False)
     assert plain.model_dump().keys() == base.model_dump().keys()  # upstream's body is unchanged without explain
 

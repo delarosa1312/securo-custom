@@ -123,7 +123,7 @@ class ProvisionLedger:
     provision occurrence of the workspace in those months has left once the month's spending is shared out."""
 
     today: date
-    spent: dict[tuple[uuid.UUID, date, str], Decimal] = field(default_factory=dict)
+    spent: dict[tuple[Optional[uuid.UUID], date, str], Decimal] = field(default_factory=dict)
     # category id -> its group id (#121), for the categories the provisions and their groups read.
     group_of: dict[uuid.UUID, Optional[uuid.UUID]] = field(default_factory=dict)
     # Spending in a currency with no rate on its day: left out of ``used``, reported here.
@@ -177,7 +177,7 @@ def _share_out(ledger: ProvisionLedger, provisions: Iterable[Any], first: date, 
     provisions of single categories inside its group already count."""
     from app.fork.recurring_lifecycle import nominal_dates
 
-    groups: dict[tuple[uuid.UUID, date, str], list[tuple[date, str, Any]]] = {}
+    groups: dict[tuple[Optional[uuid.UUID], date, str], list[tuple[date, str, Any]]] = {}
     for rule in provisions:
         for nominal in nominal_dates(rule, first, last):
             groups.setdefault((ledger.scope(rule), month_start(nominal), rule.currency), []).append(
@@ -201,7 +201,7 @@ def _share_out(ledger: ProvisionLedger, provisions: Iterable[Any], first: date, 
                 )
 
 
-def _inner(ledger: ProvisionLedger, key: tuple[uuid.UUID, date, str], inner_left: dict) -> Decimal:
+def _inner(ledger: ProvisionLedger, key: tuple[Optional[uuid.UUID], date, str], inner_left: dict) -> Decimal:
     """What the single-category provisions inside the group ``key`` count that month, in its currency."""
     group, month, currency = key
     return sum(

@@ -30,7 +30,10 @@ export type CombineOffer = {
   remaining_amount: string
   estimated_total: string
   total_is_estimate: boolean
-  apply_body: { transaction_ids: string[]; combine: true }
+  /** #121: a part paid from another account; each row keeps its own. */
+  cross_account?: boolean
+  suggested_total?: string | null
+  apply_body: { transaction_ids: string[]; combine: true; cross_account?: true }
 }
 
 export type Candidate = {
@@ -52,6 +55,9 @@ export type Candidate = {
   last_expected: string
   estimated_total: string
   total_is_estimate: boolean
+  /** #121: offered when a payment is larger than the others; applied only if the user gives it as the total. */
+  suggested_total?: string | null
+  known_total?: string | null
   numbers: number[]
   parcels: RecognizedParcel[]
   extends_series_id: string | null
@@ -77,7 +83,22 @@ export type RecognizedSeries = {
   last_number: number
   remaining_count: number
   remaining_amount: string
+  recorded_amount?: string
+  known_total?: string | null
+  settled_at?: string | null
   recognized_at: string | null
+}
+
+/** #121: a recognized purchase that is settled or paid up to its total, with its stale pending parcels. */
+export type SettlementEntry = {
+  series_id: string
+  settled: boolean
+  settled_at: string | null
+  known_total: string | null
+  paid_amount: string
+  reason: 'settled' | 'paid_to_total' | null
+  stale: { id: string; installment_number: number | null; date: string; amount: string; description: string }[]
+  cancel_body: { transaction_ids: string[] } | null
 }
 
 export type Recognition = {

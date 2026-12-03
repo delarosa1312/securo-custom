@@ -462,7 +462,34 @@
     "estimatedSuffix": "{{amount}} (estimado)",
     "confirmCombineButton": "Juntar em uma compra",
     "combined": "Parcelas juntadas em uma compra",
-    "notCombinable": "Estas linhas não podem mais ser juntadas em uma compra. A lista já está atualizada."
+    "notCombinable": "Estas linhas não podem mais ser juntadas em uma compra. A lista já está atualizada.",
+    "purchaseTotal": "Total da compra",
+    "purchaseTotalPlaceholder": "Opcional",
+    "purchaseTotalHelp": "Se você sabe quanto a compra custou, o que falta é esse total menos os pagamentos registrados. Deixe vazio para manter a estimativa.",
+    "useSuggested": "Usar {{amount}}",
+    "combineAcross": "Combinar entre contas",
+    "combineAcrossHint_one": "A parcela {{parcels}} ({{amount}}) foi paga por outra conta e pode ser desta compra. Cada linha mantém a própria conta.",
+    "combineAcrossHint_other": "As parcelas {{parcels}} ({{amount}} no total) foram pagas por outra conta e podem ser desta compra. Cada linha mantém a própria conta.",
+    "knownTotal": "Total da compra informado: {{amount}}",
+    "settledBadge": "Quitada: nenhuma parcela é mais projetada",
+    "settle": "Marcar como quitada",
+    "unsettle": "Não quitada",
+    "settleConfirm": "Marcar esta compra como quitada? A previsão deixa de projetar as parcelas. Nenhuma transação muda. Você pode desfazer.",
+    "settleButton": "Marcar como quitada",
+    "settled": "Compra marcada como quitada",
+    "unsettled": "A compra não está mais quitada",
+    "reason": {
+      "settled": "marcada como quitada",
+      "paid_to_total": "paga até o total"
+    },
+    "staleHint_one": "{{count}} parcela pendente ainda por vir, embora a compra esteja {{reason}}.",
+    "staleHint_other": "{{count}} parcelas pendentes ainda por vir, embora a compra esteja {{reason}}.",
+    "staleCancel_one": "Cancelar esta parcela pendente",
+    "staleCancel_other": "Cancelar estas {{count}} parcelas pendentes",
+    "staleConfirm_one": "Excluir esta parcela pendente? Parcelas lançadas nunca são alteradas.",
+    "staleConfirm_other": "Excluir estas {{count}} parcelas pendentes? Parcelas lançadas nunca são alteradas.",
+    "staleConfirmButton": "Excluir parcelas pendentes",
+    "staleCancelled": "Parcelas pendentes canceladas"
   },
   "recurringProvision": {
     "switch": "Provisão",
@@ -477,7 +504,9 @@
       "split": "Uma provisão precisa de uma categoria só, não de uma divisão.",
       "notSpending": "Uma provisão precisa de uma categoria de gasto, não de uma tratada como transferência ou ignorada.",
       "severalAMonth": "Uma provisão não pode se repetir semanalmente nem a cada duas semanas."
-    }
+    },
+    "includeGroup": "Contar o grupo inteiro de categorias",
+    "includeGroupHelp": "Gastos em todas as categorias do mesmo grupo desta contam contra a provisão. Desligado: só esta categoria exata."
   },
   "recurringInterval": {
     "label": "Repetir a cada",

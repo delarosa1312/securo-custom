@@ -11,6 +11,8 @@ export function ProvisionField({
   isSplit,
   frequency,
   notSpending = false,
+  includeGroup = false,
+  onIncludeGroup,
 }: {
   checked: boolean
   onChange: (checked: boolean) => void
@@ -19,6 +21,8 @@ export function ProvisionField({
   isSplit: boolean
   frequency: string
   notSpending?: boolean
+  includeGroup?: boolean
+  onIncludeGroup?: (checked: boolean) => void
 }) {
   const { t } = useTranslation()
   const block = provisionBlock({ isExpense, hasCategory, isSplit, frequency, notSpending })
@@ -40,6 +44,20 @@ export function ProvisionField({
           <span className={`block text-xs ${checked ? 'text-destructive' : 'text-muted-foreground'}`}>
             {t(`fork.recurringProvision.blocked.${block}`)}
           </span>
+        )}
+        {checked && onIncludeGroup && (
+          <label className="mt-1 flex items-start gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={includeGroup}
+              onChange={(e) => onIncludeGroup(e.target.checked)}
+              className="h-4 w-4 mt-0.5 rounded border-border"
+            />
+            <span>
+              {t('fork.recurringProvision.includeGroup')}
+              <span className="block text-xs text-muted-foreground">{t('fork.recurringProvision.includeGroupHelp')}</span>
+            </span>
+          </label>
         )}
       </span>
     </label>

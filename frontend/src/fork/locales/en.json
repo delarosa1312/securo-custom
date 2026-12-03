@@ -462,7 +462,34 @@
     "estimatedSuffix": "{{amount}} (estimated)",
     "confirmCombineButton": "Combine into one purchase",
     "combined": "Installments combined into one purchase",
-    "notCombinable": "These rows can no longer be combined into one purchase. The list is up to date now."
+    "notCombinable": "These rows can no longer be combined into one purchase. The list is up to date now.",
+    "purchaseTotal": "Purchase total",
+    "purchaseTotalPlaceholder": "Optional",
+    "purchaseTotalHelp": "If you know what the purchase cost, the remaining is that total less the payments recorded. Leave empty to keep the estimate.",
+    "useSuggested": "Use {{amount}}",
+    "combineAcross": "Combine across accounts",
+    "combineAcrossHint_one": "Parcel {{parcels}} ({{amount}}) was paid from another account and may belong to this purchase. Each row keeps its own account.",
+    "combineAcrossHint_other": "Parcels {{parcels}} ({{amount}} in all) were paid from another account and may belong to this purchase. Each row keeps its own account.",
+    "knownTotal": "Purchase total given: {{amount}}",
+    "settledBadge": "Settled: no more parcels are projected",
+    "settle": "Mark as settled",
+    "unsettle": "Not settled",
+    "settleConfirm": "Mark this purchase as paid off? The forecast stops projecting its parcels. No transaction changes. You can undo it.",
+    "settleButton": "Mark as settled",
+    "settled": "Purchase marked as settled",
+    "unsettled": "Purchase is no longer settled",
+    "reason": {
+      "settled": "marked as settled",
+      "paid_to_total": "paid up to its total"
+    },
+    "staleHint_one": "{{count}} pending parcel is still to come although the purchase is {{reason}}.",
+    "staleHint_other": "{{count}} pending parcels are still to come although the purchase is {{reason}}.",
+    "staleCancel_one": "Cancel this pending parcel",
+    "staleCancel_other": "Cancel these {{count}} pending parcels",
+    "staleConfirm_one": "Delete this pending parcel? Posted parcels are never touched.",
+    "staleConfirm_other": "Delete these {{count}} pending parcels? Posted parcels are never touched.",
+    "staleConfirmButton": "Delete pending parcels",
+    "staleCancelled": "Pending parcels cancelled"
   },
   "recurringProvision": {
     "switch": "Provision",
@@ -477,7 +504,9 @@
       "split": "A provision needs one category, not a split.",
       "notSpending": "A provision needs a spending category, not one treated as a transfer or ignored.",
       "severalAMonth": "A provision cannot repeat weekly or every two weeks."
-    }
+    },
+    "includeGroup": "Count the whole category group",
+    "includeGroupHelp": "Spending in every category of the same group as this one counts against the allowance. Off: only this exact category."
   },
   "recurringInterval": {
     "label": "Repeat every",

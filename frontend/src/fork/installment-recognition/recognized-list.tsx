@@ -6,14 +6,21 @@ import { useDisplayLocale } from '@/hooks/use-display-locale'
 import { usePrivacyMode } from '@/hooks/use-privacy-mode'
 import { formatCurrency } from '@/lib/format'
 
-import type { RecognizedSeries } from './types'
+import { SettlementPanel } from './settlement-panel'
+import type { RecognizedSeries, SettlementEntry } from './types'
 
 const KEY = 'fork.installmentRecognition'
 
 /** Series applied here, each with an Undo that asks once more. */
 export function RecognizedList({
-  series, canWrite, busy, onUndo,
-}: { series: RecognizedSeries[]; canWrite: boolean; busy: boolean; onUndo: (seriesId: string) => void }) {
+  series, canWrite, busy, settlement, onUndo, onSettle, onUnsettle, onCancelStale,
+}: {
+  series: RecognizedSeries[]; canWrite: boolean; busy: boolean; settlement: SettlementEntry[]
+  onUndo: (seriesId: string) => void
+  onSettle: (seriesId: string, purchaseTotal?: string) => void
+  onUnsettle: (seriesId: string) => void
+  onCancelStale: (seriesId: string, ids: string[]) => void
+}) {
   const { t } = useTranslation()
   const locale = useDisplayLocale()
   const { mask } = usePrivacyMode()
@@ -51,6 +58,16 @@ export function RecognizedList({
                 {!s.can_undo && (
                   <div className="text-xs text-muted-foreground" data-testid="recognized-not-undoable">{t(`${KEY}.notUndoable`)}</div>
                 )}
+                <SettlementPanel
+                  series={s}
+                  entry={settlement.find((e) => e.series_id === s.series_id)}
+                  canWrite={canWrite}
+                  busy={busy}
+                  money={(value) => money(s, value)}
+                  onSettle={onSettle}
+                  onUnsettle={onUnsettle}
+                  onCancelStale={onCancelStale}
+                />
               </div>
               {canWrite && s.can_undo && confirming !== s.series_id && (
                 <Button
