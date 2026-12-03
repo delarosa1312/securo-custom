@@ -57,14 +57,16 @@ test('#38 Budgets page and MCP spending net of refunds', async ({ page }) => {
 
   // 3. Screen: the Budgets page, every account, shows 70.00 spent for the category, not the donut's 100.00.
   await loginInBrowser(page)
-  const loaded = page.waitForResponse((r) => r.url().includes('/api/budgets/comparison') && r.ok())
+  // /budgets also loads six earlier months for its history bars: wait for this month's.
+  const loaded = page.waitForResponse((r) => r.url().includes(`/api/budgets/comparison?month=${month}`) && r.ok())
   await page.goto('/budgets')
   await loaded
   const card = page.getByText(DINING, { exact: true }).first()
     .locator('xpath=ancestor::*[.//span[contains(@class,"tabular-nums")]][1]')
   await expect(card).toBeVisible()
-  const figures = (await card.locator('span.tabular-nums').allTextContents()).map(digits)
-  expect(figures).toContain('7000')
+  const figuresOf = async () => (await card.locator('span.tabular-nums').allTextContents()).map(digits)
+  await expect.poll(figuresOf).toContain('7000')
+  const figures = await figuresOf()
   expect(figures).not.toContain('10000')
   await screenshot(page, 'f038-budgets.screen')
 })
