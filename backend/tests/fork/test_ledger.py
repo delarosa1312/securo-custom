@@ -12,7 +12,6 @@ import pytest
 from sqlalchemy import func, select
 
 from app.fork import ledger as service
-from app.fork import projection_consistency
 from app.fork import ledger_calc as calc
 from app.fork.models import RecurringOccurrence
 from app.models.recurring_transaction import RecurringTransaction
@@ -27,12 +26,6 @@ D = Decimal
 DEC = (date(2026, 12, 1), date(2026, 12, 31))
 NOV = (date(2026, 11, 1), date(2026, 11, 30))
 
-
-# Q52 (#95) lands in another pull request; until it is on this branch the calendar does not count overdue
-# occurrences yet, so the tests that hold the ledger to it wait for it.
-needs_q52 = pytest.mark.skipif(
-    not hasattr(projection_consistency, "overdue_occurrences"), reason="needs #95 Q52 (overdue occurrences counted)",
-)
 
 @pytest.fixture
 def today(monkeypatch):
@@ -155,7 +148,6 @@ async def test_ledger_equals_calendar_every_day(session, test_user, test_workspa
     await _equals_calendar(session, test_user, test_workspace, scope, overdue_occurrences=False)
 
 
-@needs_q52
 @pytest.mark.parametrize("scope", ["all", "spending", "checking"])
 @pytest.mark.asyncio
 async def test_ledger_equals_calendar_with_overdue_occurrences(session, test_user, test_workspace, today, scope):
@@ -220,7 +212,6 @@ async def test_overdue_pending_counts_tomorrow_with_its_due_date(session, test_u
     assert not [r for r in later.rows if r.state == "pending_overdue"]
 
 
-@needs_q52
 @pytest.mark.asyncio
 async def test_overdue_and_skipped_occurrences_are_listed(session, test_user, test_workspace, today):
     from app.fork import recurring_lifecycle
@@ -250,7 +241,6 @@ async def test_overdue_and_skipped_occurrences_are_listed(session, test_user, te
     assert dec.projected["closing"] == dec.projected["opening"]
 
 
-@needs_q52
 @pytest.mark.asyncio
 async def test_overdue_occurrence_on_a_bank_account_moves_nothing(session, test_user, test_workspace, today):
     from app.models.bank_connection import BankConnection

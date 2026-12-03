@@ -327,12 +327,11 @@ async def _virtual_entries(
     # Q52 (#95): an overdue occurrence moves the balance tomorrow, like an overdue pending row, so it sits
     # there with its due date; a range without tomorrow lists it on its due date, moving nothing in it.
     # #95's one gate (a bank-connected account's provider balance may hold it): an occurrence it does not count is
-    # listed on its due date and moves nothing. Until #95 lands every listed occurrence passes.
-    gate = getattr(fork_projection, "overdue_counts", None)
+    # listed on its due date and moves nothing.
     for item in overdue:
         rec = schedules.get(item.schedule.id, item.schedule)
         for account_id, type_, amount, currency, in_primary in await legs(rec):
-            counted = gate is None or gate(rec, all_accounts.get(account_id), item.date, today)
+            counted = fork_projection.overdue_counts(rec, all_accounts.get(account_id), item.date, today)
             if not counted and not (start <= item.date <= end):
                 continue
             moves = counted and moves_in_range
