@@ -10,7 +10,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Sequence
 from datetime import date
-from decimal import ROUND_CEILING, Decimal
+from decimal import Decimal
 from typing import Any, Optional
 
 from sqlalchemy import func, select
@@ -56,16 +56,18 @@ class ParcelsLeft:
     ) -> None:
         self._left = left
         self._used: dict[int, int] = {}
-        # (key, direction) -> (what the given total leaves to pay, the purchase's typical parcel), in the parcels' own
-        # currency (#138); pattern index -> the same, set by `register`.
-        self._cap: dict[tuple[str, str], tuple[Decimal, Decimal]] = {}
-        self._cap_at: dict[int, tuple[Decimal, Decimal]] = {}
+        # (key, direction) -> what a given purchase total still lets the pattern project, in the forecast's currency
+        # (#138); pattern index -> the same, set by `register`, with what the pattern projected so far.
+        self._cap: dict[tuple[str, str], Decimal] = {}
+        self._cap_at: dict[int, Decimal] = {}
+        self._taken: dict[int, Decimal] = {}
         # (key, direction) -> (name, why) of detected patterns the user settled or stopped (#121).
         self.stopped = stopped or {}
 
     @classmethod
     async def read(
         cls, session: AsyncSession, workspace_id: uuid.UUID, items: Sequence[Any], today: date,
+        base_currency: Optional[str] = None,
     ) -> "ParcelsLeft":
         from app.fork import installment_settlement as settlement
 
@@ -86,10 +88,10 @@ class ParcelsLeft:
         for row in rows:
             by_item.setdefault(id(owner[row.id]), []).append(row)
         left = {}
-        caps: dict[tuple[str, str], tuple[Decimal, Decimal]] = {}
+        caps: dict[tuple[str, str], Decimal] = {}
         purchases = {id(item): _one_purchase(by_item.get(id(item), [])) for item in items}
-        given = await installment_forecast_total.given_totals(
-            session, workspace_id, (p[0].installment_series_id for p in purchases.values() if p),
+        given = await installment_forecast_total.allocate(
+            session, workspace_id, (p[0].installment_series_id for p in purchases.values() if p), today,
         )
         for item in items:
             purchase = purchases[id(item)]
@@ -105,14 +107,18 @@ class ParcelsLeft:
             number = max(number, await _latest_due_parcel(session, workspace_id, last, count, today))
             key = (item.normalized_key, item.direction)
             left[key] = max(count - number, 0)
-            if last.installment_series_id in given:  # #138: a total the user gave caps what is projected
-                total, paid = given[last.installment_series_id]
-                rows = by_item.get(id(item), [])
-                typical = sum((row.amount for row in rows), Decimal("0")) / len(rows)
-                remaining = max(total - paid, Decimal("0"))
-                if typical > 0:
-                    left[key] = min(left[key], int((remaining / typical).to_integral_value(rounding=ROUND_CEILING)))
-                    caps[key] = (remaining, typical)
+            allocation = given.get(last.installment_series_id)
+            if allocation is not None:  # #138: a total the user gave caps what is projected
+                if allocation.pattern_left <= 0:
+                    left[key] = 0
+                elif base_currency is not None and last.currency != base_currency:
+                    from app.services.fx_rate_service import convert_or_none
+
+                    converted, _ = await convert_or_none(session, Decimal("1"), last.currency, base_currency, today)
+                    if converted is not None:
+                        caps[key] = allocation.pattern_left * converted
+                else:
+                    caps[key] = allocation.pattern_left
         found = cls(left, stopped)
         found._cap = caps
         return found
@@ -130,14 +136,14 @@ class ParcelsLeft:
             self._cap_at[index] = cap
 
     def capped(self, index: int, amount: Decimal) -> Decimal:
-        """The amount of the occurrence ``due`` just accepted: the typical parcel until the given total is paid,
-        then what is left of it, never negative."""
-        cap = self._cap_at.get(index)
-        if cap is None:
+        """What an occurrence that is going to be shown projects: the pattern's amount until the given total is paid,
+        then what is left of it, never negative; 0 once nothing is left (the caller shows no event)."""
+        remaining = self._cap_at.get(index)
+        if remaining is None:
             return amount
-        remaining, typical = cap
-        share = min(max(remaining / typical - (self._used.get(index, 1) - 1), Decimal("0")), Decimal("1"))
-        return (amount * share).quantize(Decimal("0.01"))
+        shown = max(min(amount, remaining - self._taken.get(index, Decimal("0"))), Decimal("0")).quantize(Decimal("0.01"))
+        self._taken[index] = self._taken.get(index, Decimal("0")) + shown
+        return shown
 
     def due(self, index: int, left: Optional[int]) -> bool:
         """Whether this occurrence of pattern ``index`` is still a parcel to pay."""

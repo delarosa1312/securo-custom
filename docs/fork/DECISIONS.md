@@ -1098,12 +1098,16 @@ up (D-042). A detected pattern still projected `count - number` parcels at its t
 their own amounts, so a total of 160 paid as 40, 40 and 80 could still project a fourth parcel. Matheus chose option A
 on the PR 126 review.
 
-Decision: when a recognized series has a given total, what the forecast projects for it is at most the total less the
-posted payments of the series, never negative.
-- A detected pattern keeps its parcels-left count and typical amount, capped: the count is at most the parcels the
-  remainder covers, and the last parcel takes what is left of it (total 275, three of 50 paid: 50, 50, 25).
-- Pending parcel rows of the series project in parcel order against the same remainder; the last one takes the
-  rest and later ones project nothing. A paid-up purchase projects 0 (A: 160 as 40, 40, 80; B: 80 as 20 and 60).
+Decision: when a recognized series has a given total, what the forecast projects for it is at most the total less
+what is paid, never negative, all in the series' own currency.
+- Paid is the posted parcels dated today or earlier. A parcel imported as posted but dated later is still to come:
+  its row projects it and it is not paid yet.
+- Rows still to come (pending parcels of any date, later-dated posted ones) draw on the remainder in parcel order; the
+  last one takes the rest and later ones project nothing. A row a card or provider account leaves out of the forecast
+  still draws on it (the debt is owed). A paid-up purchase projects 0 (A: 160 as 40, 40, 80; B: 80 as 20 and 60).
+- A detected pattern projects what is left after those rows: its typical amount until that runs out, the last parcel
+  taking the rest (total 275, three of 50 paid: 50, 50, 25). The remainder is converted to the forecast's currency
+  with today's rate and compared with the amount the pattern projects, so the detector's average does not matter.
 - Nothing is invented: a total larger than the parcels cover does not raise a parcel above its own amount.
 - Without a given total, and for series not recognized here, the forecast is exactly as before. The predictive
   forecast, REST and MCP (including `explain`) share the code, so they agree.

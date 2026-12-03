@@ -139,6 +139,37 @@ async def test_pending_rows_without_a_given_total_project_as_before(session, tes
 
 
 @pytest.mark.asyncio
+async def test_a_due_pending_parcel_uses_the_remainder_once(session, test_user, test_workspace, today):
+    """10 x 50, three posted, parcel 4 pending and dated before today, total 200: 50 left, projected once (the row
+    counts tomorrow); the pattern adds nothing."""
+    acct = await _checking(session, test_user, test_workspace)
+    parcels = _paid((1, "50"), (2, "50"), (3, "50")) + [(4, "50", date(2026, 11, 12), "pending")]
+    await _purchase(session, test_user, test_workspace, acct, parcels, 10, total="200")
+    assert _events(await _forecast(session, test_workspace)) == [("2026-11-21", "-50.00 " + NAME)]
+
+
+@pytest.mark.asyncio
+async def test_the_cap_does_not_depend_on_other_charges_in_the_detectors_average(session, test_user, test_workspace, today):
+    """An older 110 charge at the same store pulls the detector's average to 60; 50 is left of a 300 total."""
+    acct = await _checking(session, test_user, test_workspace)
+    older = await data.txn(session, test_user, test_workspace, acct, "110", date(2026, 6, 3))
+    older.description = older.payee = NAME
+    parcels = [(n, "50", date(2026, 6 + n, 12), "posted") for n in range(1, 6)]
+    await _purchase(session, test_user, test_workspace, acct, parcels, 10, total="300")
+    assert [e for _, e in _events(await _forecast(session, test_workspace))] == ["-50.00 " + NAME]
+
+
+@pytest.mark.asyncio
+async def test_a_posted_parcel_dated_later_is_projected_not_paid(session, test_user, test_workspace, today):
+    """6 x 50, total 300; parcels 1-3 posted, parcel 4 imported as posted but dated 12-12: it projects by its row, and
+    the pattern still projects the two parcels after it, as without the total."""
+    acct = await _checking(session, test_user, test_workspace)
+    parcels = _paid((1, "50"), (2, "50"), (3, "50")) + [(4, "50", date(2026, 12, 12), "posted")]
+    await _purchase(session, test_user, test_workspace, acct, parcels, 6, total="300")
+    assert len(_events(await _forecast(session, test_workspace))) == 3
+
+
+@pytest.mark.asyncio
 async def test_rest_mcp_and_explain_agree(client: AsyncClient, auth_headers, session, test_user, test_workspace, today):
     acct = await _checking(session, test_user, test_workspace)
     await _purchase(session, test_user, test_workspace, acct, _paid((1, "50"), (2, "50"), (3, "50")), 10, total="175")
