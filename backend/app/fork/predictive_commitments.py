@@ -10,13 +10,13 @@ from __future__ import annotations
 import uuid
 from collections.abc import Sequence
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_CEILING, Decimal
 from typing import Any, Optional
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.fork import installment_markers
+from app.fork import installment_forecast_total, installment_markers
 from app.models.transaction import Transaction
 
 SCHEDULE = "schedule"
@@ -56,6 +56,10 @@ class ParcelsLeft:
     ) -> None:
         self._left = left
         self._used: dict[int, int] = {}
+        # (key, direction) -> (what the given total leaves to pay, the purchase's typical parcel), in the parcels' own
+        # currency (#138); pattern index -> the same, set by `register`.
+        self._cap: dict[tuple[str, str], tuple[Decimal, Decimal]] = {}
+        self._cap_at: dict[int, tuple[Decimal, Decimal]] = {}
         # (key, direction) -> (name, why) of detected patterns the user settled or stopped (#121).
         self.stopped = stopped or {}
 
@@ -82,8 +86,13 @@ class ParcelsLeft:
         for row in rows:
             by_item.setdefault(id(owner[row.id]), []).append(row)
         left = {}
+        caps: dict[tuple[str, str], tuple[Decimal, Decimal]] = {}
+        purchases = {id(item): _one_purchase(by_item.get(id(item), [])) for item in items}
+        given = await installment_forecast_total.given_totals(
+            session, workspace_id, (p[0].installment_series_id for p in purchases.values() if p),
+        )
         for item in items:
-            purchase = _one_purchase(by_item.get(id(item), []))
+            purchase = purchases[id(item)]
             if purchase is None:
                 continue
             last, number, count = purchase
@@ -94,14 +103,41 @@ class ParcelsLeft:
                 stopped[(item.normalized_key, item.direction)] = (item.merchant_name, "settled")
                 continue
             number = max(number, await _latest_due_parcel(session, workspace_id, last, count, today))
-            left[(item.normalized_key, item.direction)] = max(count - number, 0)
-        return cls(left, stopped)
+            key = (item.normalized_key, item.direction)
+            left[key] = max(count - number, 0)
+            if last.installment_series_id in given:  # #138: a total the user gave caps what is projected
+                total, paid = given[last.installment_series_id]
+                rows = by_item.get(id(item), [])
+                typical = sum((row.amount for row in rows), Decimal("0")) / len(rows)
+                remaining = max(total - paid, Decimal("0"))
+                if typical > 0:
+                    left[key] = min(left[key], int((remaining / typical).to_integral_value(rounding=ROUND_CEILING)))
+                    caps[key] = (remaining, typical)
+        found = cls(left, stopped)
+        found._cap = caps
+        return found
 
     def is_stopped(self, item: Any) -> bool:
         return (item.normalized_key, item.direction) in self.stopped
 
     def left(self, item: Any) -> Optional[int]:
         return self._left.get((item.normalized_key, item.direction))
+
+    def register(self, index: int, item: Any) -> None:
+        """Tie pattern ``index`` of the forecast's list to its cap, when a total was given (#138)."""
+        cap = self._cap.get((item.normalized_key, item.direction))
+        if cap is not None:
+            self._cap_at[index] = cap
+
+    def capped(self, index: int, amount: Decimal) -> Decimal:
+        """The amount of the occurrence ``due`` just accepted: the typical parcel until the given total is paid,
+        then what is left of it, never negative."""
+        cap = self._cap_at.get(index)
+        if cap is None:
+            return amount
+        remaining, typical = cap
+        share = min(max(remaining / typical - (self._used.get(index, 1) - 1), Decimal("0")), Decimal("1"))
+        return (amount * share).quantize(Decimal("0.01"))
 
     def due(self, index: int, left: Optional[int]) -> bool:
         """Whether this occurrence of pattern ``index`` is still a parcel to pay."""

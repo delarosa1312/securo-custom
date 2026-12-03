@@ -334,6 +334,7 @@ async def generate_cashflow_forecast(
             name = item.merchant_name
         else:
             continue
+        parcels.register(len(schedule_items), item)  # fork #138
         schedule_items.append(
             (
                 name,
@@ -441,7 +442,7 @@ async def generate_cashflow_forecast(
             if _date_matches_cadence(sim_date, anchor, cadence) and parcels.due(idx, left) and not scheduled.covers(
                 name_key, direction, sim_date, cadence, _names_match,  # fork F-006, #84
             ):
-                day_items.append((name, direction, amount, source))
+                day_items.append((name, direction, parcels.capped(idx, amount), source))  # fork #138
         explanation.day([(src, way == FlowDirectionEnum.INFLOW, amt) for _, way, amt, src in day_items])
         for name, direction, amount, _source in day_items:
             if direction == FlowDirectionEnum.INFLOW:

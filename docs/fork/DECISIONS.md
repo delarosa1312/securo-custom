@@ -1090,3 +1090,22 @@ keeps its own. The posted/pending status is a footer switch (a date after today 
 reconciled, scheduled and projected stay derived. One Repeat control: Once, Every N periods (the #88 interval) or
 Installments; provisions stay on the Recurring page. Closing with changes asks first, and an amount error shows
 after the field is left, not while typing.
+
+## D-044 The forecast projects a given purchase total minus what is paid (2026-12-03, #138)
+
+Context: #121 stored the purchase total the user gave, but the forecast used it only to stop a purchase that was paid
+up (D-042). A detected pattern still projected `count - number` parcels at its typical amount and pending parcel rows
+their own amounts, so a total of 160 paid as 40, 40 and 80 could still project a fourth parcel. Matheus chose option A
+on the PR 126 review.
+
+Decision: when a recognized series has a given total, what the forecast projects for it is at most the total less the
+posted payments of the series, never negative.
+- A detected pattern keeps its parcels-left count and typical amount, capped: the count is at most the parcels the
+  remainder covers, and the last parcel takes what is left of it (total 275, three of 50 paid: 50, 50, 25).
+- Pending parcel rows of the series project in parcel order against the same remainder; the last one takes the
+  rest and later ones project nothing. A paid-up purchase projects 0 (A: 160 as 40, 40, 80; B: 80 as 20 and 60).
+- Nothing is invented: a total larger than the parcels cover does not raise a parcel above its own amount.
+- Without a given total, and for series not recognized here, the forecast is exactly as before. The predictive
+  forecast, REST and MCP (including `explain`) share the code, so they agree.
+- Not changed: other readers of pending rows (the budget forecast, the dashboard and Cash Flow lists) still show the
+  stale pending parcels; the settlement flow offers to cancel them (D-042).
