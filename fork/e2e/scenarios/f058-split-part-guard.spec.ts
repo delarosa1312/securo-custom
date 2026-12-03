@@ -90,6 +90,7 @@ test('Split series: the earlier part cannot be reopened, the later cannot start 
   const series = projected
     .filter((p) => p.recurring_id === earlier.id || p.recurring_id === later.id)
     .map((p) => [p.date, p.amount])
+    .sort(([a], [b]) => String(a).localeCompare(String(b)))  // the API lists in rule order, not by date
   expect(series).toEqual([
     [monthDay(1, 10), 1510], [monthDay(2, 10), 1510],
     [monthDay(3, 10), 1600], [monthDay(4, 10), 1600], [monthDay(5, 10), 1600], [monthDay(6, 10), 1600],
