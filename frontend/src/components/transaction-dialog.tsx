@@ -162,6 +162,7 @@ export function TransactionDialog({
   defaultAccountId,
   hasNext = false,
   onOpenParcel, // fork #26
+  initialType, // fork #116
 }: {
   open: boolean
   onClose: () => void
@@ -182,6 +183,8 @@ export function TransactionDialog({
   formResetKey?: number
   /** Account preselected when creating a new transaction. */
   defaultAccountId?: string
+  /** Type a new transaction starts as (the global create menu); the dialog still lets it change. */
+  initialType?: 'debit' | 'credit'
   /** Offer "Save & next" (the `saveAndNext` action) when the host has another row queued. */
   hasNext?: boolean
   /** Fork #26: open another parcel of the same purchase from the "See all installments" list. */
@@ -288,6 +291,7 @@ export function TransactionDialog({
               transaction={transaction}
               duplicateDraft={duplicateDraft}
               defaultAccountId={defaultAccountId}
+              initialType={initialType}
               categories={categories}
               categoryGroups={categoryGroups}
               accounts={accounts}
@@ -530,6 +534,7 @@ function TransactionForm({
   transaction,
   duplicateDraft,
   defaultAccountId,
+  initialType,
   categories,
   categoryGroups,
   accounts,
@@ -552,6 +557,7 @@ function TransactionForm({
   transaction: Transaction | null
   duplicateDraft: TransactionEditPayload | null
   defaultAccountId?: string
+  initialType?: 'debit' | 'credit'
   categories: Category[]
   categoryGroups: CategoryGroup[]
   accounts: { id: string; name: string; display_name?: string | null; type?: string; currency?: string; secured_asset_id?: string | null; loan_kind?: string | null }[]
@@ -640,7 +646,7 @@ function TransactionForm({
   const parsedAmount = parseAmountInput(amount, displayLocale)
   const amountInvalid = !isSynced && amount !== '' && parsedAmount == null
   const [date, setDate] = useState(seed?.date ?? localDateString())
-  const [type, setType] = useState<'debit' | 'credit'>(seed?.type ?? 'debit')
+  const [type, setType] = useState<'debit' | 'credit'>(seed?.type ?? initialType ?? 'debit')
   const [status, setStatus] = useState<'posted' | 'pending'>(seed?.status ?? 'posted')
   // Opened from an account page, start in that account's currency.
   const [currency, setCurrency] = useState(

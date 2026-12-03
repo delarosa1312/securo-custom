@@ -757,5 +757,14 @@
     },
     "unconverted": "Not in the total: no exchange rate for {{currencies}}",
     "noAccounts": "No accounts in this view."
+  },
+  "transactionEntry": {
+    "create": "Add transaction",
+    "menu": "More ways to add",
+    "kind": {
+      "expense": "Expense",
+      "income": "Income",
+      "transfer": "Transfer"
+    }
   }
 }

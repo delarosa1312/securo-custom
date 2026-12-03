@@ -1679,3 +1679,29 @@ it('shows propertyName for a secured loan and loan_kind badge for an unsecured l
   expect(within(breakdownSection).getByText(t('accounts.loanKinds.personal'))).toBeInTheDocument()
   expect(within(breakdownSection).queryByText(t('accounts.loanKinds.mortgage'))).not.toBeInTheDocument()
 })
+
+describe('TransactionDialog initialType (fork #116)', () => {
+  it('starts a new transaction as income when asked, and the type stays changeable', async () => {
+    vi.spyOn(currencies, 'list').mockResolvedValue([])
+    vi.spyOn(payees, 'list').mockResolvedValue([])
+    vi.spyOn(groups, 'list').mockResolvedValue([])
+    const { user } = renderWithProviders(
+      <TransactionDialog
+        open
+        onClose={vi.fn()}
+        transaction={null}
+        categories={[]}
+        categoryGroups={[]}
+        accounts={accountFixtures}
+        initialType="credit"
+        onSave={vi.fn()}
+        loading={false}
+        error={null}
+      />,
+    )
+    const select = await screen.findByLabelText(t('transactions.type'))
+    expect(select).toHaveValue('credit')
+    await user.selectOptions(select, 'debit')
+    expect(select).toHaveValue('debit')
+  })
+})
