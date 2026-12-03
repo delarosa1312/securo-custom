@@ -93,7 +93,9 @@ test('Installment series: MCP writes, REST and MCP list every parcel, the badge 
   await expect(list).toBeVisible()
   await expect(list.getByRole('list', { name: 'Installments' }).getByRole('button')).toHaveCount(5)
   await expect(list.getByTestId('installment-series-summary')).toContainText(/Posted\s*2 · .*160\.00/)
-  await expect(list.getByTestId('installment-series-summary')).toContainText(/Pending\s*3 · .*210\.00/)
+  // #86: pending parcels are split by date; 3/5 to 5/5 are all after today.
+  await expect(list.getByTestId('installment-series-summary')).toContainText(/Due or overdue\s*0 · .*0\.00/)
+  await expect(list.getByTestId('installment-series-summary')).toContainText(/Still to come\s*3 · .*210\.00/)
   await screenshot(page, '01-series-list')
 
   // 5. A row opens that parcel; its edit dialog says where it sits and opens the list again.
