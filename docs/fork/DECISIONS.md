@@ -1137,3 +1137,18 @@ two group provisions on one group in different currencies never both take it out
 occurrence skipped before the schedule became a provision still takes its share of the month's spending from siblings
 (the ledger cannot tell a skipped one from a recorded one), and the unconverted-currency note is shown by the MCP
 provision preview only, not by the dashboard, forecast or calendar.
+
+## D-047 Readability: a text size setting, sign colours and action colours (2026-12-03, #146)
+
+Context: on large screens most text was 12 px and 376 places used 9 to 11 px, which a bigger root size cannot scale;
+amounts were red or green in a few places only; only the main button carried colour.
+
+Decision: a per-user Text size preference (Normal 100%, Large 112.5%, Larger 125%, default Large) saved in the
+existing `preferences` as `text_size` and applied as the root font size; the Large default is also in `index.css` so
+the login page matches. Every fixed 9 to 11 px size moves to rem and 12 px (0.75rem) is the smallest, by the
+re-runnable `fork/tools/px-to-rem.py`. Amounts use one helper, `amountClass` (positive green, negative red, zero
+neutral; `owed` flips it for card debt), over the tokens `--amount-positive` and `--amount-negative`, which are the
+theme's chart income and expense colours shifted for contrast, so every theme works in light and dark. Where a
+column is not signed (budget spending, report columns not marked signed) nothing is coloured: a figure that is
+always positive is not "good news". Add income is green and Add expense red in the create menu and the dialog's type
+tabs; other outline buttons colour their icon with the primary colour. No stored data or backend change.
