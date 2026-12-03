@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { type ReactNode, useMemo, useState } from 'react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, ArrowLeftRight, CircleDashed, Clock, Info, Repeat, SkipForward } from 'lucide-react'
@@ -32,6 +32,10 @@ export interface LedgerScreenProps {
   filters: Pick<LedgerParams, 'q' | 'category_ids' | 'tags' | 'payee_id' | 'type' | 'status' | 'min_amount' | 'max_amount'>
   canWrite: boolean
   page: PageHandlers
+  /** False while the selected accounts are not known yet. */
+  enabled?: boolean
+  /** Drawn above the summary with the per-account balances of the last answer (the account selector). */
+  toolbar?: (data: LedgerResponse | undefined) => ReactNode
 }
 
 /**
@@ -39,7 +43,7 @@ export interface LedgerScreenProps {
  * date order with the balance after it, future occurrences included; every figure comes from
  * `GET /api/transactions/ledger`. Viewing writes nothing.
  */
-export function LedgerScreen({ from, to, accountIds, filters, canWrite, page }: LedgerScreenProps) {
+export function LedgerScreen({ from, to, accountIds, filters, canWrite, page, enabled = true, toolbar }: LedgerScreenProps) {
   const { t } = useTranslation()
   const [options, setOptions] = useState<LedgerOptions>({ show: 'all', recurring: null, installments: null, transfers: null })
   const params: LedgerParams = useMemo(() => ({
@@ -55,6 +59,7 @@ export function LedgerScreen({ from, to, accountIds, filters, canWrite, page }: 
     queryFn: ({ pageParam }) => ledgerApi.get({ ...params, cursor: pageParam ?? undefined }),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.next_cursor,
+    enabled,
   })
   const first = query.data?.pages[0]
   const rows = query.data?.pages.flatMap((p) => p.rows) ?? []
@@ -62,6 +67,7 @@ export function LedgerScreen({ from, to, accountIds, filters, canWrite, page }: 
 
   return (
     <div className="grid gap-3 px-4 sm:px-5" data-testid="ledger-view">
+      {toolbar?.(first)}
       {first ? <LedgerSummary data={first} /> : !query.isError && <Skeleton className="h-40 w-full rounded-xl" />}
       <LedgerOptionsBar options={options} onChange={setOptions} hidden={first?.hidden_rows ?? 0} />
       <div className="overflow-hidden rounded-xl border bg-card">

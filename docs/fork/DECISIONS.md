@@ -752,7 +752,7 @@ Decision:
 - **Filters and pages** keep the balances of the full selection; adjustment rows hide while any filter is active.
 - **Order**: date, then posted, pending, projected, then creation time; the cursor is that key, so pages never
   repeat or skip a row.
-- **Accounts**: the page's account filter until the per-view selector (#96) lands.
+- **Accounts**: the ledger's own selection (#96, view `ledger`, default "available"), with the selector above the summary showing each account's confirmed balance; the page's explicit account filter (URL) wins, as on the list.
 - Viewing writes nothing: no generation, no rate fetch.
 
 Consequence: one number per day across calendar and ledger; a user or an assistant can read a month as a

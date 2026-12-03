@@ -1890,12 +1890,13 @@ export default function TransactionsPage() {
         </div>
       )}
 
-      {viewMode === 'ledger' && !noAccounts && (  // fork #97
+      {viewMode === 'ledger' && (  // fork #97: its own account selection (#96), the URL filter still wins
         <LedgerView
           from={filterFrom}
           to={filterTo}
           month={steppedMonth}
-          accountIds={effectiveAccountIds}
+          accountIds={filterAccountIds}
+          onScopeChange={() => setFilterAccountIds([])}
           q={searchQuery}
           categoryIds={filterCategoryIds}
           tags={tagFilters}
