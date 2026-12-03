@@ -80,7 +80,8 @@ export function ResultsWidget({ month, currency, config, onConfig }: {
           if (view === 'chart') {
             const bars = resultBars(d).map((b) => ({ ...b, label: t(`fork.dashboardViews.results.${b.key}`) }))
             return (
-              <div className="h-48 min-h-0 flex-1" data-testid="fork-results-chart">
+              <div className="flex flex-1 flex-col gap-1" data-testid="fork-results-chart">
+                <div className="h-48 shrink-0">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={bars} margin={{ top: 4, right: 4, bottom: 0, left: 0 }} barGap={2}>
                     <CartesianGrid vertical={false} stroke="var(--color-border)" />
@@ -108,7 +109,8 @@ export function ResultsWidget({ month, currency, config, onConfig }: {
                     </Bar>
                   </BarChart>
                 </ResponsiveContainer>
-                <p className="mt-1 text-xs text-muted-foreground">{t('fork.dashboardViews.results.chartLegend')}</p>
+                </div>
+                <p className="text-xs text-muted-foreground">{t('fork.dashboardViews.results.chartLegend')}</p>
               </div>
             )
           }

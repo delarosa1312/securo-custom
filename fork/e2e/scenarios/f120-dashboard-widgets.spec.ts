@@ -85,6 +85,6 @@ test('#120 an old saved layout renders consolidated, modes switch and persist, n
     expect(JSON.stringify((await rest<Layouts>(token, 'GET', '/api/ui/layouts')).account_scopes ?? null)).toBe(scopesBefore)
   } finally {
     if (before.dashboard) await rest(token, 'PUT', '/api/ui/layouts/dashboard', { items: before.dashboard })
-    else await rest(token, 'DELETE', '/api/ui/layouts/dashboard')
+    else await rest(token, 'DELETE', '/api/ui/layouts/dashboard').catch(() => undefined) // 204 has no body
   }
 })

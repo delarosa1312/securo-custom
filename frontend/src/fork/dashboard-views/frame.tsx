@@ -22,8 +22,8 @@ export function ViewCard({ title, subtitle, action, children, className, testId 
 }) {
   return (
     <section data-testid={testId} className={cn('@container flex h-full flex-col rounded-xl border border-border bg-card shadow-sm', className)}>
-      <div className="flex items-start justify-between gap-2 border-b border-border px-4 py-3">
-        <div className="min-w-0">
+      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border px-4 py-3">
+        <div className="min-w-[8rem]">
           <p className="truncate text-sm font-semibold text-foreground">{title}</p>
           {subtitle && <p className="truncate text-xs text-muted-foreground">{subtitle}</p>}
         </div>
