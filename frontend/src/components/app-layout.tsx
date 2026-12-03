@@ -81,6 +81,7 @@ import { useLocalAuthEnabled } from '@/hooks/use-local-auth'
 import { formatCurrency } from '@/lib/format'
 
 const QuickAddTransaction = lazy(() => import('@/components/quick-add-transaction'))
+import { useFittingRows } from '@/fork/readability/use-fitting-rows' // fork #146
 import { useTextSize } from '@/fork/readability/use-text-size' // fork #146
 import { CreateFab } from '@/fork/transaction-entry/create-fab' // fork #116
 import { widthClass } from '@/fork/page-width/page-width' // fork #145
@@ -113,7 +114,13 @@ function NavSkeleton() {
 export function AppLayout() {
   const { t } = useTranslation()
   const { user, logout, updateUser } = useAuth()
-  useTextSize() // fork #146: applies the saved text size as the root font size
+  const textSize = useTextSize() // fork #146: applies the saved text size as the root font size
+  const [windowHeight, setWindowHeight] = useState(() => window.innerHeight)
+  useEffect(() => {
+    const onResize = () => setWindowHeight(window.innerHeight)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
   const { activeAccountIds } = useCollectionFilter()
   const userCurrency = user?.preferences?.currency_display ?? 'USD'
   const locale = useDisplayLocale()
@@ -257,6 +264,11 @@ export function AppLayout() {
   const visibleAccounts = activeAccountIds
     ? allAccounts.filter((a) => activeAccountIds.includes(a.id))
     : allAccounts
+  const { ref: navScrollRef, limit: accountRows } = useFittingRows<HTMLDivElement>(
+    3,
+    `${windowHeight}|${textSize.size}|${visibleAccounts.length}|${accountsExpanded}|${desktopSidebarCollapsed}`,
+    !accountsShowAll,
+  ) // fork #146
   const totalBalance = sumAccountsTotal(visibleAccounts)
   // A foreign account without a real rate adds its native amount, so the
   // total is an estimate; flag it like the dashboard does (#1165, #1474).
@@ -438,14 +450,14 @@ export function AppLayout() {
               aria-label={t('cmdk.triggerAria')}
             >
               <Search size={13} className="shrink-0" />
-              <span className={cn('flex-1 text-start', desktopSidebarCollapsed && 'lg:hidden')}>{t('cmdk.triggerLabel')}</span>
+              <span className={cn('min-w-0 flex-1 truncate text-start', desktopSidebarCollapsed && 'lg:hidden')}>{t('cmdk.triggerLabel')}</span>
               <kbd className={cn('hidden lg:inline-flex h-[17px] items-center rounded border border-sidebar-border bg-sidebar px-1 font-mono text-xs font-semibold text-sidebar-muted/80', desktopSidebarCollapsed && 'lg:hidden')}>
                 {isMac ? '⌘' : 'Ctrl'}&nbsp;K
               </kbd>
             </button>
           </div>
 
-          <div className="flex-1 min-h-0 overflow-y-auto">
+          <div ref={navScrollRef} className="flex-1 min-h-0 overflow-y-auto">
           {/* Nav */}
           <nav className={cn('flex flex-col gap-0.5 px-3 pt-1 pb-3', desktopSidebarCollapsed && 'lg:items-center lg:gap-1 lg:px-0 lg:pt-3')} data-tour="sidebar">
             {/* Which modules this workspace shows is resolved server-side,
@@ -590,7 +602,7 @@ export function AppLayout() {
               )}
               {accountsExpanded && (
                 <div className="mt-1 space-y-0.5">
-                  {sortAccountsByAbsoluteBalance(visibleAccounts, (a) => sidebarAccountBalance(a).amount).slice(0, accountsShowAll ? visibleAccounts.length : 3).map((acc) => {
+                  {sortAccountsByAbsoluteBalance(visibleAccounts, (a) => sidebarAccountBalance(a).amount).slice(0, accountsShowAll ? visibleAccounts.length : accountRows).map((acc) => {
                     const { amount: balance, isPrimary: balanceIsPrimary } = sidebarAccountBalance(acc)
                     const balanceCurrency = balanceIsPrimary ? userCurrency : acc.currency
                     const typeKey = acc.type.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase()).replace(/^./, c => c.toUpperCase())
@@ -618,7 +630,7 @@ export function AppLayout() {
                       </Link>
                     )
                   })}
-                  {visibleAccounts.length > 3 && (
+                  {visibleAccounts.length > accountRows && (
                     <button
                       onClick={() => setAccountsShowAll(!accountsShowAll)}
                       className="w-full px-3 py-1.5 text-xs font-medium text-sidebar-muted/70 hover:text-sidebar-foreground transition-colors text-center"
@@ -626,8 +638,8 @@ export function AppLayout() {
                       {accountsShowAll
                         ? t('common.showLess', { defaultValue: 'Show less' })
                         : t('common.showMore', {
-                            count: visibleAccounts.length - 3,
-                            defaultValue: `+${visibleAccounts.length - 3} more`,
+                            count: visibleAccounts.length - accountRows,
+                            defaultValue: `+${visibleAccounts.length - accountRows} more`,
                           })}
                     </button>
                   )}
