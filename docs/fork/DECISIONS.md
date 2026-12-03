@@ -1102,3 +1102,8 @@ group's currency at today's rate (the way the group's spending is) before it is 
 USD with 40 USD spent, 0.9 EUR per USD: 300 - 36 - 54 = 210.00 EUR). Without a rate the inner amount is not guessed:
 the group is not reduced by it and the currency is reported as unconverted, as for spending. An inner occurrence that
 is skipped or already a row counts nothing, so it leaves nothing out of the group. Same-currency figures are unchanged.
+An inner allowance leaves out of one group provision only (the one in its own currency, else the first currency), so
+two group provisions on one group in different currencies never both take it out. Known and not changed here: an
+occurrence skipped before the schedule became a provision still takes its share of the month's spending from siblings
+(the ledger cannot tell a skipped one from a recorded one), and the unconverted-currency note is shown by the MCP
+provision preview only, not by the dashboard, forecast or calendar.

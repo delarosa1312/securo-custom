@@ -187,13 +187,19 @@ def _share_out(
             groups.setdefault((ledger.scope(rule), month_start(nominal), rule.currency), []).append(
                 (nominal, str(rule.id), rule)
             )
+    # The currencies of the group provisions of each (group, month): an inner allowance leaves out of one of them
+    # only (its own currency when there is one, else the first), so two group provisions never both take it out.
+    wide_currencies: dict[tuple[Optional[uuid.UUID], date], set[str]] = {}
+    for (scope, month, currency), occurrences in groups.items():
+        if any(ledger.scope(rule) != rule.category_id for _, _, rule in occurrences):
+            wide_currencies.setdefault((scope, month), set()).add(currency)
     # Single-category provisions first, so a group provision can see what they count.
     inner_left: dict[tuple[uuid.UUID, date, str], Decimal] = {}
     for key, occurrences in sorted(groups.items(), key=lambda item: ledger.scope(item[1][0][2]) != item[1][0][2].category_id):
         wide = any(ledger.scope(rule) != rule.category_id for _, _, rule in occurrences)
         left_to_take = max(ledger.spent.get(key, ZERO), ZERO)
         if wide:
-            left_to_take += _inner(ledger, key, inner_left, rates or {})
+            left_to_take += _inner(ledger, key, inner_left, rates or {}, wide_currencies)
         for nominal, _, rule in sorted(occurrences, key=lambda item: (item[0], item[1])):
             amount = abs(Decimal(str(rule.amount)))
             ledger.pooled[(rule.id, nominal)] = remaining(amount, left_to_take)
@@ -209,14 +215,20 @@ def _share_out(
 def _inner(
     ledger: ProvisionLedger, key: tuple[Optional[uuid.UUID], date, str], inner_left: dict,
     rates: dict[tuple[str, str], Optional[Decimal]],
+    wide_currencies: dict[tuple[Optional[uuid.UUID], date], set[str]],
 ) -> Decimal:
     """What the single-category provisions inside the group ``key`` count that month, in its currency. One in
     another currency is converted at today's rate (the way the spending is); without a rate it cannot be taken out of
-    the group, and the currency is reported as unconverted."""
+    the group, and the currency is reported as unconverted. An inner provision leaves out of one group provision
+    only: the one in its own currency, else the first currency (so two group provisions in different currencies on
+    one group do not both take it out)."""
     group, month, currency = key
     total = ZERO
+    available = wide_currencies.get((group, month), {currency})
     for (category, when, cur), left in inner_left.items():
         if when != month or ledger.group_of.get(category) != group:
+            continue
+        if (cur if cur in available else min(available)) != currency:
             continue
         if cur == currency:
             total += left

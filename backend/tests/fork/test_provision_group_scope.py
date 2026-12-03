@@ -217,3 +217,21 @@ async def test_a_skipped_inner_occurrence_is_not_taken_out_of_the_group(session,
     counted = ledger.count(wide, NOV)
     assert counted is not None and counted.amount == D("300.00")  # November's Entertainment occurrence counts nothing
     assert provisions.dated(inner, ledger, NOV, NOV + timedelta(days=30)) == []
+
+
+@pytest.mark.asyncio
+async def test_two_group_provisions_in_two_currencies_do_not_both_take_out_the_inner(session, test_user, test_workspace, today):
+    """Leisure 300 EUR and 100 USD, Entertainment 100 USD, nothing spent: the inner 100 USD leaves out of the USD
+    group provision only (its own currency), so the three allowances still add up to 300 EUR + 0 USD + 100 USD."""
+    ws = test_workspace
+    checking, leisure, entertainment, _ = await _world(session, test_user, ws)
+    eur = await _provision(session, test_user, ws, checking, leisure, 300, "Leisure EUR", group=True)
+    usd = await _provision(session, test_user, ws, checking, leisure, 100, "Leisure USD", group=True)
+    inner = await _provision(session, test_user, ws, checking, entertainment, 100, "Entertainment")
+    eur.currency, usd.currency, inner.currency = "EUR", "USD", "USD"
+    await data.usd_rate(session, quote="EUR", rate="0.9", when=date(2026, 11, 1))
+    await session.commit()
+    rules = [eur, usd, inner]
+    assert await _left(session, rules, eur) == D("300.00")
+    assert await _left(session, rules, usd) == D("0.00")
+    assert await _left(session, rules, inner) == D("100.00")
