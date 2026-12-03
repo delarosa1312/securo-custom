@@ -20,6 +20,7 @@ import {
 } from '@/lib/api'
 
 import type { ProposalKind, ProposalData, TransferLeg } from '@/lib/agent-proposals'
+import { applySetAccountAppearance, setAccountAppearanceSummary } from '@/fork/account-appearance/proposal' // fork #119
 import { applySetAccountAvailable, setAccountAvailableSummary } from '@/fork/available-balance/proposal'
 import { applyRecurringTransfer, isRecurringTransferKind, recurringTransferSummary, recurringTransferTitle } from '@/fork/recurring-transfers/proposal'
 import { applyRecurringLifecycle, isRecurringLifecycleKind, recurringLifecycleSummary, recurringLifecycleTitle } from '@/fork/recurring-lifecycle/proposal'
@@ -185,6 +186,7 @@ function kindTitle(kind: ProposalKind, t: ReturnType<typeof useTranslation>['t']
   if (kind === 'create_manual_account') return t('accounts.addManual')
   if (kind === 'update_manual_account') return t('accounts.editAccount')
   if (kind === 'set_account_available') return t('fork.availableBalance.proposal.title')
+  if (kind === 'set_account_appearance') return t('fork.accountAppearance.proposal.title') // fork #119
   if (isRecurringTransferKind(kind)) return recurringTransferTitle(kind, t) // fork F-004
   if (isRecurringLifecycleKind(kind)) return recurringLifecycleTitle(kind, t) // fork F-005
   if (isTransactionDeleteKind(kind)) return transactionDeleteTitle(kind, t) // fork #33
@@ -393,6 +395,8 @@ function renderSummary(
       }) + (d.name_collision ? ` — ${t('agents.proposal.collision', { name: d.name_collision.name })}` : '')
     case 'set_account_available': // fork F-001
       return setAccountAvailableSummary(d, t)
+    case 'set_account_appearance': // fork #119
+      return setAccountAppearanceSummary(d, t)
     default:
       return ''
   }
@@ -686,5 +690,7 @@ async function applyProposal(data: ProposalData, acknowledged: string[] = []): P
     }
     case 'set_account_available': // fork F-001
       return applySetAccountAvailable(data)
+    case 'set_account_appearance': // fork #119
+      return applySetAccountAppearance(data)
   }
 }

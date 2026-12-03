@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.fork.available_balance import AVAILABLE_ACCOUNT_TYPES
@@ -164,4 +165,73 @@ async def propose_set_account_available(
             return {**preview, "error": "account not found"}
         return {**preview, "applied": True, "id": str(updated.id)}
 
+    return preview
+
+
+@tool(
+    name="propose_set_account_appearance",
+    description=_PROPOSAL_PREFACE
+    + (
+        "Build a preview for an account's icon and colour (how it looks next to its name in the app). "
+        "icon is a name from the app's category icon catalogue (for example piggy-bank, wallet, landmark; an unknown name draws the account type's icon) or one emoji; color is #RRGGBB; an empty string clears "
+        "one, and leaving one out keeps it. Balances and history are never touched. Works for manual and "
+        "bank-connected accounts. Call list_accounts first to find the account_id."
+    ),
+    parameters={
+        "type": "object",
+        "properties": {
+            "account_id": {"type": "string", "format": "uuid"},
+            "icon": {"type": "string", "maxLength": 50},
+            "color": {"type": "string", "maxLength": 7},
+            "apply": _APPLY_FIELD,
+        },
+        "required": ["account_id"],
+        "additionalProperties": False,
+    },
+    is_proposal=True,
+    tags=["propose", "accounts"],
+)
+async def propose_set_account_appearance(
+    *,
+    session: AsyncSession,
+    ctx: CallContext,
+    account_id: str,
+    icon: str | None = None,
+    color: str | None = None,
+    apply: bool = False,
+) -> dict[str, Any]:
+    ws_id = await resolve_workspace_id(session, ctx)
+    account_uuid = _uuid_or_none(account_id)
+    if account_uuid is None:
+        return {"error": "account not found"}
+    account = await account_service.get_account_with_balances(session, account_uuid, ws_id)
+    if account is None:
+        return {"error": "account not found"}
+    fields: dict[str, str] = {name: value for name, value in (("icon", icon), ("color", color)) if value is not None}
+    if not fields:
+        return {"error": "nothing to change"}
+    try:
+        update = AccountUpdate.model_validate(fields)
+    except ValidationError as exc:
+        return {"error": "; ".join(e["msg"].removeprefix("Value error, ") for e in exc.errors())}
+    changes = {name: getattr(update, name) for name in fields if getattr(update, name) != account.get(name)}
+    if not changes:
+        return {"error": "nothing to change"}
+
+    preview = {
+        "kind": "set_account_appearance",
+        "target": {**_account_row(account), "icon": account.get("icon"), "color": account.get("color")},
+        "changes": changes,
+        "apply_endpoint": f"PATCH /api/accounts/{account_uuid}",
+    }
+    if _can_apply(ctx, apply):
+        try:
+            updated = await account_service.update_account(
+                session, account_uuid, ws_id, AccountUpdate.model_validate(changes),
+            )
+        except ValueError as exc:
+            return {**preview, "error": str(exc)}
+        if updated is None:
+            return {**preview, "error": "account not found"}
+        return {**preview, "applied": True, "id": str(updated.id)}
     return preview

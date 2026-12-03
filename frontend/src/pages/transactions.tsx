@@ -86,7 +86,7 @@ import { MobileTransactionRow } from '@/components/mobile-transaction-row'
 import { useAuth } from '@/contexts/auth-context'
 import { useWorkspace } from '@/contexts/workspace-context'
 import { useCollectionFilter } from '@/contexts/collection-filter-context'
-import { AccountScopeEmpty, AccountScopeSelector, showsScopeEmpty, useAccountScope, VIEW_IDS } from '@/fork/account-scope' // fork #96
+import { useAccountScope, VIEW_IDS } from '@/fork/account-scope' // fork #96
 import { formatCurrency, ltrAmount } from '@/lib/format'
 import { shouldShowPendingBadge } from '@/lib/transaction-status'
 import { isTransferTransaction } from '@/lib/transaction-transfer'
@@ -95,7 +95,8 @@ import { ReportingDateBadge } from '@/components/reporting-date-badge'
 import { listDate } from '@/lib/list-date'
 import { InstallmentBadge } from '@/fork/installment-series/installment-badge' // fork #26
 import { LedgerView } from '@/fork/ledger/ledger-page' // fork #97
-import { readTransactionsView } from '@/fork/ledger/view-mode' // fork #97
+import { initialTransactionsView, readTransactionsView, storeTransactionsView } from '@/fork/ledger/view-mode' // fork #97, #118
+import { TransactionsScopeBar } from '@/fork/ledger/financial-context' // fork #118
 
 type TransactionUpdatePayload = TransactionEditPayload & {
   apply_to_transfer_pair?: boolean
@@ -203,7 +204,7 @@ export default function TransactionsPage() {
   // Manual installment-series scoped delete. Scoped edits are handled by the
   // shared TransactionDialog so account detail and dashboard behave the same.
   const [pendingSeriesDeleteId, setPendingSeriesDeleteId] = useState<string | null>(null)
-  const [viewMode, setViewMode] = useState<'list' | 'calendar' | 'ledger'>(() => readTransactionsView(searchParams.get('view')))  // fork #97
+  const [viewMode, setViewMode] = useState<'list' | 'calendar' | 'ledger'>(() => initialTransactionsView(searchParams.get('view')))  // fork #97, #118: the last mode when the link names none
   const [calendarSelectedDate, setCalendarSelectedDate] = useState<string>(() => searchParams.get('day') ?? '')
   const [calendarDateBasis, setCalendarDateBasis] = useState(readCalendarDateBasis)
   const [filterPayee, setFilterPayee] = useState<string>(searchParams.get('payee_id') ?? '')
@@ -314,7 +315,8 @@ export default function TransactionsPage() {
     prevSearchRef.current = search
 
     const nextQ = searchParams.get('q') ?? ''
-    setViewMode(readTransactionsView(searchParams.get('view')))  // fork #97
+    setViewMode(initialTransactionsView(searchParams.get('view')))  // fork #97, #118
+    if (searchParams.get('view') !== null) storeTransactionsView(readTransactionsView(searchParams.get('view')))
     setCalendarSelectedDate(searchParams.get('day') ?? '')
     setSearchInput(nextQ)
     setSearchQuery(nextQ)
@@ -1731,6 +1733,7 @@ export default function TransactionsPage() {
               onChange: (value) => {
                 if (value === 'calendar' && filterAccountIds.length > 1) setFilterAccountIds([])
                 if (value === 'calendar') setFilterLinkedCardIds([])
+                storeTransactionsView(value)  // fork #118
                 setViewMode(value)
               },
               listLabel: t('transactions.listView'),
@@ -1760,13 +1763,17 @@ export default function TransactionsPage() {
         }
       />
 
-      {viewMode === 'list' && (
-        <div className="mb-2 flex justify-end">
-          <AccountScopeSelector scope={accountScope} onChange={() => { setFilterAccountIds([]); setPage(1) }} />
-        </div>
-      )}
-      {viewMode === 'list' && filterAccountIds.length === 0 && showsScopeEmpty(accountScope) && (
-        <AccountScopeEmpty scope={accountScope} className="py-4" />
+      {viewMode !== 'ledger' && (  // fork #118: the selection (list), what it covers and the collapsible financial context
+        <TransactionsScopeBar
+          scope={accountScope}
+          selectable={viewMode === 'list'}
+          explicitIds={filterAccountIds}
+          collectionIds={activeAccountIds}
+          from={filterFrom}
+          to={filterTo}
+          month={steppedMonth}
+          onScopeChange={() => { setFilterAccountIds([]); setPage(1) }}
+        />
       )}
 
       {/* Filters */}

@@ -45,6 +45,7 @@ export const VIEW_IDS = {
   balanceFlow: 'dashboard:balance-flow',
   spendingByCategory: 'dashboard:spending-by-category',
   transactions: 'transactions',
+  reportsCashFlow: 'reports:cash-flow', // #118
 } as const
 
 /** The layout surface that holds every view's selection. */

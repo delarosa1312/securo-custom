@@ -8,6 +8,8 @@ import { formatCurrency, ltrAmount } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { showDate } from '@/fork/recurring-lifecycle/format'
 
+import { AccountMark } from '@/fork/account-appearance/account-mark' // fork #119
+
 import type { LedgerFigures, LedgerResponse } from './types'
 
 type FigureKey = keyof LedgerFigures
@@ -107,7 +109,7 @@ export function LedgerSummary({ data }: { data: LedgerResponse }) {
           <tbody>
             {data.accounts.map((account) => (
               <tr key={account.account_id} data-testid="ledger-account-row">
-                <td className="max-w-0 truncate py-1 pr-2">{account.name}</td>
+                <td className="max-w-0 py-1 pr-2"><span className="flex items-center gap-1.5"><AccountMark accountId={account.account_id} /><span className="truncate">{account.name}</span></span></td>
                 <td className="py-1 text-right tabular-nums">{money(account.confirmed, true)}</td>
                 <td className="py-1 text-right tabular-nums">{money(account.closing_projected, true)}</td>
               </tr>

@@ -11,6 +11,7 @@ vi.mock('@/fork/account-scope', () => ({
   AccountScopeSelector: () => <div data-testid="scope-selector" />,
   AccountScopeEmpty: () => <div data-testid="scope-empty" />,
 }))
+vi.mock('@/fork/account-scope/effective-scope-line', () => ({ EffectiveScopeLine: () => <div data-testid="scope-line" /> }))
 vi.mock('@/lib/api', () => ({
   default: {}, api: {},
   recurring: { list: vi.fn().mockResolvedValue([]), update: vi.fn() },

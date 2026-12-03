@@ -1,3 +1,4 @@
+import { AccountIcon } from '@/components/account-icon' // fork #119
 import { useState, useCallback, useEffect, useMemo, lazy, Suspense } from 'react'
 import {
   getAccountName,
@@ -598,7 +599,8 @@ export function AppLayout() {
                         onClick={() => setSidebarOpen(false)}
                         className="flex items-center justify-between px-3 py-1.5 rounded-lg text-xs text-sidebar-muted hover:bg-sidebar-accent hover:text-sidebar-foreground transition-all"
                       >
-                        <div className="truncate min-w-0">
+                        <AccountIcon account={acc} size="xs" className="me-2" />  {/* fork #119 */}
+                        <div className="truncate min-w-0 flex-1">
                           <span className="block truncate font-medium">{getAccountName(acc)}</span>
                           <span className="block text-[10px] text-sidebar-muted/60">
                             {t(`accounts.type${typeKey}`)}
