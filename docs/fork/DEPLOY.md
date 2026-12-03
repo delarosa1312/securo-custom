@@ -142,6 +142,14 @@ the custom release survived it, the F-001 switch set on it did not (its column i
 volumes equal to the backup, the entry made after the deploy gone, as expected. The staging file came up with every
 health check healthy.
 
+The `v0.23.0-custom.3` rehearsal (main `ba99bb3f`, published `v0.23.0-custom.2` images, then local images of
+`.3`): `migrate` ran `f004 -> f005 -> f006 -> f007` and exited 0; every table equal, the attachment equal, a login
+token from `.2` still accepted. The only REST difference is the new Cash Flow figure `overdueExpenses` (198.20,
+with each category's part in the composition): starting, income, expenses and ending balance unchanged (the
+ending already counted those rows; `.3` shows them apart). Rollback A (`downgrade fork@f004`, then `.2`) and
+Rollback B (restore the pre-deploy dump, then `.2`): every table, REST figure and the attachment equal to `.2`.
+The read-only list in Rollback A ran on the `.3` schema. Log: the release pull request.
+
 ## Coolify
 
 Production today (Matheus, 2026-11-26): a Coolify Service with a pasted compose ("Edit Compose File"), on Coolify's
@@ -266,10 +274,11 @@ Alternative for staging: a Git-based Docker Compose application, public reposito
 - Terminal > `backend` > `alembic current` prints the heads in the release record, each with `(head)`
   (`v0.22.0-custom.4`: `f004 (head)`).
 - The sidebar shows the release version. You are still logged in (existing sessions survive).
-- The three dashboard numbers are unchanged; the attachment opens.
+- The three dashboard numbers are unchanged; the attachment opens. They are posted figures; projected ones (month
+  end, Cash Flow, calendar) can move when the release record says a projection rule changed (`v0.23.0-custom.3`:
+  recurring occurrences overdue and never recorded now count from tomorrow, so look at Recurring > Overdue).
 - An external MCP client (Claude Desktop, n8n) still connects with its existing token.
-- The release's features: Accounts > edit an account > "include in available balance"; Reports > Cash Flow >
-  budget-aware mode.
+- The release's features: the release record lists them; open each new screen once.
 
 ## Backups
 
@@ -321,7 +330,7 @@ How a run behaves (rehearsed in #40 on synthetic data, released images): `backen
 `transaction_per_migration`, so `alembic upgrade heads` is one transaction for the whole run, upstream's line and
 ours together. A failure anywhere rolls all of it back. A migration that commits on its own (`autocommit_block`,
 `CREATE INDEX CONCURRENTLY`) is the one exception: everything before it stays. No upstream migration up to
-v0.23.0 and no fork migration up to `f004` does that; a release record says so if one ever does. A failed or
+v0.23.0 and no fork migration up to `f007` does that; a release record says so if one ever does. A failed or
 stopped `migrate` still leaves the app down: Compose replaced the containers when the deploy started, and the new
 ones wait for `migrate`.
 
@@ -404,6 +413,30 @@ and frequency, from the switched-off schedule's next date: a debit on the source
 destination, both in a category with "Treat as transfer" switched on (Categories, edit), so stock's reports
 count them neither as spending nor as income. The two rows stock writes each month are not linked as one
 transfer; balances stay right. Or enter each month's transfer by hand as a transfer, which links the pair.
+
+Back to an earlier custom release (from `v0.23.0-custom.3` to `.2`: `alembic downgrade fork@f004`), what goes
+with `f005` to `f007`:
+
+- `f007`, the Provision switch: a provision becomes an ordinary schedule. The previous release counts its full amount
+  in every projection and, if the schedule generates by itself, writes the full amount on each due date.
+- `f006`, Repeat every N: an every-N schedule repeats every period (every 2 months becomes monthly).
+- `f005`, recognized installment purchases: each goes back to separate rows (its four installment fields cleared).
+  After a later upgrade, recognize them again, one confirmation per purchase.
+
+Before step 1, with `v0.23.0-custom.3` still running, list them (read-only):
+
+```bash
+docker exec "$(s db)" psql -U postgres -d securo -Atc "
+select 'provision', r.description, r.frequency::text from recurring_transactions r
+  where r.is_provision and r.is_active and r.deleted_at is null
+union all select 'every ' || r.interval, r.description, r.frequency::text from recurring_transactions r
+  where r.interval > 1 and r.is_active and r.deleted_at is null
+union all select 'recognized purchases', count(*)::text, '' from recognized_installment_series where undone_at is null
+order by 1, 2"
+```
+
+In the app, pause each `provision` and `every N` schedule (Recurring > the schedule > Pause) and note it, so the
+previous release writes and projects nothing for it; set them up again after a later upgrade.
 
 1. With the new release still running, in any running container of its backend image (Terminal > `backend`; if
    the backend is the part that fails, `celery-worker` or `mcp-server`, which share the image), the commands of the
