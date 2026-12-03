@@ -154,6 +154,6 @@ describe("a credit card's balance column", () => {
     })
 
     await screen.findByText('Payment 0')
-    expect(balanceCell('Payment 0').className).toContain('text-rose-500')
+    expect(balanceCell('Payment 0').className).toContain('text-amount-negative')
   })
 })

@@ -88,7 +88,7 @@ describe('ReportView layout and the richer blocks', () => {
     renderWithProviders(
       <ReportView currency="USD" view={{ blocks: [{ type: 'kpi', label: 'Spending', value: 10, delta: 5, delta_good: 'down' }] }} />,
     )
-    expect(screen.getByText('+$5.00').className).toContain('text-rose-600')
+    expect(screen.getByText('+$5.00').className).toContain('text-amount-negative')
   })
 
   it('draws a heatmap cell per value, named for whoever reads it', () => {
@@ -150,7 +150,7 @@ describe('ReportView layout and the richer blocks', () => {
     const total = screen.getAllByRole('row').at(-1)!
     expect(within(total).getByText(t('reports.pluginReport.totalRow'))).toBeInTheDocument()
     expect(within(total).getByText('$6.00')).toBeInTheDocument()
-    expect(screen.getByText('-$8.00').closest('td')?.className).toContain('text-rose-600')
+    expect(screen.getByText('-$8.00').closest('td')?.className).toContain('text-amount-negative')
   })
 
   it('goes back to the last page when the rows shrink under it', async () => {
