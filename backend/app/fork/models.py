@@ -142,3 +142,24 @@ class RecognizedInstallmentSeries(Base):
     series_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     undone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # #121 (f009): the user marked the purchase paid off; the forecast projects no more parcels of it.
+    settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # #121: the purchase total the user gave; the remaining is that total less the payments recorded.
+    known_total: Mapped[Decimal | None] = mapped_column(Numeric(precision=15, scale=2), nullable=True)
+
+
+class SuppressedDetectedPattern(Base):
+    """A pattern detected from history that the user stopped projecting (#121, f009). History is untouched."""
+
+    __tablename__ = "suppressed_detected_patterns"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "normalized_key", "direction", name="uq_suppressed_detected_pattern"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
+    )
+    normalized_key: Mapped[str] = mapped_column(String(255))
+    direction: Mapped[str] = mapped_column(String(10))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

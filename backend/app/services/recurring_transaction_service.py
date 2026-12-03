@@ -228,6 +228,7 @@ async def create_recurring_transaction(
         auto_generate=data.auto_generate,
         next_occurrence=next_occ,
         is_provision=data.is_provision,  # fork #99
+        provision_include_group=data.provision_include_group,  # fork #121
     )
     if data.is_provision and (data.source_transaction_id or data.skip_first):  # fork #99
         raise ValueError(fork_provisions.NOT_FROM_A_TRANSACTION)

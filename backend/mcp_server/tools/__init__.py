@@ -23,6 +23,7 @@ from mcp_server.tools import (  # noqa: F401
     fork_forecast_settings,  # fork F-003
     fork_transaction_delete,  # fork #33
     fork_installment_recognition,  # fork #28
+    fork_installment_settlement,  # fork #121
     fork_installments,  # fork #26
     fork_installment_payoff,  # fork #27
     fork_transfers,  # fork #87

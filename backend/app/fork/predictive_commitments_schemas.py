@@ -44,12 +44,21 @@ class SourceTotal(BaseModel):
     outflow: Decimal
 
 
+class StoppedPattern(BaseModel):
+    """A detected pattern the forecast leaves out because it was settled or stopped by the user (#121)."""
+
+    name: str
+    reason: str  # "settled" (a purchase marked paid off) or "stopped" (Stop projecting this)
+
+
 class ForecastCommitments(BaseModel):
     include_detected: bool
     by_source: list[SourceTotal]
     # Schedule occurrences dated today or earlier that are not rows yet, on the accounts the forecast follows;
     # None when there are none. Counted tomorrow as `overdue_schedule` (#95).
     overdue: Optional[OverdueOccurrencesSummary] = None
+    # Detected patterns left out on purpose (#121); None when there are none.
+    stopped: Optional[list[StoppedPattern]] = None
 
 
 class CashflowForecastExplainedResponse(CashflowForecastResponse):

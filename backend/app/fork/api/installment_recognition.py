@@ -43,7 +43,8 @@ async def apply(
     cannot be combined), repeat a parcel already in Securo, or the total differs."""
     try:
         return await recognition.apply(
-            session, ctx.workspace.id, data.transaction_ids, data.estimated_total, combine=data.combine
+            session, ctx.workspace.id, data.transaction_ids, data.estimated_total, combine=data.combine,
+            cross_account=data.cross_account, purchase_total=data.purchase_total,
         )
     except recognition.RecognitionRefused as exc:
         raise _http(exc)

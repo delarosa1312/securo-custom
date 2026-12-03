@@ -104,6 +104,7 @@ async def list_recurring_transactions(
             "predecessor_id": str(r.predecessor_id) if r.predecessor_id else None,
             "deleted_at": r.deleted_at.isoformat() if r.deleted_at else None,
             "is_provision": bool(getattr(r, "is_provision", False)),  # fork #99
+            "provision_include_group": getattr(r, "provision_include_group", None),  # fork #121
         }
         for r in rows
     ]

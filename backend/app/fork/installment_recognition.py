@@ -92,6 +92,8 @@ class _Series:
     created_at: Any
     rows: list[Transaction]
     key: Key | None
+    known_total: Decimal | None = None
+    settled_at: Any = None
 
 
 @dataclass
@@ -208,7 +210,7 @@ async def _series(session: AsyncSession, workspace_id: uuid.UUID) -> list[_Serie
             if found is not None and row.total_installments == found.count:
                 key = (row.account_id, found.base, found.count, row.type, row.currency)
                 break
-        out.append(_Series(record.series_id, record.created_at, parcels, key))
+        out.append(_Series(record.series_id, record.created_at, parcels, key, record.known_total, record.settled_at))
     return out
 
 
@@ -300,13 +302,14 @@ async def _candidates(session: AsyncSession, workspace_id: uuid.UUID) -> list[_C
     return out
 
 
-def _merge(parts: list[_Candidate]) -> _Run | None:
+def _merge(parts: list[_Candidate], cross_account: bool = False) -> _Run | None:
     """Candidates of one purchase that split apart (an irregular parcel amount) as one run in parcel order, or None
     when they cannot be one purchase: fewer than two, another key, a repeated number, out of cadence, or a part that
     is refused or joins a series recognized before."""
     if len(parts) < 2 or any(part.duplicates or part.extends for part in parts):
         return None
-    if len({part.run.key for part in parts}) != 1:
+    # Across accounts (#121) only the account may differ; the rows keep the account they were paid from.
+    if len({part.run.key[1:] if cross_account else part.run.key for part in parts}) != 1:
         return None
     pairs = sorted(
         ((row, found) for part in parts for row, found in zip(part.run.rows, part.run.found)),
@@ -321,14 +324,14 @@ def _merge(parts: list[_Candidate]) -> _Run | None:
     return merged
 
 
-def _combined(found: list[_Candidate], wanted: set[uuid.UUID]) -> _Candidate:
+def _combined(found: list[_Candidate], wanted: set[uuid.UUID], cross_account: bool = False) -> _Candidate:
     """The candidates whose rows are exactly `wanted`, as one purchase, or a refusal."""
     parts = [c for c in found if {row.id for row in c.run.rows} <= wanted]
     if {row.id for part in parts for row in part.run.rows} != wanted:
         raise RecognitionRefused(CHANGED)
     if any(part.duplicates for part in parts):
         raise RecognitionRefused(DUPLICATE)
-    merged = _merge(parts)
+    merged = _merge(parts, cross_account)
     if merged is None:
         raise RecognitionRefused(NOT_COMBINABLE)
     return _Candidate(merged, None, [])
@@ -342,15 +345,41 @@ def _add_months(day: date, months: int) -> date:
     return date(year, month, min(day.day, last))
 
 
-def figures(run: _Run) -> dict[str, Any]:
+def _regular(run: _Run) -> Decimal:
+    """The amount most parcels have (the smallest on a tie): the purchase's own parcel, not a payoff lump."""
+    counts: dict[Decimal, int] = {}
+    for row in run.rows:
+        counts[row.amount] = counts.get(row.amount, 0) + 1
+    return min(counts, key=lambda amount: (-counts[amount], amount))
+
+
+def suggested_total(run: _Run) -> Decimal | None:
+    """What the purchase may have cost when a payment after the first parcel is not near the regular one (a payment
+    covering several parcels, an early payoff): count x regular amount. Only offered; nothing is stored until the
+    user gives it as the purchase total (#121). None when no payment looks like that."""
+    regular = _regular(run)
+    if any(not _close(row.amount, regular) for row in run.rows[1:]):
+        return regular * run.count
+    return None
+
+
+def figures(run: _Run, known_total: Decimal | None = None) -> dict[str, Any]:
     """What the run says about the purchase. Parcels not recorded are estimated at the last parcel's amount, or at a
-    combined purchase's regular amount."""
+    combined purchase's regular amount. With a purchase total the user gave (``known_total``) the remaining is what
+    that total has left, never negative: 160 with payments 40, 40 and 80 leaves 0, however the parcels are numbered
+    (#121). Without one a parcel's number is all there is, and no parcel is made up from a marker alone."""
     numbers = run.numbers
     last_number, last = numbers[-1], run.rows[-1]
     at = last.amount if run.estimate_at is None else run.estimate_at
     recorded = sum((row.amount for row in run.rows), Decimal("0"))
     not_recorded = [n for n in range(1, run.count + 1) if n not in numbers]
     after_last = run.count - last_number
+    remaining_amount, remaining_count = at * after_last, after_last
+    total, is_estimate = recorded + at * len(not_recorded), bool(not_recorded)
+    if known_total is not None:
+        remaining_amount = max(known_total - recorded, Decimal("0"))
+        remaining_count = min(after_last, int(-(-remaining_amount // at))) if at else 0
+        total, is_estimate = max(known_total, recorded), False
     return {
         "total_installments": run.count,
         "recorded_count": len(run.rows),
@@ -359,12 +388,13 @@ def figures(run: _Run) -> dict[str, Any]:
         "first_number": numbers[0],
         "last_number": last_number,
         "missing_before_last": [n for n in not_recorded if n < last_number],
-        "remaining_count": after_last,
+        "remaining_count": remaining_count,
         "parcel_amount": at,
-        "remaining_amount": at * after_last,
+        "remaining_amount": remaining_amount,
         "last_expected": _add_months(last.date, after_last).isoformat() if after_last else last.date.isoformat(),
-        "estimated_total": recorded + at * len(not_recorded),
-        "total_is_estimate": bool(not_recorded),
+        "estimated_total": total,
+        "total_is_estimate": is_estimate,
+        "suggested_total": suggested_total(run),
     }
 
 
@@ -382,11 +412,22 @@ def _ids(run: _Run) -> list[str]:
 def _combine_hints(candidate: _Candidate, others: Sequence[_Candidate]) -> list[dict[str, Any]]:
     """The other candidates this one can be combined with, each with what the purchase would be as one series. When
     every candidate it pairs with also fits together, one offer takes them all, so no part is left to apply alone."""
-    peers = [other for other in others if other is not candidate and _merge([candidate, other]) is not None]
-    groups = [peers] if len(peers) > 1 and _merge([candidate, *peers]) is not None else [[peer] for peer in peers]
+    out = []
+    for cross in (False, True):
+        out.extend(_hints(candidate, others, cross))
+    return out
+
+
+def _hints(candidate: _Candidate, others: Sequence[_Candidate], cross: bool) -> list[dict[str, Any]]:
+    peers = [
+        other for other in others if other is not candidate and _merge([candidate, other], cross) is not None
+        # The same-account offers come first; a cross-account one is only for parts paid from another account.
+        and (not cross or other.run.key[0] != candidate.run.key[0])
+    ]
+    groups = [peers] if len(peers) > 1 and _merge([candidate, *peers], cross) is not None else [[peer] for peer in peers]
     out = []
     for group in groups:
-        merged = _merge([candidate, *group])
+        merged = _merge([candidate, *group], cross)
         if merged is None:
             continue
         whole = figures(merged)
@@ -401,24 +442,30 @@ def _combine_hints(candidate: _Candidate, others: Sequence[_Candidate]) -> list[
             "remaining_amount": whole["remaining_amount"],
             "estimated_total": whole["estimated_total"],
             "total_is_estimate": whole["total_is_estimate"],
-            "apply_body": {"transaction_ids": _ids(merged), "combine": True},
+            "cross_account": cross,
+            "suggested_total": whole["suggested_total"],
+            "apply_body": {"transaction_ids": _ids(merged), "combine": True, **({"cross_account": True} if cross else {})},
         })
     return out
 
 
 def _describe(
-    candidate: _Candidate, accounts: dict[uuid.UUID, str], others: Sequence[_Candidate] = ()
+    candidate: _Candidate, accounts: dict[uuid.UUID, str], others: Sequence[_Candidate] = (),
+    known_total: Decimal | None = None,
 ) -> dict[str, Any]:
     run, extends = candidate.run, candidate.extends
     first = run.rows[0]
     whole = _with_series(extends, run) if extends else run
+    known_total = known_total if known_total is not None else (extends.known_total if extends else None)
     return {
         "account_id": str(first.account_id),
         "account": accounts.get(first.account_id),
         "description": first.description,
         "type": first.type,
         "currency": first.currency,
-        **figures(whole),
+        **figures(whole, known_total),
+        "known_total": known_total,
+        "accounts": sorted({accounts[row.account_id] for row in run.rows if row.account_id in accounts}),
         "numbers": run.numbers,
         "parcels": [
             {"id": str(row.id), "date": row.date.isoformat(), "description": row.description, "amount": row.amount,
@@ -453,6 +500,13 @@ def _recognized(series: list[_Series], accounts: dict[uuid.UUID, str]) -> list[d
         count = first.total_installments or 0
         last_number = last.installment_number or 0
         remaining = max(count - last_number, 0)
+        recorded = sum((row.amount for row in s.rows), Decimal("0"))
+        remaining_amount = last.amount * remaining
+        if s.known_total is not None:
+            remaining_amount = max(s.known_total - recorded, Decimal("0"))
+            remaining = min(remaining, int(-(-remaining_amount // last.amount)) if last.amount else 0)
+        if s.settled_at is not None:
+            remaining, remaining_amount = 0, Decimal("0")
         out.append({
             "series_id": str(s.series_id),
             "account": accounts.get(first.account_id),
@@ -466,7 +520,10 @@ def _recognized(series: list[_Series], accounts: dict[uuid.UUID, str]) -> list[d
             "can_undo": _undoable(s.rows),
             "last_number": last_number,
             "remaining_count": remaining,
-            "remaining_amount": last.amount * remaining,
+            "remaining_amount": remaining_amount,
+            "recorded_amount": recorded,
+            "known_total": s.known_total,
+            "settled_at": s.settled_at.isoformat() if s.settled_at else None,
             "recognized_at": s.created_at.isoformat() if s.created_at else None,
         })
     return out
@@ -485,14 +542,19 @@ async def preview(session: AsyncSession, workspace_id: uuid.UUID) -> dict[str, A
             "apply_endpoint": APPLY_ENDPOINT, "as_of": app_today().isoformat()}
 
 
-async def combination(session: AsyncSession, workspace_id: uuid.UUID, transaction_ids: list[uuid.UUID]) -> dict[str, Any]:
+async def combination(
+    session: AsyncSession, workspace_id: uuid.UUID, transaction_ids: list[uuid.UUID], cross_account: bool = False,
+    purchase_total: Decimal | None = None,
+) -> dict[str, Any]:
     """What combining these candidates would make, as a candidate of its own. Reads only; refuses like apply."""
     wanted = set(transaction_ids)
     if not wanted or len(wanted) != len(transaction_ids):
         raise RecognitionRefused(CHANGED)
-    candidate = _combined(await _candidates(session, workspace_id), wanted)
-    out = _describe(candidate, await _account_names(session, {candidate.run.rows[0].account_id}))
-    return {**out, "apply_body": {"transaction_ids": _ids(candidate.run), "combine": True}}
+    candidate = _combined(await _candidates(session, workspace_id), wanted, cross_account)
+    names = await _account_names(session, {row.account_id for row in candidate.run.rows})
+    out = _describe(candidate, names, known_total=purchase_total)
+    body = {"transaction_ids": _ids(candidate.run), "combine": True, **({"cross_account": True} if cross_account else {})}
+    return {**out, "apply_body": body}
 
 
 async def apply(
@@ -501,10 +563,14 @@ async def apply(
     transaction_ids: list[uuid.UUID],
     expected_total: Decimal | None = None,
     combine: bool = False,
+    cross_account: bool = False,
+    purchase_total: Decimal | None = None,
 ) -> dict[str, Any]:
     """Turn exactly these rows into one series (or the next part of one recognized before), when they still make
     one candidate with the total the user saw. With `combine`, the rows must be exactly two or more whole candidates
-    that `_merge` accepts, and they become one new series measured from all their rows. Rolls back on a refusal."""
+    that `_merge` accepts, and they become one new series measured from all their rows; with `cross_account` they may be
+    paid from different accounts, each keeping its own. `purchase_total` is the total the user gave: the remaining is
+    measured against it (#121). `expected_total` is still the one the preview showed. Rolls back on a refusal."""
     wanted = set(transaction_ids)
     try:
         if not wanted or len(wanted) != len(transaction_ids):
@@ -529,7 +595,7 @@ async def apply(
         )
         found = await _candidates(session, workspace_id)
         if combine:
-            candidate = _combined(found, wanted)
+            candidate = _combined(found, wanted, cross_account)
             # A combination is a new figure for the user: it is applied only with the total they saw.
             if expected_total is None:
                 raise RecognitionRefused(CHANGED)
@@ -539,11 +605,14 @@ async def apply(
                 raise RecognitionRefused(CHANGED)
             if candidate.duplicates:
                 raise RecognitionRefused(DUPLICATE)
-        accounts = await _account_names(session, {candidate.run.rows[0].account_id})
+        accounts = await _account_names(session, {row.account_id for row in candidate.run.rows})
         result = _describe(candidate, accounts)
         total = result["estimated_total"]
         if expected_total is not None and total != expected_total:
             raise RecognitionRefused(CHANGED)
+        if purchase_total is not None:
+            result = _describe(candidate, accounts, known_total=purchase_total)
+            total = result["estimated_total"]
         run, extends = candidate.run, candidate.extends
         series_id = extends.series_id if extends else uuid.uuid4()
         for row, found in zip(run.rows, run.found):
@@ -553,7 +622,11 @@ async def apply(
         for row in [*run.rows, *(extends.rows if extends else [])]:
             row.installment_total_amount = total
         if extends is None:
-            session.add(RecognizedInstallmentSeries(workspace_id=workspace_id, series_id=series_id))
+            session.add(RecognizedInstallmentSeries(
+                workspace_id=workspace_id, series_id=series_id, known_total=purchase_total,
+            ))
+        elif purchase_total is not None:
+            await set_known_total(session, workspace_id, series_id, purchase_total)
         await session.commit()
     except ValueError:
         await session.rollback()
@@ -611,6 +684,22 @@ async def undo(session: AsyncSession, workspace_id: uuid.UUID, series_id: uuid.U
         await session.rollback()
         raise
     return {"undone": True, "series_id": str(series_id), "transaction_ids": sorted(str(row.id) for row in rows)}
+
+
+async def set_known_total(
+    session: AsyncSession, workspace_id: uuid.UUID, series_id: uuid.UUID, total: Decimal | None
+) -> None:
+    """Store the purchase total the user gave on the recognized series record (no commit)."""
+    record = (await session.execute(
+        select(RecognizedInstallmentSeries).where(
+            RecognizedInstallmentSeries.workspace_id == workspace_id,
+            RecognizedInstallmentSeries.series_id == series_id,
+            RecognizedInstallmentSeries.undone_at.is_(None),
+        ).with_for_update()
+    )).scalar_one_or_none()
+    if record is None:
+        raise RecognitionRefused(NOT_RECOGNIZED)
+    record.known_total = total
 
 
 async def keeps_own_figures(session: AsyncSession, workspace_id: uuid.UUID, series_id: uuid.UUID | None) -> bool:

@@ -86,7 +86,7 @@ from mcp_server.registry import tool
 from mcp_server.tools.fork_end_date import CLEAR_END_DATE_FIELD, refuse_end_date_and_clear  # fork #36
 from mcp_server.tools.fork_recurring_fields import AUTO_GENERATE_FIELD, catch_up_preview  # fork #87
 from mcp_server.tools.fork_recurring_fields import INTERVAL_FIELD, interval_refusal  # fork #88
-from mcp_server.tools.fork_recurring_fields import IS_PROVISION_FIELD, provision_preview  # fork #99
+from mcp_server.tools.fork_recurring_fields import INCLUDE_GROUP_FIELD, IS_PROVISION_FIELD, provision_preview  # fork #99, #121
 from app.fork.provisions import check as check_provision, check_category as check_provision_category  # fork #99
 from mcp_server.tools._helpers import (
     like_literal,
@@ -1169,6 +1169,7 @@ async def propose_create_transaction(
             "category_lines": _CATEGORY_LINES_FIELD,
             "auto_generate": AUTO_GENERATE_FIELD,  # fork #87
             "is_provision": IS_PROVISION_FIELD,  # fork #99
+            "provision_include_group": INCLUDE_GROUP_FIELD,  # fork #121
             "apply": _APPLY_FIELD,
         },
         "required": ["description", "amount", "type", "frequency", "account_id"],
@@ -1196,6 +1197,7 @@ async def propose_create_recurring_transaction(
     auto_generate: bool = True,  # fork #87
     interval: int = 1,  # fork #88
     is_provision: bool = False,  # fork #99
+    provision_include_group: bool | None = None,  # fork #121
     apply: bool = False,
 ) -> dict[str, Any]:
     if frequency not in get_args(RecurringFrequency):  # fork #87: REST refuses it too
@@ -1270,6 +1272,7 @@ async def propose_create_recurring_transaction(
             ),
             "auto_generate": bool(auto_generate),  # fork #87
             "is_provision": bool(is_provision),  # fork #99
+            "provision_include_group": provision_include_group,  # fork #121
         },
         "apply_endpoint": "POST /api/recurring-transactions",
         **await provision_preview(session, ws_id, SimpleNamespace(  # fork #99
@@ -1301,6 +1304,7 @@ async def propose_create_recurring_transaction(
                 category_lines=lines_payload,
                 auto_generate=bool(auto_generate),  # fork #87
                 is_provision=bool(is_provision),  # fork #99
+                provision_include_group=provision_include_group,  # fork #121
             ),
         )
         return {**preview, "applied": True, "id": str(created.id)}
@@ -1337,6 +1341,7 @@ async def propose_create_recurring_transaction(
             "is_active": {"type": "boolean"},
             "auto_generate": AUTO_GENERATE_FIELD,  # fork #87
             "is_provision": IS_PROVISION_FIELD,  # fork #99
+            "provision_include_group": INCLUDE_GROUP_FIELD,  # fork #121
             "apply": _APPLY_FIELD,
         },
         "required": ["recurring_id"],
@@ -1362,6 +1367,7 @@ async def propose_update_recurring_transaction(
     auto_generate: bool | None = None,  # fork #87
     interval: int | None = None,  # fork #88
     is_provision: bool | None = None,  # fork #99
+    provision_include_group: bool | None = None,  # fork #121
     apply: bool = False,
 ) -> dict[str, Any]:
     if refused := refuse_end_date_and_clear(end_date, clear_end_date):  # fork #36
@@ -1418,6 +1424,8 @@ async def propose_update_recurring_transaction(
         changes["auto_generate"] = bool(auto_generate)
     if is_provision is not None and bool(is_provision) != bool(rt.is_provision):  # fork #99
         changes["is_provision"] = bool(is_provision)
+    if provision_include_group is not None and bool(provision_include_group) != bool(rt.provision_include_group):  # fork #121
+        changes["provision_include_group"] = bool(provision_include_group)
 
     if not changes:
         return {"error": "no changes provided"}
@@ -1459,6 +1467,7 @@ async def propose_update_recurring_transaction(
             "is_active": bool(getattr(rt, "is_active", True)),
             "auto_generate": bool(rt.auto_generate),  # fork #87
             "is_provision": bool(rt.is_provision),  # fork #99
+            "provision_include_group": rt.provision_include_group,  # fork #121
         },
         "changes": changes,
         "apply_endpoint": f"PATCH /api/recurring-transactions/{rt.id}",
@@ -1494,6 +1503,8 @@ async def propose_update_recurring_transaction(
             update_data["auto_generate"] = changes["auto_generate"]
         if "is_provision" in changes:  # fork #99
             update_data["is_provision"] = changes["is_provision"]
+        if "provision_include_group" in changes:  # fork #121
+            update_data["provision_include_group"] = changes["provision_include_group"]
         try:
             updated = await recurring_transaction_service.update_recurring_transaction(
                 session, rt.id, ws_id, RecurringTransactionUpdate(**update_data)
