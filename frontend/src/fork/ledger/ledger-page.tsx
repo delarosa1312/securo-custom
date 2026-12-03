@@ -1,9 +1,11 @@
 import { useMemo } from 'react'
 
-import { AccountScopeEmpty, AccountScopeSelector, useAccountScope, type ScopeBalance } from '@/fork/account-scope'
+import { AccountScopeEmpty, AccountScopeSelector, useAccountScope } from '@/fork/account-scope'
+import { EffectiveScopeLine } from '@/fork/account-scope/effective-scope-line'
 import { monthRange } from '@/lib/month-utils'
 
 import type { PageHandlers } from './use-ledger-actions'
+import { scopeBalances } from './scope-balances'
 import { LedgerScreen } from './ledger-view'
 import type { LedgerParams } from './types'
 
@@ -57,13 +59,11 @@ export function LedgerView(props: {
   if (!explicit && scope.isNone) {
     return (
       <div className="grid gap-3 px-4 sm:px-5" data-testid="ledger-view">
-        <div className="flex justify-end"><AccountScopeSelector scope={scope} onChange={props.onScopeChange} /></div>
+        <AccountScopeSelector scope={scope} variant="inline" onChange={props.onScopeChange} />
         <AccountScopeEmpty scope={scope} className="py-4" />
       </div>
     )
   }
-  const balances = (data?: { accounts: { account_id: string; confirmed: string }[]; currency: string }) =>
-    Object.fromEntries((data?.accounts ?? []).map((a): [string, ScopeBalance] => [a.account_id, { amount: a.confirmed, currency: data!.currency }]))
   return (
     <LedgerScreen
       from={range.from}
@@ -71,8 +71,9 @@ export function LedgerView(props: {
       accountIds={explicit ? props.accountIds : (scope.queryIds ?? [])}
       enabled={explicit || (scope.ready && !scope.isNone)}
       toolbar={(data) => (
-        <div className="flex justify-end">
-          <AccountScopeSelector scope={scope} balances={balances(data)} onChange={props.onScopeChange} />
+        <div className="grid gap-2">
+          <AccountScopeSelector scope={scope} variant="inline" balances={scopeBalances(data)} onChange={props.onScopeChange} />
+          <EffectiveScopeLine scope={scope} urlAccountCount={props.accountIds.length} />
         </div>
       )}
       filters={filters}

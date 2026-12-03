@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ChevronsUpDown, RotateCcw, Wallet } from 'lucide-react'
@@ -18,10 +18,14 @@ import { cn } from '@/lib/utils'
 import type { Account } from '@/types'
 import type { AccountScope } from './types'
 import { useScopeSummary, withOnChange } from './scope-helpers'
+import { Shortcut } from './scope-shortcut'
+import { InlineScope } from './account-scope-inline'
 
 export interface ScopeBalance {
   amount: number | string
   currency: string
+  /** Fork #118: shown beside the confirmed amount when given (the ledger's projected closing). */
+  projected?: number | string
 }
 
 interface Props {
@@ -31,6 +35,8 @@ interface Props {
   /** Which accounts are listed; every open account by default. */
   accountFilter?: (account: Account) => boolean
   align?: 'start' | 'end'
+  /** Fork #118: `inline` lists the accounts in the page instead of behind a button. */
+  variant?: 'popover' | 'inline'
   className?: string
   /** Called after any change made here, e.g. to drop a page's own URL filter. */
   onChange?: () => void
@@ -42,7 +48,7 @@ const isOpen = (account: Account) => !account.is_closed
  * Fork #96: tick the accounts one view covers. Recalculates at once (no Apply);
  * All / Available / None and the Collections are shortcuts that fill the ticks.
  */
-export function AccountScopeSelector({ scope: given, balances, accountFilter = isOpen, align = 'end', className, onChange }: Props) {
+export function AccountScopeSelector({ scope: given, balances, accountFilter = isOpen, align = 'end', variant = 'popover', className, onChange }: Props) {
   const scope = useMemo(() => withOnChange(given, onChange), [given, onChange])
   const { t } = useTranslation()
   const isMobile = useIsMobile()
@@ -69,6 +75,9 @@ export function AccountScopeSelector({ scope: given, balances, accountFilter = i
       <ChevronsUpDown className="size-3 shrink-0 opacity-60" aria-hidden />
     </Button>
   )
+  if (variant === 'inline') {
+    return <InlineScope scope={scope} listed={listed} balances={balances} className={className} />
+  }
   const body = <ScopeBody scope={scope} listed={listed} balances={balances} summary={summary} />
 
   if (isMobile) {
@@ -178,6 +187,11 @@ function ScopeBody({
                 {balance && (
                   <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
                     {mask(formatCurrency(Number(balance.amount), balance.currency, locale))}
+                    {balance.projected !== undefined && (
+                      <span className="ml-1.5 opacity-70">
+                        {t('fork.accountScope.projectedShort')} {mask(formatCurrency(Number(balance.projected), balance.currency, locale))}
+                      </span>
+                    )}
                   </span>
                 )}
               </label>
@@ -198,22 +212,6 @@ function ScopeBody({
         )}
       </div>
     </div>
-  )
-}
-
-function Shortcut({ pressed, onClick, children }: { pressed: boolean; onClick: () => void; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={pressed}
-      onClick={onClick}
-      className={cn(
-        'rounded-full border px-2.5 py-0.5 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-ring',
-        pressed ? 'border-primary bg-primary/10 text-foreground' : 'border-border text-muted-foreground hover:bg-muted',
-      )}
-    >
-      {children}
-    </button>
   )
 }
 
