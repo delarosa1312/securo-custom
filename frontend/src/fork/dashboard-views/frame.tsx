@@ -22,15 +22,40 @@ export function ViewCard({ title, subtitle, action, children, className, testId 
 }) {
   return (
     <section data-testid={testId} className={cn('@container flex h-full flex-col rounded-xl border border-border bg-card shadow-sm', className)}>
-      <div className="flex items-start justify-between gap-2 border-b border-border px-5 py-4">
+      <div className="flex items-start justify-between gap-2 border-b border-border px-4 py-3">
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold text-foreground">{title}</p>
-          {subtitle && <p className="truncate text-[11px] text-muted-foreground">{subtitle}</p>}
+          {subtitle && <p className="truncate text-xs text-muted-foreground">{subtitle}</p>}
         </div>
         {action && <div className="flex shrink-0 items-center gap-2">{action}</div>}
       </div>
-      <div className="flex flex-1 flex-col p-5">{children}</div>
+      <div className="flex flex-1 flex-col p-4">{children}</div>
     </section>
+  )
+}
+
+/** A small pick-one control for a widget's mode (saved with the layout item). */
+export function Segmented<T extends string>({ value, options, onChange, label, testId }: {
+  value: T
+  options: { value: T; label: string }[]
+  onChange: (value: T) => void
+  label: string
+  testId?: string
+}) {
+  return (
+    <div role="group" aria-label={label} data-testid={testId} className="flex rounded-md border border-border p-0.5 text-xs">
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          aria-pressed={value === o.value}
+          onClick={() => onChange(o.value)}
+          className={cn('rounded px-2 py-0.5', value === o.value ? 'bg-muted font-medium text-foreground' : 'text-muted-foreground')}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
   )
 }
 

@@ -10,7 +10,7 @@ import ptBR from '@/fork/locales/pt-BR.json'
 import type { AccountBalances, MonthFlow, Upcoming, UpcomingItem } from './api'
 import { dashboardViews } from './api'
 import { chartPoints, resultLines, seeAllLink } from './logic'
-import { AccountBalancesWidget, BillsWidget, CashFlowWidget, ResultsWidget, ThisMonthButton } from './index'
+import { AccountBalancesWidget, BillsWidget, CashFlowWidget, CategoriesWidget, ResultsWidget, ThisMonthButton } from './index'
 
 const mocks = vi.hoisted(() => ({
   get: vi.fn(),
@@ -101,10 +101,21 @@ const FLOW: MonthFlow = {
   ],
 }
 
+const CATEGORIES = {
+  month: '2026-11', currency: 'USD',
+  income: [{ category_id: 'sal', name: 'Synthetic pay', icon: null, color: '#10b981', confirmed: 0, projected: 2500 }],
+  expenses: [
+    { category_id: 'rent', name: 'Synthetic rent', icon: null, color: '#6366f1', confirmed: 0, projected: 900 },
+    { category_id: 'food', name: 'Synthetic food', icon: null, color: '#f59e0b', confirmed: 40, projected: 150 },
+  ],
+  income_total: { confirmed: 0, projected: 2500 }, expenses_total: { confirmed: 40, projected: 1050 },
+}
+
 function answer(url: string) {
   if (url.endsWith('/account-balances')) return { data: BALANCES }
   if (url.endsWith('/upcoming')) return { data: PAYABLES }
   if (url.endsWith('/month-flow')) return { data: FLOW }
+  if (url.endsWith('/categories')) return { data: CATEGORIES }
   throw new Error(`unexpected ${url}`)
 }
 
@@ -258,5 +269,55 @@ describe('dashboard', () => {
         ? Object.entries(node).flatMap(([k, v]) => keys(v, `${prefix}${k}.`))
         : [prefix]
     expect(keys(ptBR.dashboardViews).sort()).toEqual(keys(en.dashboardViews).sort())
+  })
+})
+
+describe('consolidated modes (#120)', () => {
+  it('Results: summary shows the month net, chart draws the bars, a click asks to save the mode', async () => {
+    const onConfig = vi.fn()
+    const summary = renderWithProviders(<ResultsWidget month="2026-11" currency="USD" config={{ view: 'summary' }} onConfig={onConfig} />)
+    const box = await screen.findByTestId('fork-results-summary')
+    expect(box).toHaveTextContent('Net result to Nov 30')
+    expect(box).toHaveTextContent('+$1,450.00')
+    expect(box).toHaveTextContent('-$1,050.00')
+    await summary.user.click(screen.getByRole('button', { name: 'Chart' }))
+    expect(onConfig).toHaveBeenCalledWith({ view: 'chart' })
+    summary.unmount()
+    renderWithProviders(<ResultsWidget month="2026-11" currency="USD" config={{ view: 'chart' }} />)
+    expect(await screen.findByTestId('fork-results-chart')).toBeInTheDocument()
+    expect(screen.queryByTestId('fork-results-closing')).not.toBeInTheDocument()
+  })
+
+  it('Categories: a saved side and form decide what shows, and a click asks to save the change', async () => {
+    const onConfig = vi.fn()
+    const { user } = renderWithProviders(<CategoriesWidget month="2026-11" currency="USD" config={{ side: 'expenses', form: 'donut', basis: 'confirmed' }} onConfig={onConfig} />)
+    expect(await screen.findByTestId('fork-categories-donut')).toBeInTheDocument()
+    expect(screen.getByText('Synthetic food')).toBeInTheDocument()
+    expect(screen.queryByText('Synthetic pay')).not.toBeInTheDocument()
+    expect(screen.getAllByText('$40.00').length).toBeGreaterThan(0)
+    await user.click(screen.getByRole('button', { name: 'Income' }))
+    expect(onConfig).toHaveBeenCalledWith({ side: 'income' })
+  })
+
+  it('Bills: "both" asks for no side, lists both with signs, and shows both totals', async () => {
+    mocks.get.mockImplementation(async () => ({ data: {
+      ...PAYABLES,
+      receivables: { total: 300, overdue: 0, count: 1, by_bucket: { later: 300 } },
+      items: [...PAYABLES.items, { ...PAYABLES.items[0], id: 'tx-in', description: 'Synthetic refund', direction: 'receivable', amount: 300, amount_primary: 300 }],
+    } }))
+    renderWithProviders(<BillsWidget direction="payable" month="2026-11" currency="USD" config={{ direction: 'both' }} onOpenTransaction={vi.fn()} />)
+    expect(await screen.findByTestId('fork-receivables-total')).toHaveTextContent('$300.00')
+    expect(screen.getByTestId('fork-payables-total')).toHaveTextContent('$1,250.00')
+    expect(screen.getByText('Upcoming')).toBeInTheDocument()
+    expect(screen.getByText('Synthetic refund').closest('li')).toHaveTextContent('+$300.00')
+    expect(mocks.get.mock.calls[0][1].params).not.toHaveProperty('direction')
+  })
+
+  it('Bills: the next-30-days window reads this and next month', async () => {
+    renderWithProviders(<BillsWidget direction="payable" month="2026-11" currency="USD" config={{ window: 'rolling' }} onOpenTransaction={vi.fn()} />)
+    await screen.findByTestId('fork-payables-total')
+    const months = mocks.get.mock.calls.map((c) => c[1].params.month)
+    expect(months).toEqual([`${currentMonth()}-01`, `${shiftMonth(currentMonth(), 1)}-01`])
+    expect(mocks.get.mock.calls[0][1].params).toMatchObject({ direction: 'payable', limit: 500 })
   })
 })

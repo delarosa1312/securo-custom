@@ -40,7 +40,7 @@ export function AccountBalancesWidget({ month, currency }: { month: string; curr
           <div className="flex flex-1 flex-col gap-3 text-xs">
             <table className="w-full tabular-nums">
               <thead>
-                <tr className="text-[11px] text-muted-foreground">
+                <tr className="text-xs text-muted-foreground">
                   <th className="pb-1 text-start font-medium">{t('fork.dashboardViews.account')}</th>
                   <th className="pb-1 text-end font-medium">{t(`fork.dashboardViews.confirmed.${d.confirmed_kind}`)}</th>
                   {d.has_projection && <th className="pb-1 text-end font-medium">{t('fork.dashboardViews.projected')}</th>}
@@ -100,7 +100,7 @@ export function AccountBalancesWidget({ month, currency }: { month: string; curr
               </tbody>
             </table>
             {d.totals.fx_fallback && (
-              <p className="flex items-start gap-1 text-[11px] text-amber-700 dark:text-amber-400">
+              <p className="flex items-start gap-1 text-xs text-amber-700 dark:text-amber-400">
                 <AlertCircle size={12} className="mt-0.5 shrink-0" />
                 <span>{t('transactions.fxFallbackBanner')}</span>
               </p>
