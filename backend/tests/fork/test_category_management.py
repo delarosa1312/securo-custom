@@ -152,11 +152,11 @@ async def test_provision_category_cannot_become_transfer_or_ignored(session, tes
 
     _, src, _, *_ = await _world(session, test_user, test_workspace, provision=True)
     ws_id, src_id = test_workspace.id, src.id
-    for field in ("treat_as_transfer", "is_ignored"):
+    for data in (CategoryUpdate(treat_as_transfer=True), CategoryUpdate(is_ignored=True)):
         with pytest.raises(category_service.CategoryVisibilityError):
-            await category_service.update_category(session, src_id, ws_id, CategoryUpdate(**{field: True}))
+            await category_service.update_category(session, src_id, ws_id, data)
     renamed = await category_service.update_category(session, src_id, ws_id, CategoryUpdate(name="Synthetic Renamed"))
-    assert renamed.name == "Synthetic Renamed"
+    assert renamed is not None and renamed.name == "Synthetic Renamed"
 
 
 @pytest.mark.asyncio
