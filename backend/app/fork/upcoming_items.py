@@ -6,7 +6,8 @@ kept with their original due date and counted, as #95 counts them in the project
 invoices (all accounts only, as the dashboard card), and each card's next bill for information.
 
 Direction is relative to the selected accounts: a transfer leg whose other side is also selected
-is ``internal`` (listed, never totalled: it moves no money in or out of the selection). A card
+is ``internal`` (listed, never totalled: it moves no money in or out of the selection), unless the
+overdue gate refuses one leg, which then moves nothing while the other moves the selection. A card
 bill is informational: the card's purchases are items of their own, so adding the bill would count
 them twice. Every total is over the whole set, whatever ``limit`` trims from the list.
 

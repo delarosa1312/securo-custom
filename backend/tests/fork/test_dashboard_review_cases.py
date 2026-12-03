@@ -190,8 +190,11 @@ async def test_p4b_connected_transfer_placeholder_all_accounts(session, test_use
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("scope", ["both", "all"])
 @pytest.mark.parametrize("connected_leg", ["source", "destination"])
-async def test_p9_overdue_transfer_occurrence_one_leg_connected(session, test_user, test_workspace, monkeypatch, connected_leg):
+async def test_p9_overdue_transfer_occurrence_one_leg_connected(
+    session, test_user, test_workspace, monkeypatch, connected_leg, scope,
+):
     """The gate refuses the connected leg: it moves nothing, and the manual leg alone moves the selection."""
     from app.models.bank_connection import BankConnection
 
@@ -205,13 +208,13 @@ async def test_p9_overdue_transfer_occurrence_one_leg_connected(session, test_us
     await session.commit()
     src, dst = (bank, b.checking) if connected_leg == "source" else (b.checking, bank)
     await b.rule(src, "40", date(2026, 11, 12), destination_account_id=dst.id, auto_generate=False)
-    ids = [b.checking.id, bank.id]
+    ids = [b.checking.id, bank.id] if scope == "both" else None
     items = await upcoming(session, test_workspace.id, test_user.id, NOV, ids)
     bal = await projected_balances_by_account(session, test_workspace.id, test_user.id, NOV, ids)
     nov = await flow(session, test_workspace.id, test_user.id, NOV, ids)
     gap = bal.totals.confirmed + items.net + items.fx_adjustment - bal.totals.projected
     legs = {i.account_id: (i.transfer, i.counts) for i in items.items if i.kind == "overdue_occurrence"}
-    say("p9", leg=connected_leg, confirmed=bal.totals.confirmed, projected=bal.totals.projected, net=items.net,
+    say("p9", leg=connected_leg, scope=scope, confirmed=bal.totals.confirmed, projected=bal.totals.projected, net=items.net,
         fx=items.fx_adjustment, gap=gap, legs=legs, close=nov.closing)
     assert legs[bank.id][1] is False and legs[bank.id][0] != "internal"
     assert legs[b.checking.id] == ("out" if connected_leg == "destination" else "in", True)
