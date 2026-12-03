@@ -385,6 +385,7 @@ async def _suggest_recurring(
             RecurringTransaction.is_active.is_(True),
             # Fork F-004: a transfer schedule is not a bill a single row can pay.
             RecurringTransaction.destination_account_id.is_(None),
+            RecurringTransaction.is_provision.is_not(True),  # fork #99: nor is a provision
         )
     )
     bills = list(result.scalars().all())

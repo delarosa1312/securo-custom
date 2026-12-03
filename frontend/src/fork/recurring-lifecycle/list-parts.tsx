@@ -101,7 +101,8 @@ export function RowMenu({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {canWrite && !deleted && item('edit')}
-        {item('occurrences')}
+        {/* #99: a provision has no occurrence to record, link or skip */}
+        {!rt.is_provision && item('occurrences')}
         {canWrite && !deleted && (
           <>
             <DropdownMenuSeparator />

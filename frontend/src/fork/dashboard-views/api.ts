@@ -77,6 +77,7 @@ export interface UpcomingItem {
   installment_number: number | null
   total_installments: number | null
   invoice_id: string | null
+  provision_used?: number | null // #99
 }
 
 export interface UpcomingTotals {

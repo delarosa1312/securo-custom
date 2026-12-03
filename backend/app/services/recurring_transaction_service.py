@@ -13,6 +13,7 @@ from app.core.app_clock import app_today, get_workspace_timezone, today_in
 from app.fork import recurring_generation as fork_generation
 from app.fork import recurring_lifecycle as fork_lifecycle
 from app.fork import recurring_interval as fork_interval
+from app.fork import provisions as fork_provisions
 from app.fork import recurring_part_guard as fork_part_guard
 from app.fork import recurring_series_activity as fork_series_activity
 from app.fork import recurring_status as fork_status
@@ -226,7 +227,15 @@ async def create_recurring_transaction(
         end_date=data.end_date,
         auto_generate=data.auto_generate,
         next_occurrence=next_occ,
+        is_provision=data.is_provision,  # fork #99
     )
+    if data.is_provision and (data.source_transaction_id or data.skip_first):  # fork #99
+        raise ValueError(fork_provisions.NOT_FROM_A_TRANSACTION)
+    fork_provisions.check(  # fork #99
+        data.is_provision, data.type, data.category_id,
+        bool(data.category_lines and data.category_lines.lines), data.destination_account_id, data.frequency,
+    )
+    await fork_provisions.check_category(session, data.is_provision, data.category_id)  # fork #99
     session.add(recurring)
     try:
         await session.flush()
@@ -278,6 +287,8 @@ async def update_recurring_transaction(
     fork_status.refuse_deleted(recurring)  # fork F-005: again under the lock
     await fork_part_guard.refuse_overlap(session, recurring, update_data)  # fork #58
     await fork_series_activity.follow(session, recurring, update_data)  # fork #70
+    was_provision = bool(recurring.is_provision)  # fork #99
+    await fork_provisions.follow(session, recurring, update_data)  # fork #99
     # Same payload rules as a transaction: absent keeps the parts, a list
     # replaces them, an empty list undoes the split.
     lines_payload = data.category_lines if "category_lines" in update_data else None
@@ -338,6 +349,12 @@ async def update_recurring_transaction(
         await session.flush()
         await category_line_service.validate_template_lines(session, recurring)
 
+    fork_provisions.check(  # fork #99
+        recurring.is_provision, recurring.type, recurring.category_id,
+        bool(recurring.has_category_lines), recurring.destination_account_id, recurring.frequency,
+    )
+    await fork_provisions.check_category(session, recurring.is_provision, recurring.category_id)  # fork #99
+
     if schedule_changed:
         recurring.next_occurrence = _first_occurrence_on_or_after(
             recurring.start_date,
@@ -352,6 +369,7 @@ async def update_recurring_transaction(
             from app.fork.recurring_lifecycle import advance_past_handled
 
             await advance_past_handled(session, recurring)
+    fork_provisions.after_update(recurring, was_provision)  # fork #99: after the move, which keeps the old pointer
 
     if (recurring.amount, recurring.currency) != (old_amount, old_currency):
         # Converted again as on creation, so it follows the edit and one past
@@ -735,6 +753,7 @@ async def generate_pending(
     generation_filter = (
         true() if include_manual else RecurringTransaction.auto_generate == True
     )
+    generation_filter = and_(generation_filter, RecurringTransaction.is_provision.is_not(True))  # fork #99
     if workspace_id is not None:
         generation_filter = and_(
             generation_filter, RecurringTransaction.workspace_id == workspace_id

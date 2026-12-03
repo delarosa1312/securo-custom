@@ -21,6 +21,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import lazyload
 
+from app.core.app_clock import app_today
 from app.fork import discretionary_estimate as est
 from app.fork.budget_forecast import ZERO, BudgetForecastPlan, to_cents
 from app.fork.fx_projection import code
@@ -74,6 +75,8 @@ class Settings:
     fixed_currency: Optional[str] = None
     excluded_category_ids: set[uuid.UUID] = field(default_factory=set)
     excluded_transaction_ids: set[uuid.UUID] = field(default_factory=set)
+    # #99: categories an active provision covers; a chosen method leaves their spending out as scheduled.
+    provision_category_ids: set[uuid.UUID] = field(default_factory=set)
 
     @property
     def chosen(self) -> bool:
@@ -88,6 +91,10 @@ class Settings:
     def in_effect(self) -> bool:
         """Whether F-003 changes any estimate (otherwise every response is upstream's)."""
         return self.chosen or self.has_exclusions
+
+
+def _next_month_start(day: date) -> date:
+    return (day.replace(day=28) + timedelta(days=4)).replace(day=1)
 
 
 async def load_settings(session: AsyncSession, workspace_id: uuid.UUID) -> Settings:
@@ -108,7 +115,27 @@ async def load_settings(session: AsyncSession, workspace_id: uuid.UUID) -> Setti
             )
         )
     ).scalars().all())
-    settings = Settings(excluded_category_ids=categories, excluded_transaction_ids=transactions)
+    provisions = {category_id for category_id in (
+        await session.execute(
+            select(RecurringTransaction.category_id).where(
+                RecurringTransaction.workspace_id == workspace_id,
+                RecurringTransaction.is_provision.is_(True),
+                RecurringTransaction.is_active.is_(True),
+                RecurringTransaction.deleted_at.is_(None),
+                RecurringTransaction.category_id.is_not(None),
+                # Only a monthly provision that covers this month covers the months ahead; a yearly one, one that
+                # ended or one that starts later leaves the category to the estimate (counting its own month twice
+                # rather than leaving eleven uncounted).
+                RecurringTransaction.frequency == "monthly",
+                RecurringTransaction.interval == 1,  # #88: every two months leaves the months between uncounted
+                RecurringTransaction.start_date < _next_month_start(app_today()),
+                or_(RecurringTransaction.end_date.is_(None), RecurringTransaction.end_date >= app_today().replace(day=1)),
+            )
+        )
+    ).scalars().all() if category_id is not None}
+    settings = Settings(
+        excluded_category_ids=categories, excluded_transaction_ids=transactions, provision_category_ids=provisions,
+    )
     if row is not None:
         settings.method = row.method
         settings.lookback_months = row.lookback_months
@@ -330,8 +357,9 @@ def securo_exclusion_clauses(workspace_id: uuid.UUID) -> list:
     ]
 
 
-def reportable_amounts(workspace_id: uuid.UUID):
-    """`recurring_detector_service.pnl_transaction_amounts` without what the estimate leaves out."""
+def reportable_amounts(workspace_id: uuid.UUID, provision_category_ids: Collection[uuid.UUID] = ()):
+    """`recurring_detector_service.pnl_transaction_amounts` without what the estimate leaves out, and without the
+    categories a provision projects (#99), so the predictive burn does not count them on top."""
     return (
         with_category_lines(
             select(
@@ -343,6 +371,8 @@ def reportable_amounts(workspace_id: uuid.UUID):
             Transaction.workspace_id == workspace_id,
             counts_as_pnl(line_category_id()),
             *securo_exclusion_clauses(workspace_id),
+            *([or_(line_category_id().is_(None), line_category_id().not_in(list(provision_category_ids)))]
+              if provision_category_ids else []),
         )
         .group_by(Transaction.id)
         .subquery()
@@ -579,6 +609,8 @@ async def read_history(
                 reason = "scheduled"
             elif series_id is not None and series_id in running_series:
                 reason = "scheduled"
+            elif category_id is not None and category_id in settings.provision_category_ids:
+                reason = "scheduled"  # #99: the provision projects what its month has left
             elif tx_id in settings.excluded_transaction_ids:
                 reason = "transaction"
             elif category_id is not None and category_id in settings.excluded_category_ids:

@@ -92,6 +92,7 @@ class LedgerRow(BaseModel):
     invoice_id: Optional[uuid.UUID] = None
     invoice_number: Optional[str] = None
     is_ignored: bool = False
+    provision_used: Optional[Decimal] = None  # #99: a provision's row is what its month has left; this was spent
     transaction: Optional[TransactionRead] = None  # real rows, as the list returns them
 
 

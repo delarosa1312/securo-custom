@@ -407,6 +407,7 @@ async def _check_recurring(session: AsyncSession, workspace: Workspace) -> None:
                     RecurringTransaction.workspace_id == workspace.id,
                     RecurringTransaction.is_active.is_(True),
                     RecurringTransaction.auto_generate.is_(True),
+                    RecurringTransaction.is_provision.is_not(True),  # fork #99: never generated
                     RecurringTransaction.next_occurrence <= late,
                     or_(
                         RecurringTransaction.end_date.is_(None),

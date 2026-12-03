@@ -27,6 +27,7 @@ from app.services.dashboard_service import (
 )
 from app.services._query_filters import reporting_date_col, reporting_date_value
 from app.fork import fx_projection_hooks as fork_fx  # fork #20
+from app.fork import provisions as fork_provisions  # fork #99
 from app.fork import recurring_transfers as fork_transfers
 from app.services.admin_service import get_credit_card_accounting_mode
 from app.services.fx_rate_service import convert as fx_convert
@@ -615,6 +616,7 @@ async def _project_recurring_items(
     tomorrow = today + timedelta(days=1)
     from app.fork.projection_consistency import overdue_gate  # fork #95
     overdue_counts = await overdue_gate(session, recurring_rows, today)
+    provision_ledger = await fork_provisions.load(session, workspace_id, recurring_rows, tomorrow, end, today)
     fx_rule = fork_fx.TodayRates(session)  # fork #20: one rate per currency for the schedules
     for rec in recurring_rows:
         if rec.account_id is None:
@@ -656,7 +658,17 @@ async def _project_recurring_items(
             parts = [(is_transfer, 1.0)]
         def counted(due: date, rec=rec) -> bool:
             return overdue_counts(rec, due)
-        if not is_ignored:
+        # Fork #99: a provision lists what its month has left, from the day it counts (tomorrow at the earliest).
+        provisions = (
+            fork_provisions.dated(rec, provision_ledger, tomorrow, end, materialized)
+            if getattr(rec, "is_provision", False) else None
+        )
+        if provisions is not None:
+            if not is_ignored:
+                carried_delta += sum(
+                    fork_provisions.share_of(signed_delta, rec, item) or 0.0 for item in provisions if item.on < start
+                )
+        elif not is_ignored:
             skip = frozenset(day for rec_id, day in materialized if rec_id == rec.id)
             # Fork #95 (Q52): an occurrence dated today or earlier that is not a row moves the balance
             # tomorrow, like an overdue pending row, where the shared gate counts it: in the seed when
@@ -667,16 +679,21 @@ async def _project_recurring_items(
                 carried_delta += (later + overdue) * signed_delta
             elif tomorrow < end and overdue:
                 deltas[tomorrow] = deltas.get(tomorrow, 0.0) + overdue * signed_delta
-        for occ_date in occurrences:
+        listed = (
+            [(item.on, item) for item in provisions if item.on >= start]
+            if provisions is not None else [(occ_date, None) for occ_date in occurrences]
+        )
+        for occ_date, provision in listed:
             if (rec.id, occ_date) in materialized:
                 continue
+            delta = (fork_provisions.share_of(signed_delta, rec, provision) or 0.0) if provision else signed_delta
             item = TransactionCalendarItem(
                 kind="projected",
                 recurring_id=rec.id,
                 date=occ_date,
                 description=rec.description,
-                amount=float(rec.amount),
-                amount_primary=amount_primary,
+                amount=float(provision.amount) if provision else float(rec.amount),
+                amount_primary=fork_provisions.share_of(amount_primary, rec, provision) if provision else amount_primary,
                 currency=rec.currency,
                 type=cast(Literal["debit", "credit"], rec.type),
                 account_id=rec.account_id,
@@ -691,12 +708,13 @@ async def _project_recurring_items(
                 has_category_lines=bool(rec.has_category_lines),
                 # Fork #95: listed on its due date, its balance move is tomorrow's (above).
                 status="overdue" if occ_date < tomorrow and not is_ignored and counted(occ_date) else None,
+                provision_used=float(provision.used) if provision else None,  # fork #99
             )
-            items.append((item, signed_delta, parts))
+            items.append((item, delta, parts))
             # The row is still listed, but an ignored occurrence never moves the
             # projected balance: _daily_balance_deltas_by_date already leaves the
             # posted version out, so counting the projection here would promise a
             # balance that reverts the day the recurring actually posts.
             if not is_ignored and occ_date >= tomorrow:
-                deltas[occ_date] = deltas.get(occ_date, 0.0) + signed_delta
+                deltas[occ_date] = deltas.get(occ_date, 0.0) + delta
     return items, deltas, carried_delta

@@ -41,6 +41,7 @@ from app.services.admin_service import get_credit_card_accounting_mode
 from app.services.credit_card_service import compute_effective_date
 from app.services.recurring_transaction_service import get_occurrences_in_range
 from app.fork import recurring_transfers as fork_transfers
+from app.fork import provisions as fork_provisions  # fork #99
 from app.services.asset_service import get_asset_values_at
 from app.services.fx_rate_service import RateBook, _resolve_rate, convert
 from app.services.viewer_currency import viewer_currency
@@ -233,9 +234,15 @@ async def _get_recurring_projections(
     from app.fork.projection_consistency import overdue_gate
     today = app_today()
     overdue_counts = await overdue_gate(session, recurring_list, today) if month_start <= today else None
+    provision_ledger = await fork_provisions.load(session, workspace_id, recurring_list, month_start, month_end, today)
 
     projections = []
     for rec in recurring_list:
+        if getattr(rec, "is_provision", False):  # fork #99: what its month has left, on the day it counts
+            projections += fork_provisions.projection_rows(
+                rec, provision_ledger, month_start, month_end, materialized_occurrences,
+            )
+            continue
         # Compute occurrences from the nominal pointer; linked rows are
         # filtered explicitly below because the pointer can lag materialization.
         occurrences = _dated_occurrences(
@@ -1352,6 +1359,7 @@ async def get_projected_transactions(
 
     projections: list[ProjectedTransaction] = []
     today = app_today()
+    provision_ledger = await fork_provisions.load(session, workspace_id, recurring_list, range_start, range_end, today)
     for rec in recurring_list:
         occurrences = _dated_occurrences(
             rec, range_start, range_end, card_cycles.get(rec.account_id)
@@ -1375,7 +1383,15 @@ async def get_projected_transactions(
                     (Decimal(str(rec.amount)) * rate).quantize(Decimal("0.01"))
                 )
 
-        for occ_date, report_date in occurrences:
+        # Fork #99: a provision lists what its month has left, on the day it counts.
+        listed = (
+            [(item.on, item.on, item) for item in fork_provisions.dated(
+                rec, provision_ledger, range_start, range_end, materialized_occurrences,
+            )]
+            if getattr(rec, "is_provision", False)
+            else [(occ_date, report_date, None) for occ_date, report_date in occurrences]
+        )
+        for occ_date, report_date, provision in listed:
             if (rec.id, occ_date) in materialized_occurrences:
                 continue
             if occ_date <= today:  # fork F-005: in the overdue list, counted tomorrow (#95); Upcoming starts tomorrow
@@ -1384,8 +1400,9 @@ async def get_projected_transactions(
                 recurring_id=str(rec.id),
                 account_id=str(rec.account_id) if rec.account_id else None,
                 description=rec.description,
-                amount=float(rec.amount),
-                amount_primary=amt_primary,
+                amount=float(provision.amount) if provision else float(rec.amount),
+                amount_primary=fork_provisions.share_of(amt_primary, rec, provision) if provision else amt_primary,
+                provision_used=float(provision.used) if provision else None,
                 currency=rec.currency,
                 type=rec.type,
                 date=occ_date.isoformat(),

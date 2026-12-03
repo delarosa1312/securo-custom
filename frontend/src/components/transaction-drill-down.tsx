@@ -19,6 +19,7 @@ import { usePrivacyMode } from '@/hooks/use-privacy-mode'
 import { CategorySelect } from '@/components/category-select'
 import type { Category, CategoryGroup, Transaction } from '@/types'
 import { formatCurrency } from '@/lib/format'
+import { provisionDescription } from '@/fork/recurring-provision/projected-description' // fork #99
 
 export type DrillDownFilter = {
   title: string
@@ -269,7 +270,7 @@ export function TransactionDrillDown({
         const ratio = pt.amount ? share / Math.abs(pt.amount) : 0
         items.push({
           key: `proj-${pt.recurring_id}-${pt.date}`,
-          description: pt.description,
+          description: provisionDescription(pt.description, pt.provision_used, t, locale), // fork #99
           date: ptDate,
           type: pt.type,
           amount: share,
@@ -291,7 +292,7 @@ export function TransactionDrillDown({
         const ratio = pt.amount ? share / Math.abs(pt.amount) : 0
         items.push({
           key: `proj-${pt.recurring_id}-${pt.date}`,
-          description: pt.description,
+          description: provisionDescription(pt.description, pt.provision_used, t, locale), // fork #99
           date: ptDate,
           type: pt.type,
           amount: share,
@@ -311,7 +312,7 @@ export function TransactionDrillDown({
 
       items.push({
         key: `proj-${pt.recurring_id}-${pt.date}`,
-        description: pt.description,
+        description: provisionDescription(pt.description, pt.provision_used, t, locale), // fork #99
         date: ptDate,
         type: pt.type,
         amount: pt.amount,
@@ -330,7 +331,7 @@ export function TransactionDrillDown({
 
     items.sort((a, b) => a.date.localeCompare(b.date))
     return items
-  }, [data, projectedTxs, filter, noAccounts, useViewerShare, user?.id])
+  }, [data, projectedTxs, filter, noAccounts, useViewerShare, user?.id, t, locale])
 
   const queue = useMemo(
     () => displayItems.flatMap((item) => (!item.isProjected && item.transaction ? [item.transaction] : [])),

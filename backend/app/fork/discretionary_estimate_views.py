@@ -41,6 +41,7 @@ def apply_update(settings: service.Settings, update: ForecastSettingsUpdate, def
             else set(settings.excluded_category_ids)
         ),
         excluded_transaction_ids=set(settings.excluded_transaction_ids),
+        provision_category_ids=set(settings.provision_category_ids),  # #99
     )
     return preview
 

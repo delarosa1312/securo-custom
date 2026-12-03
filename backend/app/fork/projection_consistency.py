@@ -61,7 +61,12 @@ def overdue_counts(rule, account, due: date, today: date) -> bool:
     ``account`` is the account the occurrence moves (a transfer leg's own). As an overdue pending row (D-012):
     only on an open account of the rule's workspace that no bank connection keeps, since a provider balance may
     already hold the charge (#39). ``due`` and ``today`` are for per-occurrence rules (provisions, #99).
+
+    A provision (#99) is never overdue: nothing is recorded for it, and what its month has left counts from
+    tomorrow through `provisions.dated`, which every view reads instead of the full amount.
     """
+    if getattr(rule, "is_provision", False):
+        return False
     return (
         account is not None
         and not account.is_closed

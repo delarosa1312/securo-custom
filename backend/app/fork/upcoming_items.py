@@ -68,6 +68,7 @@ class Item:
     frequency: Optional[str] = None
     installment_number: Optional[int] = None
     total_installments: Optional[int] = None
+    provision_used: Optional[Decimal] = None  # #99: a provision is listed at what its month has left
     invoice_id: Optional[uuid.UUID] = None
 
 
@@ -393,6 +394,7 @@ async def _recurring_items(session, workspace_id, user_id, start, end, today, ra
             category_id=uuid.UUID(p.category_id) if p.category_id else None, category_name=p.category_name,
             category_icon=p.category_icon, category_color=p.category_color,
             frequency=rec.frequency if rec is not None else None,
+            provision_used=None if p.provision_used is None else money(Decimal(str(p.provision_used))),
         ))
     return items
 

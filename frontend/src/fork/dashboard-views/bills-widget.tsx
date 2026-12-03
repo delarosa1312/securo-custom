@@ -9,6 +9,8 @@ import { toast } from 'sonner'
 import { transactions as transactionsApi } from '@/lib/api'
 import { CategoryIcon } from '@/components/category-icon'
 import { cn } from '@/lib/utils'
+import { useDisplayLocale } from '@/hooks/use-display-locale'
+import { provisionDescription } from '@/fork/recurring-provision/projected-description'
 import type { Transaction } from '@/types'
 import { AccountScopeSelector } from '@/fork/account-scope'
 import { dashboardViews, type Bucket, type Direction, type Upcoming, type UpcomingItem } from './api'
@@ -117,6 +119,7 @@ function BillRow({ item, f, onOpen }: {
   onOpen: (item: UpcomingItem) => void
 }) {
   const { t } = useTranslation()
+  const locale = useDisplayLocale()
   const amount = item.amount_primary ?? item.amount
   const code = item.amount_primary != null ? undefined : item.currency
   const detail = [
@@ -135,7 +138,7 @@ function BillRow({ item, f, onOpen }: {
         ? <ArrowLeftRight size={14} className="shrink-0 text-muted-foreground" />
         : <CategoryIcon icon={item.category_icon} color={item.category_color} size="sm" />}
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm">{item.description}</span>
+        <span className="block truncate text-sm">{provisionDescription(item.description, item.provision_used, t, locale)}</span>
         {detail && <span className="block truncate text-[11px] text-muted-foreground">{detail}</span>}
       </span>
       <span className={cn('shrink-0 text-sm tabular-nums', item.counts ? 'font-semibold' : 'text-muted-foreground')}>

@@ -13,6 +13,7 @@ import { formatCurrency, ltrAmount } from '@/lib/format'
 import { extractApiError } from '@/lib/api-errors'
 import { cn } from '@/lib/utils'
 import { showDate } from '@/fork/recurring-lifecycle/format'
+import { provisionDescription } from '@/fork/recurring-provision/projected-description'
 
 import { ledgerApi, optionParams } from './api'
 import type { LedgerAction } from './actions'
@@ -158,6 +159,11 @@ function LedgerTable({ data, rows, canWrite, onAction }: {
   const { t } = useTranslation()
   const isMobile = useIsMobile()
   const dateLocale = useDateLocale()
+  const locale = useDisplayLocale()
+  // #99: a provision's row is what its month has left; say what was spent.
+  const describe = (row: LedgerRow) => provisionDescription(
+    row.description, row.provision_used == null ? null : Number(row.provision_used), t, locale,
+  )
   const money = useMoney(data.currency)
   const openingLabel = t('fork.ledger.opening', { date: showDate(data.from_date, dateLocale, true) })
 
@@ -171,7 +177,7 @@ function LedgerTable({ data, rows, canWrite, onAction }: {
         {rows.map((row) => (
           <li key={row.key} className={cn('flex gap-2 px-3 py-2', MUTED_STATES.has(row.state) && 'text-muted-foreground')} data-testid="ledger-row" data-state={row.state}>
             <div className="min-w-0 flex-1">
-              <p className={cn('truncate text-sm', row.state === 'skipped' && 'line-through')}>{row.description}</p>
+              <p className={cn('truncate text-sm', row.state === 'skipped' && 'line-through')}>{describe(row)}</p>
               <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
                 <span className="tabular-nums">{showDate(row.date, dateLocale)}</span>
                 {row.due_date && <span className="text-amber-700 dark:text-amber-400">{t('fork.ledger.due', { date: showDate(row.due_date, dateLocale) })}</span>}
@@ -221,7 +227,7 @@ function LedgerTable({ data, rows, canWrite, onAction }: {
               {row.due_date && <span className="block text-[11px] text-amber-700 dark:text-amber-400">{t('fork.ledger.due', { date: showDate(row.due_date, dateLocale) })}</span>}
             </td>
             <td className="max-w-0 px-3 py-2">
-              <span className={cn('block truncate', row.state === 'skipped' && 'line-through')}>{row.kind === 'adjustment' ? t('fork.ledger.adjustment') : row.description}</span>
+              <span className={cn('block truncate', row.state === 'skipped' && 'line-through')}>{row.kind === 'adjustment' ? t('fork.ledger.adjustment') : describe(row)}</span>
               <span className="mt-0.5 flex flex-wrap gap-1"><RowBadges row={row} /></span>
             </td>
             <td className="max-w-40 truncate px-3 py-2">{row.account_name ?? ''}</td>

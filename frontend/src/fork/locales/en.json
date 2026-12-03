@@ -464,6 +464,21 @@
     "combined": "Installments combined into one purchase",
     "notCombinable": "These rows can no longer be combined into one purchase. The list is up to date now."
   },
+  "recurringProvision": {
+    "switch": "Provision",
+    "help": "A monthly allowance for this category. Never written as a transaction: each month counts only what is left after that month's spending in the category.",
+    "badge": "Provision",
+    "badgeHelp": "Counts only what is left of the month in its category",
+    "used": "Provision, {{amount}} used",
+    "listed": "{{description}} (Provision, {{amount}} used)",
+    "blocked": {
+      "notExpense": "Only an expense can be a provision.",
+      "noCategory": "Choose a category to make this a provision.",
+      "split": "A provision needs one category, not a split.",
+      "notSpending": "A provision needs a spending category, not one treated as a transfer or ignored.",
+      "severalAMonth": "A provision cannot repeat weekly or every two weeks."
+    }
+  },
   "recurringInterval": {
     "label": "Repeat every",
     "every": "Every {{count}} {{unit}}",

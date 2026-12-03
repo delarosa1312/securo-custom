@@ -30,6 +30,7 @@ import { pluginWidgetWindow } from '@/lib/plugin-report-view'
 import type { DashboardSummary, InvoiceDirection, Transaction } from '@/types'
 import { isIncludedInAvailable } from '@/fork/available-balance/available-account'
 import { UpcomingOverdueLine } from '@/fork/recurring-lifecycle/overdue-section'  // fork F-005
+import { provisionDescription } from '@/fork/recurring-provision/projected-description' // fork #99
 
 /**
  * What the dashboard is looking at, for widgets that fetch their own data.
@@ -331,7 +332,7 @@ export function UpcomingWidget({ scope }: { scope: DashboardScope }) {
             return (
               <li key={`${row.recurring_id}-${row.account_id}-${row.date}`} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
                 <CategoryIcon icon={row.category_icon} color={row.category_color} size="sm" />
-                <span className="min-w-0 flex-1 truncate text-sm">{row.description}</span>
+                <span className="min-w-0 flex-1 truncate text-sm">{provisionDescription(row.description, row.provision_used, t, locale)}</span>
                 <span className={cn('text-sm font-semibold tabular-nums', row.type === 'credit' ? 'text-emerald-600 dark:text-emerald-400' : 'text-foreground')}>
                   <span dir="ltr">
                     {row.type === 'credit' ? '+' : '-'}

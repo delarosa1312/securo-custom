@@ -1368,6 +1368,8 @@ export interface RecurringTransaction {
   /** Fork F-004: set on a recurring transfer; destination_amount only between currencies. */
   destination_account_id?: string | null
   destination_amount?: number | string | null
+  /** Fork #99: counts only what is left of its month in its category; never generated. */
+  is_provision?: boolean
 }
 
 // Read-only price-change projections. Derived from linked transaction
@@ -1438,6 +1440,7 @@ export interface ProjectedTransaction {
     amount: number
     treat_as_transfer: boolean
   }[]
+  provision_used?: number | null // fork #99
 }
 
 export interface TransactionCalendarItem {
@@ -1466,6 +1469,7 @@ export interface TransactionCalendarItem {
   // Fork F-006 (Q13): an open invoice the balance counts on its due date (source "invoice").
   invoice_id?: string | null
   invoice_number?: string | null
+  provision_used?: number | null // fork #99
 }
 
 export interface TransactionCalendarDay {

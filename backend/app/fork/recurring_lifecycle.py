@@ -46,6 +46,8 @@ ACCOUNT_UNUSABLE = "The account of this recurring transaction is closed or no lo
 TRANSFER_LINK = "A recurring transfer cannot take an existing transaction as an occurrence"
 LINK_MISMATCH = "The transaction must be on the same account, with the same direction, and not linked yet"
 NEEDS_RECEIVED = "This transfer is between currencies: give the amount received as well"
+# #99: a provision is never a row, so no occurrence of it is recorded, linked or skipped.
+PROVISION = "A provision is never recorded: it counts what its month has left. Switch it off to record occurrences"
 NO_RECEIVED = "An amount received is given only for a transfer between currencies"
 UNSKIP_GAP = (
     "Occurrences after this one were passed without a transaction linked to them; undoing this "
@@ -253,7 +255,9 @@ async def list_occurrences(
         entry = ledger.get((rec.id, nominal))
         amount, received, tx_id = rec.amount, rec.destination_amount, None
         if entry is None:
-            if nominal < rec.next_occurrence:
+            if rec.is_provision:  # #99: never overdue, nothing to record
+                state = "scheduled" if on > today else "past"
+            elif nominal < rec.next_occurrence:
                 state = "past"
             elif on <= today:
                 state = "overdue"
@@ -298,6 +302,7 @@ async def overdue(
                 RecurringTransaction.deleted_at.is_(None),
                 RecurringTransaction.next_occurrence <= today + timedelta(days=2),
                 RecurringTransaction.account_id.is_not(None),
+                RecurringTransaction.is_provision.is_not(True),  # #99: nothing to record for a provision
             )
         )
     ).scalars().all()
@@ -342,6 +347,8 @@ async def overdue(
 def _check_open(rec: RecurringTransaction, nominal: date) -> None:
     if rec.deleted_at is not None:
         raise LifecycleConflict(DELETED)
+    if rec.is_provision:  # #99
+        raise LifecycleConflict(PROVISION)
     if not is_occurrence(rec, nominal):
         raise ValueError(NOT_AN_OCCURRENCE)
 

@@ -20,6 +20,8 @@ export function actionsFor(row: LedgerRow, canWrite: boolean): LedgerAction[] {
   }
   if (row.kind !== 'occurrence' || !canWrite) return []
   if (row.state === 'skipped') return ['unskip']
+  // #99: a provision is never recorded, linked or skipped; its series can still change or end.
+  if (row.provision_used != null) return ['changeFrom', 'end']
   const transfer = row.counterpart !== null
   if (row.state === 'overdue_occurrence') return ['record', ...(transfer ? [] : ['link' as const]), 'skip', 'changeFrom', 'end']
   return ['record', 'skip', 'changeFrom', 'end']

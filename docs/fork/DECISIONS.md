@@ -870,3 +870,69 @@ Consequence: REST `/api/dashboard/account-balances`, `/upcoming`, `/month-flow`,
 `get_account_balances`, `get_upcoming`, `get_month_flow`, `get_category_breakdown` answer the same figures;
 `get_dashboard_snapshot` takes `account_ids`. Viewing writes nothing. No migration.
 
+## D-038 Spending provisions: a recurring rule that counts only what is left of its month (2026-12-02, #99)
+
+Context: the owner keeps monthly allowances ("Leisure 300", household) as recurring expenses so projections count
+spending nobody schedules (PRODUCT.md "Existing data"). Each counted its full amount even after part of it was spent
+in the category, so the month was counted twice, and the F-003 estimate counted the category again (triage T2 E).
+He chose a Provision switch on recurring rules (Q53, "Go, with provisions").
+
+Decision:
+- **Field**: `recurring_transactions.is_provision` (boolean, not null, default false, fork migration `f007`). Existing
+  rules read false and behave as before; nothing is converted. REST create, update and read; MCP
+  `propose_create_recurring_transaction` and `propose_update_recurring_transaction` (`is_provision`, with
+  `provision_this_month` in the preview: used, left, label).
+- **What an occurrence counts**: `max(amount - used, 0)`, where `used` is the occurrence's calendar month of net
+  spending in the rule's category: posted and pending expense rows less refunds (credits) in that category, floored at
+  zero (Q9, Q21), on every account of the workspace (so every view, filtered or not, shows the same remaining), at the
+  full row amount (the balance views' basis, not a group share), by the row's own date, exact category (not its
+  group), P&L rows only (`counts_as_pnl`: no transfers, ignored rows or categories, rows kept out of P&L), split rows
+  by their part in the category. A row in another currency converts at its day's stored rate; with none it is left
+  out and reported. Labelled "Provision, X used". The month is the occurrence's nominal month, so a weekend
+  adjustment (1 May moved to Friday 30 April) only changes the day the money leaves. Two provisions of one category
+  share its month's spending once, in date order (outings 300 and cinema 100 with 120 spent leave 180 and 100), in
+  every view, also one filtered to the account of only one of them. One fork module computes it
+  (`app/fork/provisions.py`): `load` reads the spending and the category's provisions once per view, `count` and
+  `dated` give each view the amount and the day; `load` also reads which occurrences are already a row, skipped or
+  edited over its own months, so every view skips the same ones whatever window it reads, and a provision on a
+  closed account takes no share of the spending. Every projection reads it: the shared rows
+  (`_get_recurring_projections`: card, chart, Cash Flow, P&L, budgets), the Upcoming list, the calendar and the
+  predictive forecast, and through them the ledger (#97: its rows carry `provision_used` and the nominal date, and
+  offer only change from a date and end) and the dashboard views (#98: Upcoming with `provision_used`, month
+  flow); #95's gate `overdue_counts` answers False for a provision. Lists show "Provision, X used"
+  beside the description (`provision_used` on the projected row and the calendar item, localized on screen).
+- **Days**: an occurrence after today counts on its date. One dated today or earlier counts what its month has left
+  from tomorrow, while that month still has a day after today; a month that has ended counts nothing. A provision is
+  never overdue (it is not in the overdue list: there is nothing to record), so Q52 does not apply to it. With
+  nothing left an occurrence counts nowhere and is not listed. In accrual mode it still counts on its own day.
+- **Never a row**: generation skips provisions (hourly run and button, also a run that selected the schedule just
+  before it was switched: the lock re-reads it); switching on stops generation and moves nothing; switching off
+  makes it a plain schedule that generates from its first occurrence after today (its pointer stood still, and
+  catching up from there would write a row for every month already lived). Rows already generated stay untouched
+  and count as spending of their month. A bank or hand-typed row is never matched to a provision (matching,
+  reconciliation suggestions, and accepting a suggestion made before the switch), and the "generation failed" alert
+  ignores it. Record, link and skip are refused (REST and MCP: "A provision is never recorded"), its occurrences
+  list shows past and scheduled only, and the row menu has no "Occurrences" for it.
+- **What can be a provision**: an expense with one category, not split, not a transfer schedule, not in a category
+  treated as a transfer or ignored (its rows are not spending, so nothing would net and it would count on top of
+  what was moved), not weekly or every two weeks (two occurrences in a month would each subtract the same month's spending); monthly to yearly are fine.
+  Not made from a transaction (`source_transaction_id`, `skip_first`): that row would become its occurrence, so
+  "Make recurring" does not offer the switch. Otherwise REST answers 400 and MCP an error, as for other refusals.
+- **Spending estimate (F-003)**: with a chosen method, rows in the category of an active monthly provision (every
+  month, not every N months, #88) that covers this month (started, not ended) are left out of the history and of
+  the rows ahead, marked "scheduled" (the provision projects that spending). A yearly, quarterly, semiannual or
+  every-N-months provision, one that ended or one that starts later leaves its category to the estimate: its own
+  months are then counted by both (an over-projection, chosen over leaving the months between uncounted). With
+  the Securo default, the predictive 90-day burn leaves the same categories out (`PredictiveEstimate.reportable`);
+  the Cash Flow mean is upstream's and is not changed, since it replaces the rules anyway.
+- **Series (F-005, #70)**: switched alone, the switch saves at once and reaches every part of the series that still
+  runs, each checked. With other changes from a date it travels with them: the new part takes it, the old part
+  keeps its own (so a provision can become a weekly plain schedule from January). A provision's day or frequency
+  changes only for the whole series (from a date the month of the change would count twice or not at all).
+- **Recurring screen**: a "Provision" switch under "Generate automatically" (which is hidden while it is on, since a
+  provision never generates), disabled with the reason when the schedule cannot be one; a "Provision" badge beside
+  the description. The month summary on the Recurring screen keeps the full amount (it sums the plan).
+
+Consequence: a provision behaves like a per-category budget that lives on a recurring rule: Leisure 300 with 120
+spent counts 180 for the rest of the month, 300 for each later month, and the estimate no longer counts Leisure on
+top. Budgets of the same category see posted plus the provision's remaining, so the two never count the month twice.

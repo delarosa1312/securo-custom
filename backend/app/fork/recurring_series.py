@@ -64,6 +64,7 @@ NOMINAL_FIELDS = ("frequency", "interval", "day_of_month")
 CHANGEABLE = (
     "description", "amount", "currency", "type", "account_id", "destination_account_id",
     "destination_amount", "category_id", "category_lines", "auto_generate", *DATE_FIELDS,
+    "is_provision",  # #99: from a date on, the new part is (or stops being) a provision; the old part keeps its own
 )
 
 FROM_TOO_EARLY = "The change date must be after the series' first occurrence; use \"Correct the whole series\""
@@ -220,7 +221,7 @@ def _successor_payload(
         for key in (
             "description", "amount", "currency", "type", "frequency", "interval", "weekend_adjustment",
             "account_id", "destination_account_id", "destination_amount", "category_id",
-            "auto_generate",
+            "auto_generate", "is_provision",
         )
     }
     if values["destination_account_id"] is not None and lines is not None:
@@ -252,6 +253,13 @@ async def _validate_successor(
     await recurring_transfers.check_create(session, rec.workspace_id, data)
     if data.category_id and data.category_lines and data.category_lines.lines:
         raise ValueError("Choose either a category or a split across categories")
+    from app.fork.provisions import check as check_provision, check_category
+
+    check_provision(  # #99: the part after the change is still a provision
+        data.is_provision, data.type, data.category_id,
+        bool(data.category_lines and data.category_lines.lines), data.destination_account_id, data.frequency,
+    )
+    await check_category(session, bool(data.is_provision), data.category_id)
     if await _find_duplicate_recurring(
         session, rec.workspace_id, rec.user_id, data.description, data.frequency, data.start_date
     ) is not None:
@@ -282,6 +290,7 @@ async def _create_successor(
         start_date=data.start_date,
         end_date=data.end_date,
         auto_generate=data.auto_generate,
+        is_provision=data.is_provision,  # #99
         is_active=active,
         next_occurrence=data.start_date,
         predecessor_id=rec.id,
@@ -373,6 +382,11 @@ async def change_from(
     if rec.end_date and from_date > rec.end_date:
         raise ValueError(FROM_AFTER_END)
     nominal_move = any(key in changes for key in NOMINAL_FIELDS)
+    # #99: a provision on both sides with a new day or frequency would count its month twice or not at all.
+    if rec.is_provision and changes.get("is_provision", True) and any(key in changes for key in DATE_FIELDS):
+        from app.fork.provisions import DATES_FROM_A_DATE
+
+        raise ValueError(DATES_FROM_A_DATE)
     if "category_id" in changes:  # upstream's create and update refuse another workspace's category (#1890)
         from app.services.recurring_transaction_service import _verify_category_in_workspace
 

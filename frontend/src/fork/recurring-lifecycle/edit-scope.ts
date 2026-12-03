@@ -7,7 +7,7 @@ export type LifecycleRecurring = RecurringTransaction & LifecycleFields
 // Fork F-005: the values a change "from a date on" carries to the successor (the backend's CHANGEABLE).
 const VALUE_FIELDS = [
   'description', 'amount', 'currency', 'type', 'account_id', 'destination_account_id', 'destination_amount',
-  'category_id', 'frequency', 'interval', 'day_of_month', 'weekend_adjustment', 'auto_generate',
+  'category_id', 'frequency', 'interval', 'day_of_month', 'weekend_adjustment', 'auto_generate', 'is_provision',
 ] as const
 // Fields that belong to the whole series: never split.
 const SERIES_FIELDS = ['start_date', 'end_date', 'is_active'] as const
@@ -49,7 +49,8 @@ export function planEdit(original: LifecycleRecurring, data: Partial<RecurringTr
   for (const key of SERIES_FIELDS) {
     if (key in data && !same(original[key], data[key])) series[key] = data[key]
   }
-  const valueChanged = Object.keys(values).some((key) => key !== 'auto_generate')
+  // Switches alone save at once (#99: a provision switched alone reaches every running part of the series).
+  const valueChanged = Object.keys(values).some((key) => key !== 'auto_generate' && key !== 'is_provision')
   // A split needs a date after the start; a new start date belongs to the whole series.
   const canSplit = original.next_occurrence > original.start_date && !('start_date' in series)
   return {

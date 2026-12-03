@@ -464,6 +464,21 @@
     "combined": "Parcelas juntadas em uma compra",
     "notCombinable": "Estas linhas não podem mais ser juntadas em uma compra. A lista já está atualizada."
   },
+  "recurringProvision": {
+    "switch": "Provisão",
+    "help": "Uma verba mensal para esta categoria. Nunca vira lançamento: a cada mês conta só o que sobra depois dos gastos do mês na categoria.",
+    "badge": "Provisão",
+    "badgeHelp": "Conta só o que sobra do mês na categoria",
+    "used": "Provisão, {{amount}} usados",
+    "listed": "{{description}} (Provisão, {{amount}} usados)",
+    "blocked": {
+      "notExpense": "Só uma despesa pode ser provisão.",
+      "noCategory": "Escolha uma categoria para fazer disto uma provisão.",
+      "split": "Uma provisão precisa de uma categoria só, não de uma divisão.",
+      "notSpending": "Uma provisão precisa de uma categoria de gasto, não de uma tratada como transferência ou ignorada.",
+      "severalAMonth": "Uma provisão não pode se repetir semanalmente nem a cada duas semanas."
+    }
+  },
   "recurringInterval": {
     "label": "Repetir a cada",
     "every": "A cada {{count}} {{unit}}",

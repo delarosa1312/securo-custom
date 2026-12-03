@@ -47,7 +47,8 @@ async def lock_schedule(session: AsyncSession, recurring: RecurringTransaction) 
             .execution_options(populate_existing=True)
         )
     ).scalar_one_or_none()
-    return row is not None and bool(row.is_active)
+    # #99: a schedule switched to a provision after the run selected it writes nothing.
+    return row is not None and bool(row.is_active) and not row.is_provision
 
 
 async def recheck_category(

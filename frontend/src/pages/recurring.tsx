@@ -62,6 +62,9 @@ import { frequencyText } from '@/fork/recurring-interval/interval'  // fork #88
 import { OverdueSection } from '@/fork/recurring-lifecycle/overdue-section'
 import type { LifecycleRecurring } from '@/fork/recurring-lifecycle/edit-scope'
 import { refusedEditMessage } from '@/fork/recurring-lifecycle/refused-edit'
+// fork #99: the Provision switch and its badge
+import { ProvisionBadge } from '@/fork/recurring-provision/provision-badge'
+import { ProvisionField } from '@/fork/recurring-provision/provision-field'
 
 const TH = 'text-xs font-medium text-muted-foreground py-3'
 
@@ -330,6 +333,7 @@ function RecurringTab() {
                     <span className="inline-flex flex-wrap items-center gap-2">
                       {rt.description}
                       {isSplitByCategory(rt) && <CategorySplitBadge tx={rt} />}
+                      {rt.is_provision && <ProvisionBadge />}
                     </span>
                     {isTransferSchedule(rt) && <TransferRoute schedule={rt} accounts={accountsList ?? []} />}
                     <SeriesSince rt={rt} all={allRecurring} />
@@ -641,6 +645,7 @@ function RecurringFormFields({
   const effectiveCurrency = isTransfer ? sourceAccount?.currency ?? currency : currency
   const [isActive, setIsActive] = useState(recurring?.is_active ?? initial?.is_active ?? true)
   const [autoGenerate, setAutoGenerate] = useState(recurring?.auto_generate ?? initial?.auto_generate ?? true)
+  const [isProvision, setIsProvision] = useState(recurring?.is_provision ?? false)  // fork #99
   // Split across categories, as in the transaction dialog: every occurrence
   // the schedule generates starts with these parts.
   const [lineRows, setLineRows] = useState<CategoryLineRow[] | null>(() => {
@@ -695,6 +700,7 @@ function RecurringFormFields({
           account_id: accountId || null,
           is_active: isActive,
           auto_generate: autoGenerate,
+          is_provision: isProvision,  // fork #99
           ...(lineRows
             ? { category_lines: buildLinesPayload(lineRows, lineShareType, displayLocale) }
             : hadInitialLines
@@ -883,6 +889,8 @@ function RecurringFormFields({
           groups={categoryGroups}
         />
       )}
+      {/* fork #99: a provision is never generated, so the switch has nothing to do */}
+      {!isProvision && (
       <label className="flex items-start gap-2 cursor-pointer">
         <input
           type="checkbox"
@@ -895,6 +903,19 @@ function RecurringFormFields({
           <span className="block text-xs text-muted-foreground">{t('recurring.autoGenerateHelp')}</span>
         </span>
       </label>
+      )}
+      {/* fork #99: made from a transaction, the schedule takes that row as an occurrence; a provision never does */}
+      {!initial && (
+      <ProvisionField
+        checked={isProvision}
+        onChange={setIsProvision}
+        isExpense={type === 'debit'}
+        hasCategory={!!categoryId}
+        isSplit={!!lineRows}
+        frequency={frequency}
+        notSpending={categories.some((c) => c.id === categoryId && (c.treat_as_transfer || c.is_ignored))}
+      />
+      )}
       {recurring && (
         <label className="flex items-center gap-2 cursor-pointer">
           <input

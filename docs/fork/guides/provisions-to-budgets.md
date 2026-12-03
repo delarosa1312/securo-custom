@@ -30,6 +30,13 @@ For each budgeted category and month:
 Because a provision in a budgeted category counts as scheduled, a budget and a provision of the same amount never
 add up twice: during the transition the forecast does not move.
 
+**The Provision switch (#99, D-038) is the other way.** Switched on, a recurring expense is never written as a
+row and each month counts only what is left: its amount less the month's posted and pending spending in its
+category (refunds net), never below zero, from tomorrow. That is step 2 below without a budget: the 1,500
+already spent is no longer forecast again. A budget of the same category then sees the provision's remaining as
+scheduled, so the two still never count the month twice. Use budgets when you want the rest spread by day and the
+Budgets page; use the switch to keep the allowance on Recurring.
+
 ## Worked example (synthetic numbers)
 
 Today is the 20th of a 30-day month. A "Groceries provision" schedule takes 1,800 on the 25th of every month.
