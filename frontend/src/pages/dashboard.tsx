@@ -77,11 +77,8 @@ import {
   PluginWidget,
   FlaggedWidget,
   InvoiceTotalsWidget,
-  MonthResultWidget,
   RecurringRevenueWidget,
-  SpendingDistributionWidget,
   SpendingPaceWidget,
-  UpcomingWidget,
   type DashboardScope,
 } from '@/components/dashboard-widgets'
 import { DASHBOARD_WIDGETS, type WidgetEntry } from '@/lib/library'
@@ -91,6 +88,7 @@ import { useEntryAvailability } from '@/hooks/use-entry-availability'
 import { useLibrary } from '@/contexts/library-context'
 import { isIncludedInAvailable } from '@/fork/available-balance/available-account'
 import { AccountScopeEmpty, AccountScopeSelector, showsScopeEmpty, useAccountScope, VIEW_IDS } from '@/fork/account-scope' // fork #96
+import type { WidgetConfig } from '@/fork/dashboard-views/config' // fork #120
 import { AccountBalancesWidget, BillsWidget, CashFlowWidget, CategoriesWidget, ResultsWidget, ThisMonthButton } from '@/fork/dashboard-views' // fork #98
 import { InstallmentDeleteScopeDialog } from '@/fork/installments/delete-scope'
 import { useInstallmentDelete } from '@/fork/installments/use-installment-delete'
@@ -924,12 +922,16 @@ export default function DashboardPage() {
     currency: userCurrency,
   }
 
+  // Fork #120: a consolidated widget's saved mode, and the change of it (saved with the arrangement).
+  const forkConfig = (id: string) => ({
+    config: dashboardLayout.items.find((item) => item.id === id)?.config,
+    onConfig: (patch: WidgetConfig) =>
+      dashboardLayout.save(dashboardLayout.items.map((item) => (item.id === id ? { ...item, config: { ...item.config, ...patch } } : item))),
+  })
+
   // What each widget shows; the grid places them as this person arranged them.
   const widgetContent: Record<string, ReactNode> = {
     'spending-pace': <SpendingPaceWidget scope={widgetScope} />,
-    'spending-distribution': <SpendingDistributionWidget scope={widgetScope} />,
-    'month-result': <MonthResultWidget scope={widgetScope} />,
-    upcoming: <UpcomingWidget scope={widgetScope} />,
     flagged: <FlaggedWidget scope={widgetScope} onOpen={(tx) => { setEditingTx(tx); setDialogOpen(true) }} />,
     'credit-cards': <CreditCardsWidget scope={widgetScope} />,
     assistant: <AssistantWidget />,
@@ -944,10 +946,10 @@ export default function DashboardPage() {
     // Fork #98: the control center; each widget keeps its own account selection (#96).
     'fork-account-balances': <AccountBalancesWidget month={selectedMonth} currency={userCurrency} />,
     'fork-cash-flow': <CashFlowWidget month={selectedMonth} currency={userCurrency} />,
-    'fork-payables': <BillsWidget direction="payable" month={selectedMonth} currency={userCurrency} onOpenTransaction={(tx) => { setEditingTx(tx); setDialogOpen(true) }} />,
-    'fork-receivables': <BillsWidget direction="receivable" month={selectedMonth} currency={userCurrency} onOpenTransaction={(tx) => { setEditingTx(tx); setDialogOpen(true) }} />,
-    'fork-results': <ResultsWidget month={selectedMonth} currency={userCurrency} />,
-    'fork-categories': <CategoriesWidget month={selectedMonth} currency={userCurrency} />,
+    'fork-payables': <BillsWidget direction="payable" month={selectedMonth} currency={userCurrency} {...forkConfig('fork-payables')} onOpenTransaction={(tx) => { setEditingTx(tx); setDialogOpen(true) }} />,
+    'fork-receivables': <BillsWidget direction="receivable" month={selectedMonth} currency={userCurrency} {...forkConfig('fork-receivables')} onOpenTransaction={(tx) => { setEditingTx(tx); setDialogOpen(true) }} />,
+    'fork-results': <ResultsWidget month={selectedMonth} currency={userCurrency} {...forkConfig('fork-results')} />,
+    'fork-categories': <CategoriesWidget month={selectedMonth} currency={userCurrency} {...forkConfig('fork-categories')} />,
     'overview': (
       // A container, so the indicators below lay out by the widget's width, not the screen's.
       <div className="@container bg-card rounded-xl border border-border shadow-sm px-5 pt-5 pb-4">

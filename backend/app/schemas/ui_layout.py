@@ -1,3 +1,4 @@
+import re
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_serializer
@@ -11,6 +12,9 @@ Surface = Literal["dashboard", "reports"] | AccountScopesSurface
 #: (`plugin:owner/name:key`). The frontend owns the registry.
 ITEM_ID_PATTERN = r"^[a-z0-9][a-z0-9:/_.-]{0,159}$"
 MAX_ITEMS = 40
+CONFIG_KEY_PATTERN = r"^[a-z][a-zA-Z0-9_]{0,31}$"
+MAX_CONFIG_KEYS = 8
+MAX_CONFIG_VALUE = 40
 
 
 #: Widths a dashboard widget can take, in columns of a 12-column grid:
@@ -26,6 +30,22 @@ class LayoutItem(BaseModel):
     span: Span | None = None
     #: Fork #96: the accounts a view shows (surface `account_scopes` only).
     scope: AccountScope | None = None
+    #: Fork #120: a widget's saved mode (for example `{"view": "chart"}`); the frontend owns the keys.
+    config: dict[str, str | int | bool] | None = None
+
+    @field_validator("config")
+    @classmethod
+    def _small_config(cls, config):
+        if config is None:
+            return None
+        if len(config) > MAX_CONFIG_KEYS:
+            raise ValueError("too many options")
+        for key, value in config.items():
+            if not re.fullmatch(CONFIG_KEY_PATTERN, key):
+                raise ValueError("invalid option name")
+            if isinstance(value, str) and len(value) > MAX_CONFIG_VALUE:
+                raise ValueError("option value too long")
+        return config
 
     @model_serializer(mode="wrap")
     def _without_default_span(self, handler):
@@ -35,6 +55,8 @@ class LayoutItem(BaseModel):
             data.pop("span", None)
         if data.get("scope") is None:
             data.pop("scope", None)
+        if not data.get("config"):
+            data.pop("config", None)
         return data
 
 

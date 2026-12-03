@@ -190,8 +190,8 @@ function params(selection: Selection, extra: Record<string, unknown> = {}) {
 export const dashboardViews = {
   accountBalances: async (selection: Selection): Promise<AccountBalances> =>
     (await api.get('/dashboard/account-balances', params(selection))).data,
-  upcoming: async (selection: Selection, direction: Direction, limit: number): Promise<Upcoming> =>
-    (await api.get('/dashboard/upcoming', params(selection, { direction, limit }))).data,
+  upcoming: async (selection: Selection, direction: Direction | undefined, limit: number): Promise<Upcoming> =>
+    (await api.get('/dashboard/upcoming', params(selection, { ...(direction ? { direction } : {}), limit }))).data,
   monthFlow: async (selection: Selection): Promise<MonthFlow> =>
     (await api.get('/dashboard/month-flow', params(selection))).data,
   categories: async (selection: Selection): Promise<CategoryBreakdown> =>
