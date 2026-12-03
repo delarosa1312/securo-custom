@@ -886,13 +886,13 @@ Decision:
   what was moved), not weekly or every two weeks (two occurrences in a month would each subtract the same month's spending); monthly to yearly are fine.
   Not made from a transaction (`source_transaction_id`, `skip_first`): that row would become its occurrence, so
   "Make recurring" does not offer the switch. Otherwise REST answers 400 and MCP an error, as for other refusals.
-- **Spending estimate (F-003)**: with a chosen method, rows in the category of an active monthly provision that
-  covers this month (started, not ended) are left out of the history and of the rows ahead, marked "scheduled"
-  (the provision projects that spending). A yearly, quarterly or semiannual provision, one that ended or one that
-  starts later leaves its category to the estimate: its own month is then counted by both (an over-projection,
-  chosen over leaving the other months uncounted). The Securo default is
-  upstream's calculation and is not changed: its Cash Flow mean replaces the rules anyway, and its predictive 90-day
-  burn still counts the category (known limit; choose a method).
+- **Spending estimate (F-003)**: with a chosen method, rows in the category of an active monthly provision (every
+  month, not every N months, #88) that covers this month (started, not ended) are left out of the history and of
+  the rows ahead, marked "scheduled" (the provision projects that spending). A yearly, quarterly, semiannual or
+  every-N-months provision, one that ended or one that starts later leaves its category to the estimate: its own
+  months are then counted by both (an over-projection, chosen over leaving the months between uncounted). With
+  the Securo default, the predictive 90-day burn leaves the same categories out (`PredictiveEstimate.reportable`);
+  the Cash Flow mean is upstream's and is not changed, since it replaces the rules anyway.
 - **Series (F-005, #70)**: switched alone, the switch saves at once and reaches every part of the series that still
   runs, each checked. With other changes from a date it travels with them: the new part takes it, the old part
   keeps its own (so a provision can become a weekly plain schedule from January). A provision's day or frequency

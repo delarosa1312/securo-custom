@@ -756,3 +756,38 @@ async def test_a_provision_on_a_closed_account_takes_no_share(session, test_user
     ledger = await provisions.load(session, test_workspace.id, [cinema], date(2026, 11, 21), date(2026, 12, 1), TODAY)
     count = ledger.count(cinema, date(2026, 11, 15))
     assert count is not None and count.amount == D("0.00")  # the 120 is Cinema's alone
+
+
+# ---------------------------------------------------------------------------
+# After #88: every N months; the predictive default burn
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_a_provision_every_two_months_leaves_its_category_to_the_estimate(session, test_user, test_workspace, today):
+    from app.fork.discretionary_estimate_service import load_settings
+
+    _, _, leisure, _, rule = await _setup(session, test_user, test_workspace)
+    assert leisure.id in (await load_settings(session, test_workspace.id)).provision_category_ids
+    rule.interval = 2
+    await session.commit()
+    assert leisure.id not in (await load_settings(session, test_workspace.id)).provision_category_ids
+
+
+@pytest.mark.asyncio
+async def test_the_predictive_default_burn_leaves_the_provisions_category_out(session, test_user, test_workspace, today):
+    from app.services.cashflow_forecast_service import generate_cashflow_forecast
+
+    checking, leisure, rule = await _with_balance(session, test_user, test_workspace)
+    groceries = await data.category(session, test_user, test_workspace, "Synthetic Groceries")
+    await data.txn(session, test_user, test_workspace, checking, "900", date(2026, 11, 5), cat=leisure)
+    await data.txn(session, test_user, test_workspace, checking, "90", date(2026, 11, 6), cat=groceries)
+
+    async def burn():
+        forecast = await generate_cashflow_forecast(session, test_workspace.id, horizon_days=5)
+        return next(p for p in forecast.daily_trajectory if p.date == NOV_21).discretionary_burn
+
+    assert await burn() == D("1.00")  # 90 groceries over 90 days; Leisure is the provision's
+    rule.is_provision = False
+    await session.commit()
+    assert await burn() == D("11.00")  # a plain schedule: upstream's burn, Leisure included

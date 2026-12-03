@@ -127,6 +127,7 @@ async def load_settings(session: AsyncSession, workspace_id: uuid.UUID) -> Setti
                 # ended or one that starts later leaves the category to the estimate (counting its own month twice
                 # rather than leaving eleven uncounted).
                 RecurringTransaction.frequency == "monthly",
+                RecurringTransaction.interval == 1,  # #88: every two months leaves the months between uncounted
                 RecurringTransaction.start_date < _next_month_start(app_today()),
                 or_(RecurringTransaction.end_date.is_(None), RecurringTransaction.end_date >= app_today().replace(day=1)),
             )
@@ -356,8 +357,9 @@ def securo_exclusion_clauses(workspace_id: uuid.UUID) -> list:
     ]
 
 
-def reportable_amounts(workspace_id: uuid.UUID):
-    """`recurring_detector_service.pnl_transaction_amounts` without what the estimate leaves out."""
+def reportable_amounts(workspace_id: uuid.UUID, provision_category_ids: Collection[uuid.UUID] = ()):
+    """`recurring_detector_service.pnl_transaction_amounts` without what the estimate leaves out, and without the
+    categories a provision projects (#99), so the predictive burn does not count them on top."""
     return (
         with_category_lines(
             select(
@@ -369,6 +371,8 @@ def reportable_amounts(workspace_id: uuid.UUID):
             Transaction.workspace_id == workspace_id,
             counts_as_pnl(line_category_id()),
             *securo_exclusion_clauses(workspace_id),
+            *([or_(line_category_id().is_(None), line_category_id().not_in(list(provision_category_ids)))]
+              if provision_category_ids else []),
         )
         .group_by(Transaction.id)
         .subquery()

@@ -172,9 +172,10 @@ class PredictiveEstimate:
         return self.include and self.settings.chosen
 
     def reportable(self, workspace_id: uuid.UUID, upstream):
-        """The burn's per-transaction amounts: upstream's subquery, without what is left out."""
-        if self.settings.has_exclusions:
-            return service.reportable_amounts(workspace_id)
+        """The burn's per-transaction amounts: upstream's subquery, without what is left out and without the
+        categories a provision projects (#99: what its month has left already counts)."""
+        if self.settings.has_exclusions or self.settings.provision_category_ids:
+            return service.reportable_amounts(workspace_id, self.settings.provision_category_ids)
         return upstream(workspace_id)
 
     async def build(
