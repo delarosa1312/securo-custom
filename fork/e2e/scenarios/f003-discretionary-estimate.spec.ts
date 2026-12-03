@@ -140,6 +140,8 @@ test('F-003 spending estimate: methods, marks, layers, REST, MCP and screen', as
 
     await page.goto(`/transactions?q=${encodeURIComponent(CATERING)}&from=${catering.date}&to=${catering.date}`)
     await page.getByText(CATERING).first().click()
+    // The mark lives under "More" in the redesigned dialog (#117).
+    await page.getByTestId('transaction-more').getByRole('button').first().click()
     const box = page.getByRole('checkbox', { name: /Leave out of forecasts/ })
     await expect(box).toBeChecked()
     await box.scrollIntoViewIfNeeded()

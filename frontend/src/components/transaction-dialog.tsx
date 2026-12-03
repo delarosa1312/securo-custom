@@ -1300,7 +1300,7 @@ function TransactionForm({
     notes: notes.trim() !== '',
     attachments: attachmentCount > 0,
     splits: !!splits,
-    accounting: excludeFromReports || !!reportingDateOverride || !!effectiveBillDate,
+    accounting: excludeFromReports || !!reportingDateOverride || !!effectiveBillDate || forecastExclusion.checked,
   }
   const modeOf = (field: OptionalField) => effectiveMode(modes[field], hasValue[field])
   const [moreOpen, setMoreOpen] = useState(false)
