@@ -37,6 +37,8 @@ class TransactionCalendarItem(BaseModel):
     #: (`source` "invoice"); the number is None for an agreement period.
     invoice_id: Optional[uuid.UUID] = None
     invoice_number: Optional[str] = None
+    #: Fork #99: a provision's occurrence counts what its month has left (`amount`); this is what was spent.
+    provision_used: Optional[float] = None
 
 
 class TransactionCalendarDay(BaseModel):

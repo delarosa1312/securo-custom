@@ -11,6 +11,7 @@ import { planEdit } from '@/fork/recurring-lifecycle/edit-scope'
 import type { LifecycleRecurring } from '@/fork/recurring-lifecycle/edit-scope'
 import { ProvisionBadge } from './provision-badge'
 import { provisionBlock } from './provision'
+import { provisionDescription } from './projected-description'
 
 vi.mock('@/hooks/use-display-locale', () => ({
   useDateLocale: () => 'en-GB',
@@ -156,5 +157,15 @@ describe('edit scope', () => {
     const plan = planEdit(rt, { ...rt, is_provision: true, amount: 350 })
     expect(plan.askScope).toBe(true)
     expect(plan.values).toEqual({ is_provision: true, amount: 350 })
+  })
+})
+
+describe('provisionDescription', () => {
+  it('says what the month has used, in English and pt-BR, and leaves other rows alone', async () => {
+    expect(provisionDescription('Leisure allowance', 120, i18n.t, 'en-US')).toBe('Leisure allowance (Provision, 120.00 used)')
+    expect(provisionDescription('Rent', null, i18n.t, 'en-US')).toBe('Rent')
+    await i18n.changeLanguage('pt-BR')
+    expect(provisionDescription('Lazer', 1234.5, i18n.t, 'pt-BR')).toBe('Lazer (Provisão, 1.234,50 usados)')
+    await i18n.changeLanguage('en')
   })
 })

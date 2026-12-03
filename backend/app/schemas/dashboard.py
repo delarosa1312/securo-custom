@@ -113,3 +113,5 @@ class ProjectedTransaction(BaseModel):
     # Split template: `category_*` are empty and the parts are listed here.
     has_category_lines: bool = False
     category_lines: list[ProjectedCategoryLine] = []
+    # Fork #99: a provision's occurrence counts what its month has left; this is what was spent.
+    provision_used: Optional[float] = None

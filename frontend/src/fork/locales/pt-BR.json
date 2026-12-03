@@ -469,6 +469,7 @@
     "badge": "Provisão",
     "badgeHelp": "Conta só o que sobra do mês na categoria",
     "used": "Provisão, {{amount}} usados",
+    "listed": "{{description}} (Provisão, {{amount}} usados)",
     "blocked": {
       "notExpense": "Só uma despesa pode ser provisão.",
       "noCategory": "Escolha uma categoria para fazer disto uma provisão.",

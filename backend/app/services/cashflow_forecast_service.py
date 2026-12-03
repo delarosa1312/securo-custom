@@ -24,6 +24,7 @@ from app.core.config import get_settings
 from app.fork.available_balance import counts_as_available, left_out_account_ids
 from app.fork import predictive_scheduled as fork_scheduled
 from app.fork import predictive_commitments as fork_commitments
+from app.fork import provisions as fork_provisions  # fork #99
 from app.fork.recurring_transfers import predictive_view
 from app.fork.discretionary_estimate_hooks import PredictiveEstimate
 from app.services import account_service, recurring_detector_service
@@ -255,6 +256,9 @@ async def generate_cashflow_forecast(
     rules = list(predictive_rules(manual_recurrings, accounts, predictive_view))
     from app.fork.projection_consistency import overdue_gate  # fork #95
     overdue_counts = await overdue_gate(session, rules, today)
+    provision_ledger = await fork_provisions.load(  # fork #99
+        session, workspace_id, rules, today + timedelta(days=1), end_date + timedelta(days=1), today,
+    )
     for r in rules:
         if r.account_id in left_out:  # fork F-001
             continue
@@ -278,6 +282,12 @@ async def generate_cashflow_forecast(
             unconverted_currencies.add(r.currency)
             continue
         if not fork_scheduled.rule_counts(r, covered, ignored_categories, cards):  # fork F-006
+            continue
+        if getattr(r, "is_provision", False):  # fork #99: what its month has left, on the day it counts
+            for item in fork_provisions.dated(
+                r, provision_ledger, today + timedelta(days=1), end_date + timedelta(days=1), materialized,
+            ):
+                manual_events.setdefault(item.on, []).append(fork_provisions.forecast_event(r, item, direction, amount))
             continue
         occurrences = get_occurrences_in_range(
             start=r.next_occurrence,

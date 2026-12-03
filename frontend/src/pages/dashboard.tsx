@@ -93,6 +93,7 @@ import { isIncludedInAvailable } from '@/fork/available-balance/available-accoun
 import { InstallmentDeleteScopeDialog } from '@/fork/installments/delete-scope'
 import { useInstallmentDelete } from '@/fork/installments/use-installment-delete'
 import { InstallmentBadge } from '@/fork/installment-series/installment-badge' // fork #26
+import { provisionDescription } from '@/fork/recurring-provision/projected-description' // fork #99
 
 function formatDate(dateStr: string, locale = 'pt-BR') {
   return new Date(dateStr + 'T00:00:00').toLocaleDateString(locale)
@@ -859,7 +860,7 @@ export default function DashboardPage() {
       const projectedSplit = projectedSplitSource(pt) as Transaction | null
       rows.push({
         key: `proj-${pt.recurring_id}-${pt.account_id}-${pt.date}`,
-        description: pt.description,
+        description: provisionDescription(pt.description, pt.provision_used, t, locale), // fork #99
         date: pt.reporting_date ?? pt.date,
         type: pt.type,
         amount: pt.amount,
@@ -888,7 +889,7 @@ export default function DashboardPage() {
     }
     rows.sort((a, b) => txSortDesc ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date))
     return rows
-  }, [currentMonthTxs, projectedTxs, txSortDesc, groupNameById])
+  }, [currentMonthTxs, projectedTxs, txSortDesc, groupNameById, t, locale])
 
   const txTotalPages = Math.ceil(allDisplayRows.length / txPerPage)
   const pagedRows = allDisplayRows.slice((txPage - 1) * txPerPage, txPage * txPerPage)

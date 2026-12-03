@@ -577,3 +577,107 @@ async def test_mcp_lists_the_switch(session, test_user, test_workspace, today, e
     _, _, _, _, rule = await _setup(session, test_user, test_workspace)
     listed = await REGISTRY["list_recurring_transactions"].handler(session=session, ctx=ext)
     assert {item["id"]: item["is_provision"] for item in listed["items"]}[str(rule.id)] is True
+
+
+# ---------------------------------------------------------------------------
+# Every projection view (#95's gate, D-038): the same remaining amount, from tomorrow
+# ---------------------------------------------------------------------------
+
+NOV_21, NOV_30, DEC_31 = date(2026, 11, 21), date(2026, 11, 30), date(2026, 12, 31)
+
+
+async def _with_balance(session, user, ws):
+    """Checking opens at 1,000.00; the Leisure provision is 300 on the 1st, its November occurrence past."""
+    checking, card, leisure, groceries, rule = await _setup(session, user, ws, auto_generate=False)
+    await data.txn(session, user, ws, checking, "1000", date(2026, 1, 1), "credit", source="opening_balance")
+    return checking, leisure, rule
+
+
+async def _balances(session, ws, user, on):
+    from tests.fork._projection_views import read_all
+
+    return {name: value for name, value in (await read_all(session, ws, user, on)).items() if value is not None}
+
+
+def _all(values: dict, expected: str) -> None:
+    assert values and set(values.values()) == {D(expected)}, values
+
+
+@pytest.mark.asyncio
+async def test_every_view_counts_what_is_left_from_tomorrow(session, test_user, test_workspace, today):
+    from app.fork.projection_consistency import overdue_occurrences
+    from app.services import dashboard_service, transaction_calendar_service
+    from app.services.cashflow_forecast_service import generate_cashflow_forecast
+
+    checking, leisure, rule = await _with_balance(session, test_user, test_workspace)
+    await data.txn(session, test_user, test_workspace, checking, "120", date(2026, 11, 5), cat=leisure)
+
+    # 1,000 less 120 spent less the 180 left this month; December counts the whole 300.
+    _all(await _balances(session, test_workspace, test_user, NOV_21), "700.00")
+    _all(await _balances(session, test_workspace, test_user, NOV_30), "700.00")
+    _all(await _balances(session, test_workspace, test_user, DEC_31), "400.00")
+
+    # Month totals and budgets read these rows: November's rest on tomorrow, nothing on its past day.
+    rows = await dashboard_service._get_recurring_projections(
+        session, test_workspace.id, date(2026, 11, 1), date(2026, 12, 1),
+    )
+    assert [(r["amount"], r["date"]) for r in rows] == [(180.0, NOV_21)]
+    assert await overdue_occurrences(session, test_workspace.id, TODAY, None) == []
+
+    upcoming = await dashboard_service.get_projected_transactions(
+        session, test_workspace.id, test_user.id, month=date(2026, 11, 1),
+    )
+    assert [(p.amount, p.date, p.provision_used) for p in upcoming] == [(180.0, "2026-11-21", 120.0)]
+
+    cal = await transaction_calendar_service.get_transaction_calendar(
+        session, test_workspace.id, test_user.id, month=date(2026, 11, 1),
+    )
+    listed = [(d.date, i.amount, i.provision_used, i.status) for d in cal.days for i in d.items
+              if i.source == "recurring" and d.date.month == 11]
+    assert listed == [(NOV_21, 180.0, 120.0, None)]  # not on 1 November, not overdue
+
+    forecast = await generate_cashflow_forecast(
+        session, test_workspace.id, horizon_days=41, include_discretionary_burn=False, explain=True,
+    )
+    tomorrow = next(p for p in forecast.daily_trajectory if p.date == NOV_21)
+    assert tomorrow.events == ["-180.00 Leisure allowance (Provision, 120.00 used)"]
+    assert next(p for p in forecast.daily_trajectory if p.date == date(2026, 12, 1)).recurring_outflow == D("300.00")
+
+
+@pytest.mark.asyncio
+async def test_every_view_counts_nothing_once_the_month_is_spent(session, test_user, test_workspace, today):
+    checking, leisure, rule = await _with_balance(session, test_user, test_workspace)
+    await data.txn(session, test_user, test_workspace, checking, "350", date(2026, 11, 8), cat=leisure)
+    _all(await _balances(session, test_workspace, test_user, NOV_30), "650.00")
+    _all(await _balances(session, test_workspace, test_user, DEC_31), "350.00")
+    # A refund of 50 leaves 300 used: still nothing left.
+    await data.txn(session, test_user, test_workspace, checking, "50", date(2026, 11, 12), "credit", cat=leisure)
+    _all(await _balances(session, test_workspace, test_user, NOV_30), "700.00")
+    _all(await _balances(session, test_workspace, test_user, DEC_31), "400.00")
+
+
+@pytest.mark.asyncio
+async def test_every_view_takes_pending_spending_as_used(session, test_user, test_workspace, today):
+    checking, leisure, rule = await _with_balance(session, test_user, test_workspace)
+    await data.txn(session, test_user, test_workspace, checking, "120", date(2026, 11, 5), cat=leisure)
+    await data.txn(session, test_user, test_workspace, checking, "80", date(2026, 11, 18), cat=leisure, status="pending")
+    # 1,000 less 120 posted, 80 pending and the 100 left.
+    _all(await _balances(session, test_workspace, test_user, NOV_30), "700.00")
+
+
+@pytest.mark.asyncio
+async def test_switched_off_every_view_counts_a_plain_rule_again(
+    client, auth_headers, session, test_user, test_workspace, today,
+):
+    checking, leisure, rule = await _with_balance(session, test_user, test_workspace)
+    await data.txn(session, test_user, test_workspace, checking, "120", date(2026, 11, 5), cat=leisure)
+    rule_id = rule.id
+    response = await client.patch(
+        f"/api/recurring-transactions/{rule_id}", json={"is_provision": False}, headers=auth_headers,
+    )
+    assert response.status_code == 200, response.text
+    await session.refresh(rule)
+    assert (rule.is_provision, rule.next_occurrence) == (False, date(2026, 12, 1))
+    # A plain 300 from December (switching off restarts after today): November keeps only the 120 spent.
+    _all(await _balances(session, test_workspace, test_user, NOV_30), "880.00")
+    _all(await _balances(session, test_workspace, test_user, DEC_31), "580.00")

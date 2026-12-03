@@ -1438,6 +1438,7 @@ export interface ProjectedTransaction {
     amount: number
     treat_as_transfer: boolean
   }[]
+  provision_used?: number | null // fork #99
 }
 
 export interface TransactionCalendarItem {
@@ -1466,6 +1467,7 @@ export interface TransactionCalendarItem {
   // Fork F-006 (Q13): an open invoice the balance counts on its due date (source "invoice").
   invoice_id?: string | null
   invoice_number?: string | null
+  provision_used?: number | null // fork #99
 }
 
 export interface TransactionCalendarDay {

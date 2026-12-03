@@ -128,6 +128,12 @@ def _next_month(day: date) -> date:
     return (day.replace(day=28) + timedelta(days=4)).replace(day=1)
 
 
+def _first_month(start: date, today: date) -> date:
+    """The earliest month whose occurrence can still count: last month's, moved past today by a weekend
+    adjustment. Earlier ones never count, so a view reading from a schedule's pointer (or 1900) stops here."""
+    return max(month_start(min(start, today)), month_start(month_start(today) - timedelta(days=1)))
+
+
 def _share_out(ledger: ProvisionLedger, provisions: Iterable[Any], first: date, last: date) -> None:
     """Two provisions of one category share its month's spending once: outings 300 and cinema 100 with 120
     spent leave 180 and 100, never 180 and 0 or 180 and 280 twice over."""
@@ -182,7 +188,7 @@ async def load(
     wanted: dict[Any, set[str]] = {}  # category id -> currencies of its provisions
     for rule in provisions:
         wanted.setdefault(rule.category_id, set()).add(rule.currency)
-    first = month_start(min(start, today))
+    first = _first_month(start, today)
     last = _next_month(_next_month(max(end, today)))  # dated() reads one month past the range
     category = line_category_id()
     rows = (await session.execute(
@@ -256,7 +262,7 @@ def dated(
     """
     from app.fork.recurring_lifecycle import effective, nominal_dates
 
-    first = month_start(min(range_start, ledger.today))
+    first = _first_month(range_start, ledger.today)
     # One month further on: a weekend adjustment can move the next month's first occurrence into the range.
     items: list[ProvisionItem] = []
     for nominal in nominal_dates(rule, first, _next_month(range_end)):
@@ -269,6 +275,40 @@ def dated(
         if range_start <= count.on < range_end:
             items.append(ProvisionItem(nominal, count.on, count.amount, count.used))
     return items
+
+
+def projection_rows(rule: Any, ledger: ProvisionLedger, start: date, end: date, skip: Collection = ()) -> list[dict]:
+    """`dated` as `_get_recurring_projections` rows: each on the day it counts, at what its month has left. Never
+    dated today or earlier, so a balance view's overdue walk (#95) never moves it twice."""
+    return [
+        {
+            "account_id": rule.account_id,
+            "category_id": rule.category_id,
+            "amount": float(item.amount),
+            "type": rule.type,
+            "currency": rule.currency,
+            "date": item.on,
+        }
+        for item in dated(rule, ledger, start, end, skip)
+    ]
+
+
+def share_of(full: Optional[float], rule: Any, item: ProvisionItem) -> Optional[float]:
+    """A converted full amount scaled to what is left, at the same rate the view used for the schedule."""
+    amount = abs(Decimal(str(rule.amount)))
+    if full is None or not amount:
+        return full
+    return float((Decimal(str(full)) * item.amount / amount).quantize(CENT))
+
+
+def forecast_event(rule: Any, item: ProvisionItem, direction: Any, full: Decimal) -> tuple:
+    """The predictive forecast's (name, direction, amount, source) for what is left, ``full`` being the schedule's
+    amount in the forecast's currency."""
+    from app.fork.predictive_commitments import rule_source
+
+    amount = abs(Decimal(str(rule.amount)))
+    left = (full * item.amount / amount).quantize(CENT) if amount else full
+    return f"{rule.description or 'Scheduled Recurring'} ({item.label})", direction, left, rule_source(rule)
 
 
 # ---------------------------------------------------------------------------

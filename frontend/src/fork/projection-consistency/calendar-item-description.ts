@@ -4,10 +4,14 @@
 // counted from tomorrow, so the row says so.
 import type { TFunction } from 'i18next'
 
+import { provisionDescription } from '@/fork/recurring-provision/projected-description'
 import { showDate } from '@/fork/recurring-lifecycle/format'
 import type { TransactionCalendarItem } from '@/types'
 
 export function calendarItemDescription(item: TransactionCalendarItem, t: TFunction, dateLocale = 'en-US'): string {
+  if (item.source === 'recurring' && item.provision_used != null) {
+    return provisionDescription(item.description, item.provision_used, t, dateLocale)
+  }
   if (item.source === 'recurring' && item.status === 'overdue') {
     return t('fork.projections.overdueSince', { description: item.description, date: showDate(item.date, dateLocale) })
   }
