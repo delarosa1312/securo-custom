@@ -2,7 +2,8 @@
 
 p1 overdue pending row from an earlier month, p2 split row with a transfer-like part, p3 pair with one leg posted,
 p4 connected account's transfer-leg placeholder, p5 pair legs on two days, p6 uncategorized money in and out,
-p7 internal transfer between two currencies, p8 an asset (totals equal the card), p4b the placeholder with all accounts.
+p7 internal transfer between two currencies, p8 an asset (totals equal the card), p4b the placeholder with all accounts,
+p9 an overdue transfer occurrence with both legs selected and one leg on a connected account.
 """
 from __future__ import annotations
 
@@ -186,3 +187,33 @@ async def test_p4b_connected_transfer_placeholder_all_accounts(session, test_use
     say("p4b", open=nov.opening, close=nov.closing, inc=p.income, exp=p.expenses, t_in=p.transfers_in,
         t_out=p.transfers_out, internal=p.internal_transfers, fx=nov.fx_adjustment)
     assert nov.fx_adjustment == 0 and p.expenses >= 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("connected_leg", ["source", "destination"])
+async def test_p9_overdue_transfer_occurrence_one_leg_connected(session, test_user, test_workspace, monkeypatch, connected_leg):
+    """The gate refuses the connected leg: it moves nothing, and the manual leg alone moves the selection."""
+    from app.models.bank_connection import BankConnection
+
+    b = await _base(session, test_user, test_workspace, monkeypatch)
+    conn = await data.add(b.session, BankConnection(
+        id=uuid.uuid4(), user_id=b.user.id, workspace_id=b.ws.id, provider="test", external_id="synthetic",
+        institution_name="Synthetic Bank", credentials={}, status="active", created_at=datetime.now(timezone.utc),
+    ))
+    bank = await data.account(b.session, b.user, b.ws, "Bank", connection_id=conn.id)
+    bank.balance = D("300")
+    await session.commit()
+    src, dst = (bank, b.checking) if connected_leg == "source" else (b.checking, bank)
+    await b.rule(src, "40", date(2026, 11, 12), destination_account_id=dst.id, auto_generate=False)
+    ids = [b.checking.id, bank.id]
+    items = await upcoming(session, test_workspace.id, test_user.id, NOV, ids)
+    bal = await projected_balances_by_account(session, test_workspace.id, test_user.id, NOV, ids)
+    nov = await flow(session, test_workspace.id, test_user.id, NOV, ids)
+    gap = bal.totals.confirmed + items.net + items.fx_adjustment - bal.totals.projected
+    legs = {i.account_id: (i.transfer, i.counts) for i in items.items if i.kind == "overdue_occurrence"}
+    say("p9", leg=connected_leg, confirmed=bal.totals.confirmed, projected=bal.totals.projected, net=items.net,
+        fx=items.fx_adjustment, gap=gap, legs=legs, close=nov.closing)
+    assert legs[bank.id][1] is False and legs[bank.id][0] != "internal"
+    assert legs[b.checking.id] == ("out" if connected_leg == "destination" else "in", True)
+    assert items.fx_adjustment == 0 and gap == 0
+    assert nov.closing == bal.totals.projected
