@@ -90,6 +90,7 @@ import { usePluginWidgets } from '@/hooks/use-plugin-reports'
 import { useEntryAvailability } from '@/hooks/use-entry-availability'
 import { useLibrary } from '@/contexts/library-context'
 import { isIncludedInAvailable } from '@/fork/available-balance/available-account'
+import { AccountScopeEmpty, AccountScopeSelector, showsScopeEmpty, useAccountScope, VIEW_IDS } from '@/fork/account-scope' // fork #96
 import { InstallmentDeleteScopeDialog } from '@/fork/installments/delete-scope'
 import { useInstallmentDelete } from '@/fork/installments/use-installment-delete'
 import { InstallmentBadge } from '@/fork/installment-series/installment-badge' // fork #26
@@ -266,11 +267,14 @@ export default function DashboardPage() {
   // data — skip the account-only cards so they render empty instead of
   // silently falling back to "all accounts".
   const noAccounts = activeAccountIds !== null && activeAccountIds.length === 0
+  // Fork #96: these two widgets take their own accounts, chosen in the widget.
+  const balanceFlowScope = useAccountScope(VIEW_IDS.balanceFlow)
+  const spendingScope = useAccountScope(VIEW_IDS.spendingByCategory)
 
   const { data: comparisonMonthOptions, isLoading: comparisonMonthsLoading } = useQuery({
-    queryKey: ['dashboard', 'balance-history-months', activeAccountIds],
-    queryFn: () => dashboard.balanceHistoryMonths(acctIds),
-    enabled: !noAccounts && shows('balance-flow'),
+    queryKey: ['dashboard', 'balance-history-months', balanceFlowScope.accountIds],
+    queryFn: () => dashboard.balanceHistoryMonths(balanceFlowScope.queryIds),
+    enabled: balanceFlowScope.ready && !balanceFlowScope.isNone && shows('balance-flow'),
     staleTime: 60_000,
   })
   const availableComparisonMonths = comparisonMonthOptions ?? EMPTY_COMPARISON_MONTHS
@@ -339,20 +343,20 @@ export default function DashboardPage() {
   })
 
   const { data: spending, isLoading: spendingLoading } = useQuery({
-    queryKey: ['dashboard', 'spending', selectedMonth, activeAccountIds],
-    queryFn: () => dashboard.spendingByCategory(monthParam, acctIds),
-    enabled: !noAccounts && shows('spending-by-category'),
+    queryKey: ['dashboard', 'spending', selectedMonth, spendingScope.accountIds],
+    queryFn: () => dashboard.spendingByCategory(monthParam, spendingScope.queryIds),
+    enabled: spendingScope.ready && !spendingScope.isNone && shows('spending-by-category'),
   })
 
 
   const { data: balanceHistory, isLoading: balanceHistoryLoading } = useQuery({
-    queryKey: ['dashboard', 'balance-history', selectedMonth, activeAccountIds, comparisonMonths],
+    queryKey: ['dashboard', 'balance-history', selectedMonth, balanceFlowScope.accountIds, comparisonMonths],
     queryFn: () => dashboard.balanceHistory(
       monthParam,
-      acctIds,
+      balanceFlowScope.queryIds,
       comparisonMonths.length > 0 ? comparisonMonths.map((value) => `${value}-01`) : undefined,
     ),
-    enabled: !noAccounts && !comparisonMonthsLoading && shows('balance-flow'),
+    enabled: balanceFlowScope.ready && !balanceFlowScope.isNone && !comparisonMonthsLoading && shows('balance-flow'),
   })
 
   const { data: currentMonthTxs, isLoading: currentTxLoading } = useQuery({
@@ -1222,6 +1226,8 @@ export default function DashboardPage() {
         <div className="bg-card rounded-xl border border-border shadow-sm flex flex-col max-h-[420px]">
           <div className="px-5 py-4 border-b border-border shrink-0 flex items-center justify-between">
             <p className="text-sm font-semibold text-foreground">{t('dashboard.spendingByCategory')}</p>
+            <div className="flex items-center gap-2">
+            <AccountScopeSelector scope={spendingScope} />
             <button
               onClick={() => setCatSortDesc(v => !v)}
               className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
@@ -1229,9 +1235,12 @@ export default function DashboardPage() {
               <ArrowUpDown size={13} />
               {catSortDesc ? t('dashboard.sortHighest') : t('dashboard.sortLowest')}
             </button>
+            </div>
           </div>
           <div className="p-3 overflow-y-auto flex-1">
-            {spendingLoading ? (
+            {showsScopeEmpty(spendingScope) ? (
+              <AccountScopeEmpty scope={spendingScope} />
+            ) : spendingLoading || !spendingScope.ready ? (
               <div className="space-y-3 p-2">
                 {Array.from({ length: 4 }).map((_, i) => (
                   <Skeleton key={i} className="h-12 w-full" />
@@ -1253,6 +1262,7 @@ export default function DashboardPage() {
                         type: 'debit',
                         from: monthStart,
                         to: monthEnd,
+                        account_ids: spendingScope.queryIds,
                       })}
                     >
                       <div className="flex items-center gap-3">
@@ -1292,6 +1302,7 @@ export default function DashboardPage() {
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="text-base font-bold text-foreground">{t('dashboard.balanceFlow')}</p>
+                  <AccountScopeSelector scope={balanceFlowScope} align="start" />
                   <Popover open={comparisonPickerOpen} onOpenChange={setComparisonPickerOpen}>
                     <PopoverTrigger asChild>
                       <Button
@@ -1387,7 +1398,9 @@ export default function DashboardPage() {
             </div>
           </div>
           <div className="px-1 pb-4 flex-1 min-h-0">
-            {balanceHistoryLoading ? (
+            {showsScopeEmpty(balanceFlowScope) ? (
+              <AccountScopeEmpty scope={balanceFlowScope} />
+            ) : balanceHistoryLoading || !balanceFlowScope.ready ? (
               <Skeleton className="h-full w-full" />
             ) : cumulativeData.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
@@ -1413,6 +1426,7 @@ export default function DashboardPage() {
                         title: t('dashboard.drillDownDay', { date: new Date(dateStr + 'T00:00:00').toLocaleDateString(dateLocale) }),
                         from: dateStr,
                         to: dateStr,
+                        account_ids: balanceFlowScope.queryIds,
                       })
                     }
                   }}
