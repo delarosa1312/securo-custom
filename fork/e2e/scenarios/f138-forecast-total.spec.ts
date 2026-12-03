@@ -47,7 +47,7 @@ test('#138: a given total caps the forecast; no total projects every parcel left
   const viaMcp = (await mcp.call('get_cashflow_forecast', { horizon_days: 365, include_discretionary: false, explain: true })) as Forecast
   saveEvidence('01-forecast.json', { rest: events(viaRest, 'F-138'), mcp: events(viaMcp, 'F-138') })
   for (const forecast of [viaRest, viaMcp]) {
-    expect(events(forecast, 'F-138 Capped')).toEqual(['-25.00 Synthetic F-138 Capped'])  // 175 total, 150 paid: 25 left
+    expect(events(forecast, 'F-138 Capped')).toEqual(['-25.00 Synthetic F-138 Capped PARC 03/10'])  // 175 total, 150 paid: 25 left
     expect(events(forecast, 'F-138 Plain')).toHaveLength(7)  // no total: every parcel left, as before
   }
 })
