@@ -1090,3 +1090,26 @@ keeps its own. The posted/pending status is a footer switch (a date after today 
 reconciled, scheduled and projected stay derived. One Repeat control: Once, Every N periods (the #88 interval) or
 Installments; provisions stay on the Recurring page. Closing with changes asks first, and an amount error shows
 after the field is left, not while typing.
+
+## D-044 The forecast projects a given purchase total minus what is paid (2026-12-03, #138)
+
+Context: #121 stored the purchase total the user gave, but the forecast used it only to stop a purchase that was paid
+up (D-042). A detected pattern still projected `count - number` parcels at its typical amount and pending parcel rows
+their own amounts, so a total of 160 paid as 40, 40 and 80 could still project a fourth parcel. Matheus chose option A
+on the PR 126 review.
+
+Decision: when a recognized series has a given total, what the forecast projects for it is at most the total less
+what is paid, never negative, all in the series' own currency.
+- Paid is the posted parcels dated today or earlier. A parcel imported as posted but dated later is still to come:
+  its row projects it and it is not paid yet.
+- Rows still to come (pending parcels of any date, later-dated posted ones) draw on the remainder in parcel order; the
+  last one takes the rest and later ones project nothing. A row a card or provider account leaves out of the forecast
+  still draws on it (the debt is owed). A paid-up purchase projects 0 (A: 160 as 40, 40, 80; B: 80 as 20 and 60).
+- A detected pattern projects what is left after those rows: its typical amount until that runs out, the last parcel
+  taking the rest (total 275, three of 50 paid: 50, 50, 25). The remainder is converted to the forecast's currency
+  with today's rate and compared with the amount the pattern projects, so the detector's average does not matter.
+- Nothing is invented: a total larger than the parcels cover does not raise a parcel above its own amount.
+- Without a given total, and for series not recognized here, the forecast is exactly as before. The predictive
+  forecast, REST and MCP (including `explain`) share the code, so they agree.
+- Not changed: other readers of pending rows (the budget forecast, the dashboard and Cash Flow lists) still show the
+  stale pending parcels; the settlement flow offers to cancel them (D-042).
