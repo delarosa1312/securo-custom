@@ -30,8 +30,8 @@ STATES: tuple[str, ...] = LedgerState.__args__  # type: ignore[attr-defined]
 
 
 class LedgerFigures(BaseModel):
-    """One column of the summary. ``opening + income - expense + transfers_in - transfers_out + other
-    + adjustment = closing`` to the cent."""
+    """One column of the summary. ``opening + income - expense + transfers_in - transfers_out
+    + transfers_internal + other + adjustment = closing`` to the cent."""
 
     opening: Decimal
     income: Decimal

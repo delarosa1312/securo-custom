@@ -8,9 +8,13 @@ export const ledgerApi = {
     const { data } = await api.get('/transactions/ledger', { params, paramsSerializer: { indexes: null } })
     return data
   },
-  /** "Confirm" (D-036): the row becomes posted on the day it was paid; the amount and the rest stay. */
-  confirm: async (id: string, paidOn: string): Promise<Transaction> => {
+  /**
+   * "Confirm" (D-036): the row becomes posted on the day it was paid; the amount and the rest stay. The update
+   * moves a transfer's other leg to the same day but not its status, so that leg is posted too, as post-today does.
+   */
+  confirm: async (id: string, paidOn: string, pairId?: string | null): Promise<Transaction> => {
     const { data } = await api.patch(`/transactions/${id}`, { status: 'posted', date: paidOn })
+    if (pairId) await api.patch(`/transactions/${pairId}`, { status: 'posted' })
     return data
   },
 }

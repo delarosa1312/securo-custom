@@ -88,7 +88,27 @@ describe('LedgerScreen', () => {
     await user.click(await screen.findByTestId('ledger-menu-confirm'))
     expect(await screen.findByTestId('ledger-confirm-expected')).toHaveTextContent('Dec 10, 2026')
     await user.click(screen.getByTestId('ledger-confirm-submit'))
-    await waitFor(() => expect(ledger.confirm).toHaveBeenCalledWith('tx-1', '2026-11-20'))
+    await waitFor(() => expect(ledger.confirm).toHaveBeenCalledWith('tx-1', '2026-11-20', undefined))
+  })
+
+  it('confirms both legs of a pending transfer', async () => {
+    ledger.confirm.mockResolvedValue({})
+    ledger.get.mockResolvedValue({
+      ...response,
+      rows: [row({ key: 't', description: 'Synthetic move', transaction_id: 'tx-9', counterpart: { account_id: 'acc-2', account_name: 'Synthetic Savings' }, direction: 'out', transaction: { id: 'tx-9', status: 'pending', date: '2026-12-10', transfer_pair_id: 'tx-10' } as LedgerRow['transaction'] })],
+    })
+    const { user } = render()
+    const rows = await screen.findAllByTestId('ledger-row')
+    await user.click(within(rows[0]).getByTestId('ledger-row-menu'))
+    await user.click(await screen.findByTestId('ledger-menu-confirm'))
+    await user.click(await screen.findByTestId('ledger-confirm-submit'))
+    await waitFor(() => expect(ledger.confirm).toHaveBeenCalledWith('tx-9', '2026-11-20', 'tx-10'))
+  })
+
+  it('says why when the server refuses the range', async () => {
+    ledger.get.mockRejectedValue({ isAxiosError: true, response: { status: 422, data: { detail: 'The range can cover at most 731 days' } } })
+    render()
+    expect(await screen.findByTestId('ledger-error')).toHaveTextContent('731 days')
   })
 
   it('stacks rows on a phone and keeps the running balance', async () => {
@@ -114,6 +134,8 @@ describe('row actions', () => {
     const pending = row({ transaction: { id: 't', status: 'pending' } as LedgerRow['transaction'] })
     expect(actionsFor(pending, true)).toEqual(['confirm', 'open', 'refund', 'delete'])
     expect(actionsFor(pending, false)).toEqual(['open'])
+    const bankPending = row({ transaction: { id: 't', status: 'pending', source: 'sync' } as LedgerRow['transaction'] })
+    expect(actionsFor(bankPending, true)).not.toContain('confirm')
     expect(actionsFor(row({ kind: 'occurrence', state: 'projected_recurring' }), false)).toEqual([])
     expect(actionsFor(row({ kind: 'adjustment', state: 'adjustment' }), true)).toEqual([])
   })

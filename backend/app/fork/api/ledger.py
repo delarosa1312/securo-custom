@@ -103,22 +103,25 @@ async def read_ledger(
     session: AsyncSession = Depends(get_async_session),
 ):
     from app.api.transactions import _attach_transfer_counterparts, _read_all_in_viewer_currency
+    from app.services.fx_rate_service import stored_rates_only
 
-    try:
-        filters = filters_from(
-            q=q, category_ids=category_ids, tags=tags, payee_id=payee_id, status=status, type=type,
-            states=states, recurring=recurring, installments=installments, transfers=transfers,
-            min_amount=min_amount, max_amount=max_amount,
-        )
-        ledger = await service.build_ledger(
-            session, ctx.workspace.id, ctx.user.primary_currency, start=from_date, end=to_date,
-            account_ids=account_ids, filters=filters, order=order, cursor=cursor, limit=limit,
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    real = [e.transaction for e in ledger.rows if e.transaction is not None]
-    reads = await _read_all_in_viewer_currency(session, ctx.user.primary_currency, real)
-    await _attach_transfer_counterparts(session, ctx.workspace.id, reads)
+    # D-036: viewing never writes; converting with stored rates keeps a rate fetch (and its commit) out.
+    with stored_rates_only():
+        try:
+            filters = filters_from(
+                q=q, category_ids=category_ids, tags=tags, payee_id=payee_id, status=status, type=type,
+                states=states, recurring=recurring, installments=installments, transfers=transfers,
+                min_amount=min_amount, max_amount=max_amount,
+            )
+            ledger = await service.build_ledger(
+                session, ctx.workspace.id, ctx.user.primary_currency, start=from_date, end=to_date,
+                account_ids=account_ids, filters=filters, order=order, cursor=cursor, limit=limit,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        real = [e.transaction for e in ledger.rows if e.transaction is not None]
+        reads = await _read_all_in_viewer_currency(session, ctx.user.primary_currency, real)
+        await _attach_transfer_counterparts(session, ctx.workspace.id, reads)
     by_id = {r.id: r for r in reads}
     rows = [row_out(e, by_id.get(e.transaction_id) if e.transaction_id else None) for e in ledger.rows]
     return response_out(ledger, rows)

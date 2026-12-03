@@ -303,6 +303,20 @@ async def test_split_row_and_excluded_row(session, test_user, test_workspace, to
     assert _adds_up(p)
 
 
+@pytest.mark.asyncio
+async def test_split_line_in_an_ignored_category_is_other(session, test_user, test_workspace, today):
+    checking = await _opened(session, test_user, test_workspace, "Synthetic Checking", "1000")
+    food = await data.category(session, test_user, test_workspace, "Synthetic Groceries")
+    hidden = await data.category(session, test_user, test_workspace, "Synthetic Hidden", is_ignored=True)
+    await data.split_txn(session, test_user, test_workspace, checking, date(2026, 11, 9), [(food, "60"), (hidden, "40")])
+    await session.commit()
+
+    ledger = await _ledger(session, test_workspace, span=NOV)
+    p = ledger.projected
+    assert (p["expense"], p["other"]) == (D("60"), D("-40"))
+    assert _adds_up(p)
+
+
 # --- order, paging, filters (scenario G) --------------------------------------------------------
 
 
@@ -410,6 +424,45 @@ async def test_bad_ranges_are_refused(client, auth_headers, today):
                    {"from": "2026-12-01", "to": "2026-12-31", "states": ["nope"]},
                    {"from": "2026-12-01", "to": "2026-12-31", "cursor": "garbage"}):
         assert (await client.get(URL, params=params, headers=auth_headers)).status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_mcp_refuses_an_unknown_order(session, test_user, test_workspace, today):
+    out = await mcp_get_ledger(
+        session=session, ctx=CallContext(user_id=test_user.id, workspace_id=test_workspace.id),
+        **{"from": "2026-12-01", "to": "2026-12-31", "order": "sideways"},
+    )
+    assert out == {"error": "order must be asc or desc"}
+
+
+@pytest.mark.asyncio
+async def test_viewing_a_foreign_account_fetches_no_rate(client, auth_headers, session, test_user, test_workspace, today, monkeypatch):
+    from app.models.fx_rate import FxRate
+    from app.services import fx_rate_service
+
+    calls = []
+
+    async def no_fetch(*args, **kwargs):
+        calls.append(args)
+        raise AssertionError("a read fetched a rate")
+
+    monkeypatch.setattr(fx_rate_service, "sync_rates", no_fetch)
+    usd = await data.account(session, test_user, test_workspace, "Synthetic Dollars", currency="USD")
+    await data.txn(session, test_user, test_workspace, usd, "100", date(2026, 11, 3))
+    await data.txn(session, test_user, test_workspace, usd, "40", date(2026, 12, 3), status="pending")
+    await data.usd_rate(session, rate="5", when=date(2026, 10, 1))
+    await session.commit()
+    rates = await session.scalar(select(func.count()).select_from(FxRate))
+
+    response = await client.get(URL, params={"from": "2026-11-01", "to": "2026-12-31"}, headers=auth_headers)
+    assert response.status_code == 200, response.text
+    mcp = await mcp_get_ledger(
+        session=session, ctx=CallContext(user_id=test_user.id, workspace_id=test_workspace.id),
+        **{"from": "2026-11-01", "to": "2026-12-31"},
+    )
+    assert "error" not in mcp
+    assert calls == []
+    assert await session.scalar(select(func.count()).select_from(FxRate)) == rates
 
 
 @pytest.mark.asyncio

@@ -31,6 +31,7 @@ class Part:
     category_id: Optional[uuid.UUID]
     weight: Decimal
     transfer_like: bool = False
+    ignored: bool = False  # a line in an ignored category: its share moves the balance under "other"
 
 
 @dataclass
@@ -215,7 +216,9 @@ def figures(entries: Iterable[Entry], opening: Decimal, *, confirmed: bool) -> d
             out["other"] += effect
         else:
             for part, share in _split(effect, entry.parts):
-                if part.transfer_like:
+                if part.ignored:
+                    out["other"] += share
+                elif part.transfer_like:
                     if share > 0:
                         out["transfers_in"] += share
                     else:

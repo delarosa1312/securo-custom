@@ -29,7 +29,7 @@ from app.fork import fx_projection_hooks as fork_fx
 from app.fork import ledger_calc as calc
 from app.fork import projection_consistency as fork_projection
 from app.fork import recurring_lifecycle as lifecycle
-from app.fork.recurring_transfers import is_transfer_schedule
+from app.fork.recurring_transfers import expand_legs, is_transfer_schedule
 from app.models.account import Account
 from app.models.recurring_transaction import RecurringTransaction
 from app.models.transaction import Transaction
@@ -87,9 +87,11 @@ async def _signed(session, tx: Transaction, primary: str) -> Decimal:
 def _parts_of_row(tx: Transaction) -> list[calc.Part]:
     if tx.has_category_lines and tx.category_lines:
         return [
-            calc.Part(line.category_id, Decimal(str(line.amount)), bool(line.category and line.category.treat_as_transfer))
+            calc.Part(
+                line.category_id, Decimal(str(line.amount)), bool(line.category and line.category.treat_as_transfer),
+                ignored=bool(line.category and line.category.is_ignored),
+            )
             for line in tx.category_lines
-            if not (line.category and line.category.is_ignored)
         ]
     return [calc.Part(tx.category_id, Decimal(1), bool(tx.category and tx.category.treat_as_transfer))]
 
@@ -97,9 +99,11 @@ def _parts_of_row(tx: Transaction) -> list[calc.Part]:
 def _parts_of_rule(rec: RecurringTransaction) -> list[calc.Part]:
     if rec.has_category_lines and rec.category_lines:
         return [
-            calc.Part(line.category_id, Decimal(str(line.amount)), bool(line.category and line.category.treat_as_transfer))
+            calc.Part(
+                line.category_id, Decimal(str(line.amount)), bool(line.category and line.category.treat_as_transfer),
+                ignored=bool(line.category and line.category.is_ignored),
+            )
             for line in rec.category_lines
-            if not (line.category and line.category.is_ignored)
         ]
     return [calc.Part(rec.category_id, Decimal(1), bool(rec.category and rec.category.treat_as_transfer))]
 
@@ -263,13 +267,6 @@ def _occurrence_entry(
     )
 
 
-async def _in_primary(rates, amount: Decimal, currency: str, primary: str) -> Decimal:
-    if fork_fx.code(currency) == fork_fx.code(primary):
-        return amount
-    rate = await rates.known(currency, primary)
-    return (amount * rate).quantize(calc.CENT) if rate is not None else amount
-
-
 async def _virtual_entries(
     session, workspace_id, seed, scope: dict, all_accounts: dict, *, start, end, today, primary,
 ) -> list[calc.Entry]:
@@ -302,36 +299,36 @@ async def _virtual_entries(
             effect=ZERO if item.is_ignored else effect, amount_primary=abs(effect),
         ))
 
-    def legs(rec: RecurringTransaction):
-        """``(account, type, amount, currency)`` of each leg on a selected account."""
-        if is_transfer_schedule(rec):
-            dest = all_accounts.get(rec.destination_account_id)
-            received = rec.destination_amount if rec.destination_amount is not None else rec.amount
-            pairs = [(rec.account_id, "debit", rec.amount, rec.currency),
-                     (rec.destination_account_id, "credit", received, dest.currency if dest else rec.currency)]
-        else:
-            pairs = [(rec.account_id, rec.type, rec.amount, rec.currency)]
-        return [p for p in pairs if p[0] in scope]
+    async def legs(rec: RecurringTransaction):
+        """``(account, type, amount, currency, amount in primary)`` of each leg on a selected account, converted
+        as the calendar converts that leg (its saved conversion when no rate is stored)."""
+        from app.services.transaction_calendar_service import _positive_primary_amount
+
+        out = []
+        for leg in await expand_legs(session, [rec], list(scope)):
+            in_primary = await _positive_primary_amount(
+                session, Decimal(str(leg.amount)), leg.currency, primary,
+                await fork_fx.rule_stamp(session, leg, primary, rates),
+            )
+            out.append((leg.account_id, leg.type, abs(Decimal(str(leg.amount))), leg.currency,
+                        calc.money(Decimal(str(in_primary)))))
+        return out
 
     for rec_id, dates in skipped.items():
         rec = schedules.get(rec_id)
         if rec is None or rec.deleted_at is not None:
             continue
         for day in sorted(dates):
-            for account_id, type_, amount, currency in legs(rec):
-                amount = abs(Decimal(str(amount)))
+            for account_id, type_, amount, currency, in_primary in await legs(rec):
                 out.append(_occurrence_entry(
                     rec, all_accounts, day=day, account_id=account_id, type_=type_, amount=amount,
-                    currency=currency, state="skipped", effect=ZERO,
-                    amount_primary=await _in_primary(rates, amount, currency, primary),
+                    currency=currency, state="skipped", effect=ZERO, amount_primary=in_primary,
                 ))
     # Q52 (#95): an overdue occurrence moves the balance tomorrow, like an overdue pending row, so it sits
     # there with its due date; a range without tomorrow lists it on its due date, moving nothing in it.
     for item in overdue:
         rec = schedules.get(item.schedule.id, item.schedule)
-        for account_id, type_, amount, currency in legs(rec):
-            amount = abs(Decimal(str(amount)))
-            in_primary = await _in_primary(rates, amount, currency, primary)
+        for account_id, type_, amount, currency, in_primary in await legs(rec):
             signed = in_primary if type_ == "credit" else -in_primary
             out.append(_occurrence_entry(
                 rec, all_accounts, day=tomorrow if moves_in_range else item.date, account_id=account_id,
@@ -429,6 +426,8 @@ async def build_ledger(
     limit: int = 200,
     with_accounts: bool = True,
 ) -> Ledger:
+    if order not in ("asc", "desc"):
+        raise LedgerRangeError("order must be asc or desc")
     if start > end:
         raise LedgerRangeError("The start date must be on or before the end date")
     if (end - start).days + 1 > MAX_DAYS:

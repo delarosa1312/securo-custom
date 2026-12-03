@@ -100,7 +100,7 @@ export function useLedgerActions({ canWrite, today, page }: { canWrite: boolean;
     else if (action === 'changeFrom' || action === 'end') {
       const rt = schedule(row)
       if (!rt) return
-      // "From here": the change and the end start at this occurrence unless the user picks another date.
+      // "Change from here" starts at this occurrence; End keeps its own form's default date.
       const here = { ...rt, next_occurrence: row.nominal_date ?? rt.next_occurrence } as LifecycleRecurring
       if (action === 'changeFrom') setChanging(here)
       else lifecycle.handle(here, 'end')

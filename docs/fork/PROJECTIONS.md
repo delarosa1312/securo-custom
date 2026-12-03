@@ -268,7 +268,7 @@ that day (`test_ledger.py` checks every day).
   counts each part in its category.
 - **Transfers**: a leg whose other account is also selected is internal (net zero, shown only when not zero);
   otherwise in or out. Rules treated as transfers count as transfers. **Other**: rows kept out of P&L and opening
-  balance rows.
+  balance rows, and split lines in an ignored category (the row moves the balance; the line is no spending).
 - **Rows dated today or earlier that are not in the balance yet** (overdue pending rows, and occurrences that are
   not rows, Q52) sit on tomorrow, where they move the balance, and show their due date; when tomorrow is outside
   the range they are listed on their due date and move nothing in it ("counts from" names the day).
@@ -282,7 +282,7 @@ Kept differences:
 
 - **Per-account balances** in the summary leave out open invoices (a claim has no account until paid) and
   adjustment rows; the invoices show as their own line, with all accounts only.
-- Viewing writes nothing (no generation, no rate fetch: today's stored rates, as the calendar).
+- Viewing writes nothing: no generation and no rate fetch. It converts with stored rates only (`stored_rates_only`), so on a day no view or sync has stored today's rate yet it uses the closest stored one, where the calendar may fetch today's first.
 
 Code: `app/fork/ledger.py` (rows and truth), `app/fork/ledger_calc.py` (walk, figures, filters, pages),
 `app/fork/ledger_schemas.py`, `app/fork/api/ledger.py`, `mcp_server/tools/fork_ledger.py`.

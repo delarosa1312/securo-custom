@@ -89,11 +89,14 @@ async def get_ledger(
         if start is None or end is None:
             return {"error": "from and to are required"}
         filters = filters_from(category_ids=_uuids(category_ids, "category_ids"), **kwargs)
-        ledger = await service.build_ledger(
-            session, ws_id, user.primary_currency, start=start, end=end,
-            account_ids=_uuids(account_ids, "account_ids"), filters=filters, order=order, cursor=cursor,
-            limit=limit,
-        )
+        from app.services.fx_rate_service import stored_rates_only
+
+        with stored_rates_only():  # D-036: a read never fetches a rate
+            ledger = await service.build_ledger(
+                session, ws_id, user.primary_currency, start=start, end=end,
+                account_ids=_uuids(account_ids, "account_ids"), filters=filters, order=order, cursor=cursor,
+                limit=limit,
+            )
     except (ValueError, TypeError) as exc:
         return {"error": str(exc)}
     return response_out(ledger, [row_out(e) for e in ledger.rows]).model_dump(mode="json")

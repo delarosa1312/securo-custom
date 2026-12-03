@@ -83,7 +83,7 @@ function ConfirmPaidForm({ row, today, onClose }: { row: LedgerRow; today: strin
   const [paidOn, setPaidOn] = useState(today)
   const expected = row.due_date ?? row.transaction?.date ?? row.date
   const confirm = useMutation({
-    mutationFn: () => ledgerApi.confirm(row.transaction_id ?? '', paidOn),
+    mutationFn: () => ledgerApi.confirm(row.transaction_id ?? '', paidOn, row.transaction?.transfer_pair_id),
     onSuccess: () => {
       refresh()
       toast.success(t('fork.ledger.confirm.done'))

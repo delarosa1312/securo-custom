@@ -1,3 +1,5 @@
+import { shouldShowPendingBadge } from '@/lib/transaction-status'
+
 import type { LedgerRow } from './types'
 
 export type LedgerAction =
@@ -8,7 +10,8 @@ export type LedgerAction =
 export function actionsFor(row: LedgerRow, canWrite: boolean): LedgerAction[] {
   if (row.kind === 'transaction') {
     const out: LedgerAction[] = []
-    if (canWrite && row.transaction?.status === 'pending') out.push('confirm')
+    // A bank's own pending row follows the bank, as the list's post-today does.
+    if (canWrite && row.transaction && shouldShowPendingBadge(row.transaction)) out.push('confirm')
     out.push((row.total_installments ?? 0) > 1 ? 'installments' : 'open')
     if (row.counterpart) out.push('counterpart')
     if (canWrite && row.type === 'debit' && !row.counterpart) out.push('refund')

@@ -10,6 +10,7 @@ import { useDateLocale, useDisplayLocale } from '@/hooks/use-display-locale'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { usePrivacyMode } from '@/hooks/use-privacy-mode'
 import { formatCurrency, ltrAmount } from '@/lib/format'
+import { extractApiError } from '@/lib/api-errors'
 import { cn } from '@/lib/utils'
 import { showDate } from '@/fork/recurring-lifecycle/format'
 
@@ -61,10 +62,14 @@ export function LedgerScreen({ from, to, accountIds, filters, canWrite, page }: 
 
   return (
     <div className="grid gap-3 px-4 sm:px-5" data-testid="ledger-view">
-      {first ? <LedgerSummary data={first} /> : <Skeleton className="h-40 w-full rounded-xl" />}
+      {first ? <LedgerSummary data={first} /> : !query.isError && <Skeleton className="h-40 w-full rounded-xl" />}
       <LedgerOptionsBar options={options} onChange={setOptions} hidden={first?.hidden_rows ?? 0} />
       <div className="overflow-hidden rounded-xl border bg-card">
-        {query.isLoading || !first ? (
+        {query.isError && !first ? (
+          <p className="p-4 text-sm text-destructive" role="alert" data-testid="ledger-error">
+            {extractApiError(query.error, t('common.error'))}
+          </p>
+        ) : query.isLoading || !first ? (
           <div className="grid gap-2 p-4">
             {[0, 1, 2, 3].map((n) => <Skeleton key={n} className="h-8 w-full" />)}
           </div>
