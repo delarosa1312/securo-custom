@@ -550,9 +550,12 @@ commitment from an inference. Example (synthetic): checking 1,000, 4 x 100 paid 
 - **Detected patterns stay in by default** (upstream; coordinator decision B2). `include_detected=false` leaves them
   out and nothing else changes.
 - **`explain=true`** adds a source to each event (`event_sources` beside `events`; `detected_installment` for a
-  parcel inferred from history) and totals per source (the burn as `estimate`). Without either parameter the body is upstream's. The overdue unrecorded occurrences (count,
-  amounts, oldest date; reported, never counted, Q12) join it in a follow-up on this issue through #85's
-  `overdue_occurrences.summarize_listed`, so the Cash Flow and the forecast report them with one helper.
+  parcel inferred from history) and totals per source (the burn as `estimate`). Without either parameter the body is upstream's. With it, `commitments.overdue` reports the
+  overdue unrecorded occurrences (count, outflow, inflow, transfer, oldest date; None when there are none) on the
+  accounts the forecast follows, through #85's `overdue_occurrences.summarize`, so the Cash Flow and the forecast
+  report them with one helper. Reported, never counted (Q12). Difference kept: the helper does not apply the
+  forecast's own rule filters (a card credit, an ignored category), so such an occurrence is reported although its
+  later occurrences would not count; the field is informational.
 - **Horizon up to 730 days** (24 months) in REST and MCP, and in the predictive explanation of the estimate.
 - **A standalone transfer between two included accounts** whose legs cancel on the same day adds nothing to gross
   inflow and outflow, as a recurring transfer between them already did. Its legs still stand for a detected

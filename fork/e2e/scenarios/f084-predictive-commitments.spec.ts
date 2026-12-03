@@ -13,6 +13,7 @@ type Forecast = {
   daily_trajectory: Point[]
   commitments?: {
     include_detected: boolean
+    overdue: { count: number; outflow: string; oldest_date: string } | null
     by_source: { source: string; count: number; inflow: string; outflow: string }[]
   }
 }
@@ -109,6 +110,12 @@ test('#84 predictive forecast: installments, include_detected, sources, 730 days
   const rent = named(explained, RENT)
   expect(rent.length).toBeGreaterThan(0)
   expect(rent.every((x) => x.source === 'schedule' && x.date > today)).toBe(true)
+  // ...and is reported as overdue, at least this month's 120.00 since the 1st, in no figure.
+  const overdue = explained.commitments!.overdue!
+  expect(overdue.count).toBeGreaterThanOrEqual(1)
+  expect(cents(overdue.outflow)).toBeGreaterThanOrEqual(12000)
+  expect(overdue.oldest_date <= monthsAgo(0, 1)).toBe(true)
+  expect(plain.commitments).toBeUndefined()
 
   // 5. 24 months through REST; 731 days refused.
   const long = await rest<Forecast>(token, 'GET', '/api/forecast/cashflow?horizon_days=730&include_discretionary=false')
@@ -132,4 +139,5 @@ test('#84 predictive forecast: installments, include_detected, sources, 730 days
   expect(named(viaMcp, PARCEL)).toEqual([])
   expect(named(viaMcp, RENT).length).toBeGreaterThanOrEqual(23)
   expect(named(viaMcp, RENT).every((x) => x.source === 'schedule' && x.date > today)).toBe(true)
+  expect(viaMcp.commitments!.overdue!.count).toBe(overdue.count)
 })
