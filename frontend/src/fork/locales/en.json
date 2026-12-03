@@ -513,6 +513,15 @@
     "accounts": "Accounts",
     "noAccounts": "No accounts to choose.",
     "reset": "Reset",
+    "projectedShort": "proj.",
+    "line": {
+      "text": "Showing {{what}} ({{source}})",
+      "view": "this view's selection",
+      "collection": "this view's selection, within the Collection {{name}}",
+      "viewOverrides": "this view's selection, instead of the Collection {{name}}",
+      "url": "account filter from the link or filter bar",
+      "filtered": "{{count}} accounts"
+    },
     "saveFailed": "Could not save the account selection",
     "emptyText": "No accounts selected, so there is nothing to show.",
     "summary": {
@@ -523,6 +532,10 @@
     }
   },
   "ledger": {
+    "context": {
+      "title": "Financial context of the selected accounts",
+      "legend": "Confirmed is what is posted. Projected adds pending items, recurring occurrences and provisions. Figures follow the selected accounts and the period, never the filters."
+    },
     "summary": {
       "title": "Summary",
       "confirmed": "Confirmed",
@@ -536,8 +549,8 @@
       "opening": "Opening balance",
       "income": "Income",
       "expense": "Expenses",
-      "transfers_in": "Transfers in",
-      "transfers_out": "Transfers out",
+      "transfers_in": "Transfers in from outside the selection",
+      "transfers_out": "Transfers out to outside the selection",
       "transfers_internal": "Transfers between selected accounts",
       "other": "Kept out of reports",
       "adjustment": "Exchange-rate and bank adjustment",

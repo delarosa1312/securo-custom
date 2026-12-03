@@ -33,6 +33,13 @@ vi.mock('@/fork/cash-flow-budget/api', () => budgets)
 vi.mock('@/fork/discretionary-estimate/api', () => estimate)
 vi.mock('@/hooks/use-display-locale', () => ({ useDisplayLocale: () => 'en-US', useDateLocale: () => 'en-US' }))
 vi.mock('@/contexts/auth-context', () => ({ useAuth: () => ({ user: { preferences: { currency_display: 'USD' } } }) }))
+vi.mock('@/fork/account-scope', () => ({
+  VIEW_IDS: { reportsCashFlow: 'reports:cash-flow' },
+  useAccountScope: () => ({ ready: true, isNone: false, queryIds: undefined, accountIds: null, queryKey: ['account-scope'], mode: 'all' }),
+  AccountScopeSelector: () => null,
+}))
+vi.mock('@/fork/account-scope/effective-scope-line', () => ({ EffectiveScopeLine: () => null }))
+
 vi.mock('@/contexts/collection-filter-context', () => ({
   useCollectionFilter: () => ({ activeAccountIds: null, activeWalletIds: null }),
 }))

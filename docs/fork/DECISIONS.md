@@ -948,3 +948,25 @@ transfer form saves through `transactions.createTransfer`, as the Transactions p
 transaction's type and the dialog still lets it change. The palette asks for the dialog with a DOM event, so no page
 needs a `?new=1` reader. The button sits under dialogs and fixed bottom bars (z-30) and the page content has
 bottom padding, so footers stay reachable. The sidebar "+" stays and opens the same dialog.
+
+## D-040 Account selection in the page and one financial context (2026-12-03, #118)
+
+- **Inline selector**: the same selection and the same saved scopes as D-035, drawn in the page (a checkbox per account,
+  unticked accounts stay listed, All / Available / None, Collections as presets, balances beside each account: confirmed
+  and projected at the end of the range). The popover stays the default for widgets; Transactions (List and Ledger) and
+  Cash Flow use `variant="inline"`. The Dashboard balances widget keeps its popover until lane C adopts the variant.
+- **One sentence**: "Showing X (source)", the source being this view's selection, the view's selection inside or instead
+  of the Collection chosen at the top, or an account filter from the link or filter bar.
+- **Context panel**: a collapsible section above List and Calendar fed by `GET /api/transactions/ledger` with `limit=1`,
+  the same server figures as Ledger mode (the Ledger keeps its own always-open summary). It asks only while open, never
+  sends the page's visibility filters, and says so: balances follow the accounts and the period, not the filters. Open or
+  closed is remembered on the device.
+- **Scopes**: Ledger keeps its own scope (`ledger`, default available) and List its own (`transactions`, default all):
+  merging them would change what people already see, so it is left as is. The Calendar stays one account (the filter
+  bar), since its day balances are per account; its panel follows the page's filter or the Collection.
+- **Cash Flow**: the report endpoints already take account ids (also with estimate and budgets), so the tab got its own
+  saved scope (`reports:cash-flow`); other report tabs keep the Collection.
+- **Last mode**: `securo.transactions.view` in localStorage (device-local, like the page size); a link's `view` wins.
+- **Reconciliation**: `test_cross_view_reconciliation.py`: ledger closing = month flow = calendar = Cash Flow report
+  for the same scope and month on every F-006 component (the Cash Flow bill-date rows excepted as in
+  PROJECTIONS.md). Viewing writes nothing (`test_viewing_future_months_writes_nothing`, REST GET).
