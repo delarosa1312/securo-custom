@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
@@ -20,6 +20,7 @@ import type { Account } from '@/types'
 
 import { ledgerApi } from './api'
 import type { LedgerFigures, LedgerResponse } from './types'
+import { hiddenResult, visibleResult } from './visible-result'
 
 const OPEN_KEY = 'securo.transactions.contextOpen'
 
@@ -172,25 +173,30 @@ function AccountsTable({
           const checked = selected ? selected.has(account.id) : true
           const row = figures.get(account.id)
           return (
-            <tr key={account.id} className={cn(!checked && 'text-muted-foreground')} data-testid="context-account-row">
-              <td className="w-1/2 max-w-0 py-1 pr-2">
-                <label className={cn('flex min-w-0 items-center gap-1.5', listed && 'cursor-pointer')}>
-                  {listed && (
-                    <input
-                      type="checkbox"
-                      className="size-3.5 shrink-0 accent-primary"
-                      checked={checked}
-                      disabled={!scope.ready || !scope.canSave}
-                      onChange={() => scope.toggle(account.id)}
-                    />
-                  )}
-                  <AccountIcon account={account} size="xs" />
-                  <span className="truncate">{getAccountName(account)}</span>
-                </label>
-              </td>
-              <td className="py-1 text-right tabular-nums">{row ? money(row.confirmed) : ''}</td>
-              <td className="py-1 text-right tabular-nums">{row ? money(row.closing_projected) : ''}</td>
-            </tr>
+            <Fragment key={account.id}>
+              <tr className={cn(!checked && 'text-muted-foreground')} data-testid="context-account-row">
+                <td colSpan={3} className="pt-1.5" title={getAccountName(account)}>
+                  <label className={cn('flex min-w-0 items-center gap-1.5', listed && 'cursor-pointer')}>
+                    {listed && (
+                      <input
+                        type="checkbox"
+                        className="size-3.5 shrink-0 accent-primary"
+                        checked={checked}
+                        disabled={!scope.ready || !scope.canSave}
+                        onChange={() => scope.toggle(account.id)}
+                      />
+                    )}
+                    <AccountIcon account={account} size="xs" />
+                    <span className="truncate">{getAccountName(account)}</span>
+                  </label>
+                </td>
+              </tr>
+              <tr className={cn(!checked && 'text-muted-foreground')}>
+                <td aria-hidden="true"></td>
+                <td className="whitespace-nowrap pb-1 pl-3 text-right tabular-nums">{row ? money(row.confirmed) : ''}</td>
+                <td className="whitespace-nowrap pb-1 pl-3 text-right tabular-nums">{row ? money(row.closing_projected) : ''}</td>
+              </tr>
+            </Fragment>
           )
         })}
       </tbody>
@@ -198,8 +204,8 @@ function AccountsTable({
         <tfoot>
           <tr className="border-t font-semibold" data-testid="context-total">
             <td className="py-1.5">{t('fork.ledger.context.total')}</td>
-            <td className="py-1.5 text-right tabular-nums">{money(data.confirmed.closing)}</td>
-            <td className="py-1.5 text-right tabular-nums">{money(data.projected.closing)}</td>
+            <td className="whitespace-nowrap py-1.5 pl-3 text-right tabular-nums">{money(data.confirmed.closing)}</td>
+            <td className="whitespace-nowrap py-1.5 pl-3 text-right tabular-nums">{money(data.projected.closing)}</td>
           </tr>
         </tfoot>
       )}
@@ -227,11 +233,14 @@ function Results({ data }: { data: LedgerResponse }) {
   const { t } = useTranslation()
   const [details, setDetails] = useState(false)
   const money = useMoney(data.currency)
-  const line = (key: keyof LedgerFigures, label: string, strong?: boolean, signed = false) => (
+  // The visible Result is the shown lines only; the rest of the server's net is a labelled line under Details.
+  const value = (side: 'confirmed' | 'projected', key: keyof LedgerFigures | 'rest') =>
+    key === 'rest' ? hiddenResult(data[side]) : key === 'net' ? visibleResult(data[side]) : data[side][key]
+  const line = (key: keyof LedgerFigures | 'rest', label: string, strong?: boolean, signed = false) => (
     <tr key={key} className={cn(strong && 'border-t font-semibold')} data-testid={`ledger-figure-${key}`}>
       <td className={cn('py-1 pr-2', !strong && 'ps-3')}>{t(`fork.ledger.context.${label}`)}</td>
-      <td className="py-1 text-right tabular-nums">{money(data.confirmed[key], signed || key === 'net')}</td>
-      <td className="py-1 text-right tabular-nums">{money(data.projected[key], signed || key === 'net')}</td>
+      <td className="whitespace-nowrap py-1 pl-3 text-right tabular-nums">{money(value('confirmed', key), signed || key === 'net')}</td>
+      <td className="whitespace-nowrap py-1 pl-3 text-right tabular-nums">{money(value('projected', key), signed || key === 'net')}</td>
     </tr>
   )
   const detailVisible = DETAIL_LINES.filter(
@@ -253,6 +262,7 @@ function Results({ data }: { data: LedgerResponse }) {
           <tr><td colSpan={3} className="pt-1 font-medium">{t('fork.ledger.context.expenses')}</td></tr>
           {RESULT_LINES.filter((l) => l.group === 'expense').map((l) => line(l.key, l.label))}
           {line('net', 'result', true)}
+          {details && line('rest', 'rest', false, true)}
           {details && detailVisible.map((l) => line(l.key, l.label, false, true))}
         </tbody>
       </table>

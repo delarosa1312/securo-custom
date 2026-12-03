@@ -596,6 +596,7 @@
       "opening": "Saldo inicial",
       "internal": "Transferências entre contas selecionadas",
       "other": "Fora dos relatórios",
+      "rest": "Outros movimentos do período (fora das linhas acima)",
       "adjustment": "Ajuste cambial e bancário",
       "closing": "Saldo final",
       "title": "Contexto financeiro das contas selecionadas",

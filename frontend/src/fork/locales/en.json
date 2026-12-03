@@ -596,6 +596,7 @@
       "opening": "Opening balance",
       "internal": "Transfers between selected accounts",
       "other": "Kept out of reports",
+      "rest": "Other movements in the period (not in the lines above)",
       "adjustment": "Exchange-rate and bank adjustment",
       "closing": "Closing balance",
       "title": "Financial context of the selected accounts",
