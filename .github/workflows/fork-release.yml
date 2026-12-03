@@ -1,6 +1,7 @@
 # Securo Custom release: builds and publishes our backend and frontend images for a tag v<upstream>-custom.<n>
 # and writes the release record (docs/fork/DEPLOY.md). Upstream's release.yml stays disabled in this fork.
 # The logic lives in fork/release/ so it runs the same way locally; this file only calls it.
+# Each platform builds on its own native runner in parallel (no emulation); a last job combines them.
 # Manual run (Actions > Fork release > Run workflow): a dry run that builds both images for every platform from
 # the chosen branch, with read-only permissions, and publishes nothing.
 name: Fork release
@@ -13,9 +14,6 @@ on:
       version:
         description: "Version to label the dry run with, e.g. v0.22.0-custom.1 (nothing is published)"
         required: true
-      platforms:
-        description: "Platforms to build"
-        default: "linux/amd64,linux/arm64"
 
 permissions:
   contents: read
@@ -27,11 +25,15 @@ concurrency:
 jobs:
   dry-run:
     if: github.repository == 'delarosa1312/securo-custom' && github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
+    strategy:
+      matrix:
+        include:
+          - { platform: linux/amd64, arch: amd64, runner: ubuntu-24.04 }
+          - { platform: linux/arm64, arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
     env:
       VERSION: ${{ inputs.version }}
-      PLATFORMS: ${{ inputs.platforms }}
       # Nothing is published, so the chosen branch need not be merged into main yet.
       FORK_RELEASE_BASE_REF: HEAD
     steps:
@@ -44,14 +46,43 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v4
-
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 
       - name: Build images without publishing
-        run: fork/release/build.sh "$VERSION" --commit HEAD --check --platforms "$PLATFORMS"
+        run: fork/release/build.sh "$VERSION" --commit HEAD --check --platforms "${{ matrix.platform }}"
+
+      - name: Keep the platform's image list
+        uses: actions/upload-artifact@v7
+        with:
+          name: platform-${{ matrix.arch }}
+          path: ${{ env.FORK_RELEASE_OUT }}/images.env
+
+  dry-run-record:
+    needs: dry-run
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      VERSION: ${{ inputs.version }}
+      FORK_RELEASE_BASE_REF: HEAD
+    steps:
+      - name: Output folder
+        run: echo "FORK_RELEASE_OUT=$RUNNER_TEMP/release" >> "$GITHUB_ENV"
+
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fetch the platforms' image lists
+        uses: actions/download-artifact@v7
+        with:
+          pattern: platform-*
+          path: ${{ runner.temp }}/platforms
+
+      - name: Combine the platforms
+        run: fork/release/build.sh "$VERSION" --commit HEAD --check --merge "$RUNNER_TEMP/platforms"
 
       - name: Write the release record
         run: |
@@ -61,14 +92,18 @@ jobs:
 
   release:
     if: github.repository == 'delarosa1312/securo-custom' && github.event_name == 'push'
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
+    strategy:
+      matrix:
+        include:
+          - { platform: linux/amd64, arch: amd64, runner: ubuntu-24.04 }
+          - { platform: linux/arm64, arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
     permissions:
-      contents: write
+      contents: read
       packages: write
     env:
       VERSION: ${{ github.ref_name }}
-      PLATFORMS: linux/amd64,linux/arm64
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - name: Output folder
@@ -90,9 +125,6 @@ jobs:
             exit 1
           fi
 
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v4
-
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 
@@ -103,8 +135,59 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push images
-        run: fork/release/build.sh "$VERSION" --push --platforms "$PLATFORMS"
+      # Untagged: only the publish job, after every platform succeeded, tags the version.
+      - name: Build and push the platform's images by digest
+        run: fork/release/build.sh "$VERSION" --push --by-digest --platforms "${{ matrix.platform }}"
+
+      - name: Keep the platform's image list
+        uses: actions/upload-artifact@v7
+        with:
+          name: platform-${{ matrix.arch }}
+          path: ${{ env.FORK_RELEASE_OUT }}/images.env
+
+  publish:
+    needs: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      packages: write
+    env:
+      VERSION: ${{ github.ref_name }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Output folder
+        run: echo "FORK_RELEASE_OUT=$RUNNER_TEMP/release" >> "$GITHUB_ENV"
+
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Refuse a version already released
+        run: |
+          if gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "release $VERSION already exists; cut the next version instead" >&2
+            exit 1
+          fi
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Fetch the platforms' image lists
+        uses: actions/download-artifact@v7
+        with:
+          pattern: platform-*
+          path: ${{ runner.temp }}/platforms
+
+      # Refuses a version whose image already exists, then tags <version> as the multi-platform image.
+      - name: Tag the multi-platform images
+        run: fork/release/build.sh "$VERSION" --push --merge "$RUNNER_TEMP/platforms"
 
       - name: Write the release record
         run: |

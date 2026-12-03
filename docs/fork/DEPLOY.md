@@ -42,10 +42,13 @@ know. An image and a database that disagree fail closed (rehearsed, step 4 below
 1. `main` holds what ships; checks, tests and E2E are green on it.
 2. Tag the merge commit on `main` and push the tag: `git tag -a v0.22.0-custom.1 -m v0.22.0-custom.1 <commit>`,
    `git push origin v0.22.0-custom.1`.
-3. `.github/workflows/fork-release.yml` runs `fork/release/build.sh <version> --push` (refuses a version that is
-   not `v<X.Y.Z>-custom.<n>`, a commit not on `main`, or a commit that does not contain upstream tag
-   `v<X.Y.Z>`; builds from `git archive` of the commit, so nothing untracked reaches an image), then
-   `fork/release/record.py` for the record, then publishes the GitHub release (not a prerelease) with the record
+3. `.github/workflows/fork-release.yml` builds each platform on its own native runner in parallel (`linux/amd64`
+   on `ubuntu-24.04`, `linux/arm64` on `ubuntu-24.04-arm`, no emulation): `fork/release/build.sh <version> --push
+   --by-digest --platforms <platform>` pushes that platform's images untagged (refuses a version that is not
+   `v<X.Y.Z>-custom.<n>`, a commit not on `main`, or a commit that does not contain upstream tag `v<X.Y.Z>`;
+   builds from `git archive` of the commit, so nothing untracked reaches an image). Once both succeed,
+   `build.sh <version> --push --merge <folder>` tags `<version>` as the multi-platform image from their digests,
+   then `fork/release/record.py` writes the record and the GitHub release (not a prerelease) is published with it
    as notes.
 4. First release only: GHCR may create the two packages as private. In github.com > Your profile > Packages >
    `securo-backend` > Package settings > Danger Zone > Change visibility > Public; the same for
@@ -59,7 +62,7 @@ whose images are already in GHCR; a failed or wrong release is followed by the n
 is marked latest only when no tagged custom version sorts above it.
 
 Dry run: Actions > Fork release > Run workflow (any branch, a version label) builds both images for both
-architectures with read-only permissions and publishes nothing. Locally: `fork/release/build.sh <version> --commit
+architectures the same way, with `--check` instead of `--push`, read-only permissions, and publishes nothing. Locally: `fork/release/build.sh <version> --commit
 HEAD` builds and loads the host's architecture as `...:<version>-local`, a tag that never stands in for the
 published one.
 

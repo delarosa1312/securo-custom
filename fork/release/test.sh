@@ -55,6 +55,43 @@ expect "build --push needs the tag" 1 "--push needs the tag" -- "$build" v0.22.0
 git tag v0.22.0-custom.7 "$head~1" 2>/dev/null
 expect "build --push refuses a tag on another commit" 1 "points to" -- "$build" v0.22.0-custom.7 --commit HEAD --push
 git tag -d v0.22.0-custom.7 >/dev/null
+expect "build --by-digest needs --push" 1 "--by-digest goes with --push" -- \
+  "$build" v0.22.0-custom.7 --commit HEAD --check --by-digest --platforms linux/arm64
+expect "build --by-digest takes one platform" 1 "--by-digest takes one platform" -- \
+  "$build" v0.22.0-custom.7 --commit HEAD --push --by-digest --platforms linux/amd64,linux/arm64
+expect "build --merge refuses --load" 1 "--merge goes with --push or --check" -- \
+  "$build" v0.22.0-custom.7 --commit HEAD --load --merge "$tmp"
+
+# Merging per-platform runs (the CI matrix). Check mode needs no registry; the base is whatever main is on.
+base="$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' --exclude '*-*' HEAD)"
+v="$base-custom.7"
+platform_env() { # platform_env <folder> <platform> <mode> [commit] [digest]
+  mkdir -p "$tmp/$1/${2#linux/}"
+  printf 'BACKEND_IMAGE=x\nBACKEND_DIGEST=%s\nFRONTEND_IMAGE=x\nFRONTEND_DIGEST=%s\nVERSION=%s\nCOMMIT=%s\nMODE=%s\nPLATFORMS=%s\n' \
+    "${5:-}" "${5:-}" "$v" "${4:-$head}" "$3" "$2" >"$tmp/$1/${2#linux/}/images.env"
+}
+platform_env m-ok linux/amd64 check && platform_env m-ok linux/arm64 check
+expect "build --check --merge combines the platforms" 0 '^PLATFORMS=linux/amd64,linux/arm64$' -- \
+  env FORK_RELEASE_OUT="$tmp/m-ok" "$build" "$v" --commit HEAD --check --merge "$tmp/m-ok"
+platform_env m-missing linux/amd64 check
+expect "build --merge refuses a missing platform" 1 "no build of linux/arm64" -- \
+  env FORK_RELEASE_OUT="$tmp/out" "$build" "$v" --commit HEAD --check --merge "$tmp/m-missing"
+platform_env m-commit linux/amd64 check && platform_env m-commit linux/arm64 check "$head~1"
+expect "build --merge refuses another commit" 1 "is not commit $head" -- \
+  env FORK_RELEASE_OUT="$tmp/out" "$build" "$v" --commit HEAD --check --merge "$tmp/m-commit"
+platform_env m-mode linux/amd64 check && platform_env m-mode linux/arm64 push-by-digest
+expect "build --merge refuses a mixed mode" 1 "not check" -- \
+  env FORK_RELEASE_OUT="$tmp/out" "$build" "$v" --commit HEAD --check --merge "$tmp/m-mode"
+platform_env m-twice/a linux/amd64 check && platform_env m-twice/b linux/amd64 check
+expect "build --merge refuses a platform twice" 1 "appears twice" -- \
+  env FORK_RELEASE_OUT="$tmp/out" "$build" "$v" --commit HEAD --check --merge "$tmp/m-twice"
+# --push --merge: the registry lookups go to an unresolvable prefix, so nothing leaves the machine.
+git tag "$v" HEAD
+platform_env m-digest linux/amd64 push-by-digest "$head" "sha256:$(printf '0%.0s' {1..64})"
+platform_env m-digest linux/arm64 push-by-digest
+expect "build --push --merge refuses a missing digest" 1 "no BACKEND_DIGEST" -- \
+  env FORK_IMAGE_PREFIX=registry.invalid/none FORK_RELEASE_OUT="$tmp/out" "$build" "$v" --push --merge "$tmp/m-digest"
+git tag -d "$v" >/dev/null
 
 # Rollback section. Upstream's head and the fork root's parent are read, not assumed: a sync moves the head.
 py_record() { python3 -c "import sys; sys.path.insert(0, 'fork/release'); import record; $1"; }
