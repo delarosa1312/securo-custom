@@ -4,14 +4,14 @@ The production candidate passes every check below on Coolify staging before Math
 data only: the two workspaces `fork/stack/staging_seed.py` creates. Coolify steps come from `DEPLOY.md`; production
 is never touched from here, and nothing in this file deploys it.
 
-Candidate: `v0.23.0-custom.2` (record: `releases/v0.23.0-custom.2.md`; source `17bda8091bbf`, heads `135` and
-`f004`). The figures below were checked on the build from `main` when this file landed (#42), on the local stack
-and on a rehearsal upgrade from stock `v0.22.0` (`fork/deploy/rehearse.sh`); custom.2 adds no migration.
+Candidate: `v0.23.0-custom.3` (record: `releases/v0.23.0-custom.3.md`, which names the source commit; heads `135`
+and `f007`). The figures below were taken on 2026-12-03 on the local stack built from `main` at `ba99bb3f` (the
+seed, then every check through the REST API and MCP), and the upgrade on the rehearsal from the published
+`v0.23.0-custom.2` images (`fork/deploy/rehearse.sh`, `DEPLOY.md` > Rehearsal).
 
-Production's start (coordinator, 2026-12-02, from Matheus's sidebar: "Version v0.22.0" with upstream's update
-banner): stock `v0.22.0`, database at `131`. Checks 16 and 17 are written for that start. The full read-only
-production check (`DEPLOY.md`, Coolify) must still confirm the row `131` and a user count above 0 before the
-production deploy; any other result there stops the deploy and comes back here.
+Production's start: `v0.23.0-custom.2`, database rows `135` and `f004`. Checks 16 and 17 are written for that
+start. The full read-only production check (`DEPLOY.md`, Coolify) must still confirm the rows `135` and `f004` and
+a user count above 0 before the production deploy; any other result there stops the deploy and comes back here.
 
 ## How the figures work
 
@@ -24,8 +24,9 @@ no other workspace, user or setting changes.
 - **Synthetic Staging Live**: the checks whose dates must follow today (a purchase made 45 days ago, jobs due
   today, a second currency).
 
-Run the seed and the checks in the same month. In a new month: `--archive`, then seed again (the app has no
-workspace delete; archived workspaces are hidden).
+Run the seed and the checks in the same month, and not on its last day: overdue occurrences count tomorrow
+(check 18), which is then in `M+1`, and the `M0` figures below do not hold. In a new month: `--archive`, then seed
+again (the app has no workspace delete; archived workspaces are hidden).
 
 What the seed loads (all USD unless named):
 
@@ -35,7 +36,7 @@ What the seed loads (all USD unless named):
 | | posted, in each of `M-3`, `M-2`, `M-1`: payroll 4,000.00 (day 5), rent 1,200.00 (day 10), market 300.00 (day 15) on Checking; bistro 100.00 (day 20) on the Card |
 | | `M-2/22`: Staging Appliance repair 1,800.00 (Home), with the attachment `staging-receipt.xml` |
 | | pending: Staging Insurance 250.00 `M+1/8`, Staging Market order 60.00 `M+1/9` |
-| | recurring (none generates by itself): Staging Payroll 4,000.00 monthly from `M+1/5`; Staging Rent 1,200.00 from `M+1/10`; Staging Veg box 20.00 weekly `M+1/7` to `M+1/28`; Staging Utility 80.00 monthly `M-2/3` to `M-1/3`, never recorded |
+| | recurring (none generates by itself): Staging Payroll 4,000.00 monthly from `M+1/5`; Staging Rent 1,200.00 from `M+1/10`; Staging Veg box 20.00 weekly `M+1/7` to `M+1/28`; Staging Utility 80.00 monthly `M-2/3` to `M-1/3`, never recorded: both occurrences overdue, 160.00 counted tomorrow on Checking (check 18) |
 | | Staging Savings plan: a recurring transfer Checking to Savings, 500.00 monthly from `M+1/15` (fork phase) |
 | | Staging Laptop: 6 parcels of 100.00 on the Card, monthly from `M+1/12`, all pending |
 | | budgets for one month only: Groceries 400.00 in `M+1`, Restaurants 150.00 in `M+2` |
@@ -49,7 +50,7 @@ The seed prints the counts and the attachment's SHA-256:
 
 ## 0. Staging Service and the seed
 
-1. Staging Service as in `DEPLOY.md` > Staging, with `SECURO_CUSTOM_TAG=v0.23.0-custom.2`. Deploy.
+1. Staging Service as in `DEPLOY.md` > Staging, with `SECURO_CUSTOM_TAG=v0.23.0-custom.3`. Deploy.
 2. Open the staging address: the setup screen asks for the first account. Use a synthetic one:
    `staging@example.com`, a password of your own (never a real one of yours), currency USD, language English.
    Leave two-factor sign-in off for this account: the seed cannot answer it.
@@ -80,7 +81,7 @@ Staging from step 0 is a fresh install: new volumes, migrate on an empty databas
    docker exec "$(c db)" psql -U postgres -d securo -Atc 'select version_num from alembic_version order by 1'
    ```
 
-   Expected: two rows, `135` and `f004` (the candidate's heads; the release record confirms them).
+   Expected: two rows, `135` and `f007` (the candidate's heads; the release record confirms them).
 3. The sidebar shows the candidate version. Signing out and in again works.
 
 ## 2. Every backend service on the same image
@@ -97,9 +98,9 @@ done
 ```
 
 Expected: the five services show one `id=`; their digest is the backend digest in the release record
-(`sha256:7e2b24efac6ca480d2695fef887ee89fddf31c7eb33ab0c27f4905577fdfe9b2`); `version=v0.23.0-custom.2`. `frontend`
-shows the frontend digest of the record (`sha256:32040e2489796aa0754406ce44c93c6c8481c843af6e0de0fbba2e3f73c097a9`). No automatic deploy: the staging Service's Webhooks / auto deploy stay
-off, and production is not deployed by any step here.
+(`releases/v0.23.0-custom.3.md`); `version=v0.23.0-custom.3`. `frontend` shows the frontend digest of the record.
+No automatic deploy: the staging Service's Webhooks / auto deploy stay off, and production is not deployed by any
+step here.
 
 ## 3. Sign-in and workspace isolation
 
@@ -134,11 +135,14 @@ Workspace `Synthetic Staging`, Reports > Cash Flow, monthly (`M`), 6 months. Rea
 | Starting balance | 20,400.00 | 20,400.00 |
 | Projected income | 24,000.00 | 24,000.00 |
 | Projected expenses | 8,190.00 | 8,190.00 |
+| Overdue scheduled expenses | 160.00 | 160.00 |
 | Budgeted spending | | 410.00 |
-| Ending balance | 36,210.00 | 35,800.00 |
+| Ending balance | 36,050.00 | 35,640.00 |
 
-Month points, off: `M0` 20,400.00, `M+1` 22,710.00, then 2,700.00 more each month to 36,210.00 in `M+6`. On:
-`M+1` 22,450.00, `M+2` 25,000.00, then 2,700.00 more each month to 35,800.00.
+The summary adds up: 20,400.00 + 24,000.00 - 8,190.00 - 160.00 = 36,050.00 (the two overdue Staging Utility
+occurrences, apart from the projected expenses). Month points, off: `M0` 20,240.00 (the 160.00 leaves tomorrow),
+`M+1` 22,550.00, then 2,700.00 more each month to 36,050.00 in `M+6`. On: `M+1` 22,290.00, `M+2` 24,840.00, then
+2,700.00 more each month to 35,640.00.
 
 The panel under the chart, with budgets on:
 
@@ -172,9 +176,10 @@ Workspace `Synthetic Staging`. Read only.
 
 1. Recurring: Staging Savings plan shows "Staging Checking to Staging Savings", 500.00, next `M+1/15`.
 2. Dashboard for `M+1`: income 4,000.00, expenses 1,690.00 (rent 1,200.00, insurance 250.00, market order 60.00,
-   veg boxes 80.00, laptop parcel 100.00), projected balance 22,710.00: the transfer is neither income nor expense.
-3. The same with the account filter: Staging Checking projected 10,610.00 (expenses 1,590.00, plus the 500.00
-   leaving); Staging Savings projected 10,500.00 (income 0.00).
+   veg boxes 80.00, laptop parcel 100.00), projected balance 22,550.00 (after the 160.00 overdue that leaves
+   tomorrow, check 18): the transfer is neither income nor expense.
+3. The same with the account filter: Staging Checking projected 10,450.00 (expenses 1,590.00, plus the 500.00
+   leaving and the 160.00 overdue); Staging Savings projected 10,500.00 (income 0.00).
 
 ## 8. MCP read and write
 
@@ -186,7 +191,7 @@ was made in.
 | --- | --- |
 | list my accounts | Staging Card -300.00, Staging Checking 8,700.00, Staging Reserve 2,000.00, Staging Savings 10,000.00 |
 | my available balance | 20,700.00 (Checking, Reserve, Savings) |
-| the dashboard for `M+1` | projected balance 22,710.00, income 4,000.00, expenses 1,690.00 |
+| the dashboard for `M+1` | projected balance 22,550.00, income 4,000.00, expenses 1,690.00 |
 | record a 4.50 coffee on Staging Checking (preview first) | the preview names Staging Checking and 4.50 and writes nothing; after confirming, Checking reads 8,695.50 |
 | Staging Card out of the available balance | refused: credit cards are never part of it |
 
@@ -195,14 +200,15 @@ lists only the Live accounts.
 
 ## 9. A recurring salary change
 
-Workspace `Synthetic Staging`. This check and the next change the data; run them after checks 4 to 8.
+Workspace `Synthetic Staging`. This check and the next change the data; run them after checks 4 to 8 and 18 to
+20.
 
 1. Recurring: the Overdue section lists two Staging Utility occurrences, 80.00 on `M-2/3` and `M-1/3`. Leave them,
    and do not press "Generate" in this workspace: it records every schedule due, these included.
 2. Staging Payroll > Edit > amount 4,400.00 > Save > "Apply the change from when?" > Change from `M+2/5` > Apply.
 3. Expected: the series shows both amounts; projected payroll 4,000.00 on `M+1/5`, 4,400.00 from `M+2/5`.
-   Cash Flow (6 months, budgets off): income 26,000.00, ending balance 38,210.00; `M+1` still 22,710.00,
-   `M+2` 25,810.00.
+   Cash Flow (6 months, budgets off): income 26,000.00, ending balance 38,050.00; `M+1` still 22,550.00,
+   `M+2` 25,650.00.
 
 ## 10. Installment management
 
@@ -212,9 +218,11 @@ parcels of 100.00, `1/6` to `6/6`, pending.
 1. Open `5/6` and mark it paid.
 2. Open `3/6` > Delete > "Apply to which installments?" > This and future. A second dialog lists what goes and
    what stays: deleted `3/6`, `4/6`, `6/6`; `5/6` stays (marked paid). Confirm.
-3. Expected: parcels `1/6`, `2/6`, `5/6` left; the series reads "5 charges totaling 300.00" (the count is the
-   highest parcel number left). Cash Flow expenses drop by 300.00: ending balance 38,510.00 after check 9.
-4. "All installments" on what is left: refused, "No installment still to come in this range".
+3. Expected: three parcels left, now `1/5`, `2/5`, `5/5`; the series reads "5 charges totaling 300.00" (the count
+   is the highest parcel number left). Cash Flow expenses drop by 300.00 to 7,890.00: ending balance 38,350.00
+   after check 9.
+4. `5/5` (paid) > Delete > This and future: refused, "No installment still to come in this range". ("All
+   installments" on any parcel left offers `1/5` and `2/5` and keeps `5/5`: close it without deleting.)
 
 ## 11. A refund with cancelled future parcels
 
@@ -280,8 +288,8 @@ On the staging server, the `DEPLOY.md` Backups block with `U=<staging service uu
    Staging Checking.
 2. `DEPLOY.md` > Rollback B, parts 1 to 3, with the same `U` and `F`; each prints its `PART n OK`. Then Redeploy
    the same tag (Rollback B's "previous images" are the same images here).
-3. Expected: the marker is gone; every figure of checks 4 to 14 reads as it did at the backup; the receipt's
-   SHA-256 unchanged; the alembic rows `135` and `f004`.
+3. Expected: the marker is gone; every figure of checks 4 to 14 and 18 to 21 reads as it did at the backup; the
+   receipt's SHA-256 unchanged; the alembic rows `135` and `f007`.
 4. Drop the side database afterwards. A wrong `U` here could reach production's `securo_before_rollback` (it
    exists there after a production Rollback B, kept until that rollback is settled), so the block first checks
    that the live database is staging's, the one holding the `Synthetic Staging` workspace:
@@ -295,44 +303,48 @@ On the staging server, the `DEPLOY.md` Backups block with `U=<staging service uu
    )
    ```
 
-## 16. Upgrade from the stock version production runs
+## 16. Upgrade from the release production runs
 
-Start: stock `v0.22.0`, database `131`, as production (rehearsed locally with `fork/deploy/rehearse.sh`).
+Start: `v0.23.0-custom.2`, database rows `135` and `f004`, as production (rehearsed locally with
+`fork/deploy/rehearse.sh`, `DEPLOY.md` > Rehearsal).
 
-1. A second staging Service (or the first after deleting its volumes): `DEPLOY.md` > Before the first change >
-   the pinned stock compose (`image:` lines at `0.22.0`), new secrets, nothing copied from
-   production. Deploy. Setup screen: `staging@example.com` as in check 0.
-2. Seed what stock has:
+1. A second staging Service (or the first after deleting its volumes): `DEPLOY.md` > Staging with
+   `SECURO_CUSTOM_TAG=v0.23.0-custom.2`, new secrets, nothing copied from production. Deploy. Setup screen:
+   `staging@example.com` as in check 0.
+2. Seed on custom.2, both phases (it has every route the seed uses, so the fork's data crosses the upgrade too):
 
    ```bash
    python3 fork/stack/staging_seed.py --base-url https://<staging domain> --email staging@example.com --phase base
+   python3 fork/stack/staging_seed.py --base-url https://<staging domain> --email staging@example.com --phase fork
    ```
 
-   Expected: as check 0, but `recurring schedules: 6` (no transfers yet).
-3. Note on the dashboard of `Synthetic Staging`: Net worth $20,400.00; for `M+1` income 4,000.00, expenses
-   1,690.00, projected balance 22,710.00.
-4. Switch the Service to the candidate exactly as `DEPLOY.md` > Production deploy, steps 3 to 5 (the same edits
-   production will get). `migrate` logs nine `Running upgrade` lines: upstream's `131 -> 132` to `134 -> 135` and
-   the fork's `131 -> f000` to `f003 -> f004`, all in one transaction (the rehearsal printed the fork line first).
-   Exit 0.
-5. Expected: the step 3 figures unchanged; alembic rows `135` and `f004`. From this start the only way back to
-   stock `v0.22.0` is `DEPLOY.md` > Rollback B (the dump and volumes): upstream's `132` to `135` cannot be
-   downgraded, and a `v0.22.0` image refuses a database at `135`.
-6. The fork part: `--phase fork` (expected `recurring schedules: 2`). Then checks 4 to 15 read as written.
+   Expected: as check 0, but `recurring schedules: 6` from the first run and `recurring schedules: 2` from the
+   second.
+3. Note in `Synthetic Staging`: Net worth $20,400.00; dashboard for `M+1`: income 4,000.00, expenses 1,690.00,
+   projected balance 22,710.00 (custom.2 does not count overdue occurrences); Recurring > Overdue lists the two
+   Staging Utility occurrences.
+4. Switch the Service to the candidate as production will be: `DEPLOY.md` > Production deploy, steps 4 and 5 (the
+   compose already names the fork's images; only `SECURO_CUSTOM_TAG=v0.23.0-custom.3` changes). `migrate` logs
+   three `Running upgrade` lines, `f004 -> f005`, `f005 -> f006` and `f006 -> f007`, and exits 0.
+5. Expected: Net worth, income and expenses unchanged; projected balance for `M+1` 22,550.00, 160.00 lower: the two
+   overdue Staging Utility occurrences now count tomorrow (check 18). Alembic rows `135` and `f007`. The way back to
+   custom.2 is `DEPLOY.md` > Rollback A (`alembic downgrade fork@f004`, then the custom.2 images; keeps data
+   entered since) or Rollback B (the dump).
+6. Then checks 4 to 15 and 18 to 21 read as written.
 
 ## 17. An existing database copy
 
-Start: stock `v0.22.0`, database `131`, database name `securo` (the production check confirms the row and the
-name before this runs; if `securo` does not exist there, use the `POSTGRES_DB` name it reports).
+Start: `v0.23.0-custom.2`, database rows `135` and `f004`, database name `securo` (the production check confirms
+the rows and the name before this runs; if `securo` does not exist there, use the `POSTGRES_DB` name it reports).
 
 This runs the real upgrade on a copy of production's database, on staging. The copy holds Matheus's real data: it
 stays on his server, the staging Service gets no public domain while it holds it, and it is deleted the same day.
 
 1. The production backup (`DEPLOY.md` > Backups, read-only for production) gives `$F.dump`.
-2. A staging Service with the pinned stock compose as in check 16 step 1, no domain. Deploy, and do not open its
-   setup screen: its database must stay without users until the copy replaces it. Then, in `~/securo-backups`
-   on the server, this block stops everything but `db` and `redis` and restores the dump into it. It first
-   refuses any database that has users, so a production UUID pasted by mistake drops nothing:
+2. A staging Service on `v0.23.0-custom.2` as in check 16 step 1, no domain. Deploy, and do not open its setup
+   screen: its database must stay without users until the copy replaces it. Then, in `~/securo-backups` on the
+   server, this block stops everything but `db` and `redis` and restores the dump into it. It first refuses any
+   database that has users, so a production UUID pasted by mistake drops nothing:
 
    ```bash
    U=<copy service uuid>; cd ~/securo-backups; F=<the backup name, without .dump>
@@ -367,12 +379,105 @@ stays on his server, the staging Service gets no public domain while it holds it
    q "select md5(string_agg(id::text || balance::text, ',' order by id)) from accounts"
    ```
 
-4. Switch to the candidate as `DEPLOY.md` > Production deploy, steps 3 to 5. `migrate` exits 0 with the lines
-   check 16 step 4 lists (nine, `132` to `135` and `f000` to `f004`).
-5. Expected: before the upgrade the row is `131`; after it, step 3 prints the same counts and the same two hashes
-   and the rows `135` and `f004`. A failure here is what production's Rollback B would have to undo.
+4. Switch to the candidate as check 16 step 4. `migrate` exits 0 with the three lines check 16 step 4 lists
+   (`f004` to `f007`).
+5. Expected: before the upgrade the rows are `135` and `f004`; after it, step 3 prints the same counts and the
+   same two hashes and the rows `135` and `f007`. A failure here is what production's Rollback A or B would have
+   to undo.
 6. Delete the copy Service with its volumes (Coolify > the Service > Delete, volumes ticked). Nothing else of it
    is kept.
+
+## 18. Overdue occurrences counted from tomorrow
+
+Workspace `Synthetic Staging`, with checks 4 to 8 (before check 9). Staging Utility's `M-2/3` and `M-1/3` were
+never recorded: each counts once, tomorrow, on Staging Checking (never on a bank-connected or closed account).
+
+| Where | Expected |
+| --- | --- |
+| Recurring > Overdue | "2 overdue occurrences": Staging Utility 80.00 on `M-2/3` and on `M-1/3` |
+| Calendar, `M-2` and `M-1` | each on its own day, "Staging Utility (overdue since ..., counted tomorrow)"; that day's balance does not move |
+| Calendar, `M0` | today 20,400.00; tomorrow and every later day of the month 20,240.00 |
+| Dashboard, `M0` | projected balance 20,240.00 |
+| Dashboard > To pay, `M0` | 160.00, all Overdue: the two occurrences |
+| Reports > Cash Flow | Overdue scheduled expenses 160.00 (check 5) |
+| MCP `list_overdue_occurrences` | the same two |
+| MCP `get_cashflow_forecast` (explain on) | tomorrow: "-80.00 Staging Utility (overdue since `M-2/3`)" and the same for `M-1/3` |
+
+1. Recurring > Overdue > Skip on `M-2/3`. Expected: one overdue occurrence; dashboard `M0` 20,320.00, `M+1`
+   22,630.00; Cash Flow overdue 80.00, ending balance 36,130.00.
+2. Undo it: Transactions > Ledger, Staging Checking, a range from `M-2/1`: the row on `M-2/3` reads Skipped >
+   Undo skip. Figures as in the table again (`M+1` 22,550.00, ending 36,050.00).
+
+## 19. Dashboard widgets and the account selector
+
+Workspace `Synthetic Staging`, with checks 4 to 8 (before check 9), dashboard for `M+1`. A new account's
+dashboard starts with Account balances, Cash flow, To pay, To receive and Month results (By category is in the
+widget library). Each widget has its own "Accounts in this view"; the defaults are All accounts for Account
+balances, Available (Checking, Reserve, Savings) for the others.
+
+| Widget (default accounts) | Expected for `M+1` |
+| --- | --- |
+| Account balances (All) | Checking 8,700.00 today, 10,450.00 at month end; Savings 10,000.00, 10,500.00; Reserve 2,000.00, 2,000.00; Card -300.00, -400.00 |
+| | Available 20,700.00, 22,950.00; Other -300.00, -400.00; Total 20,400.00, 22,550.00 (the dashboard card's projected balance) |
+| To pay (Available) | 1,590.00, 7 items; "Transfers between the selected accounts: 500.00 (in neither total)" |
+| To receive (Available) | 4,000.00, 1 item (Staging Payroll) |
+| Cash flow (Available) | Start 20,540.00, End 22,950.00, Lowest 20,540.00 on `M+1/1` |
+| Month results (Available) | Opening balance 20,540.00, Income 4,000.00, Expenses 1,590.00, Net 2,410.00, Balance at month end 22,950.00 |
+
+1. To pay > Accounts in this view > only Staging Checking. Expected: 2,090.00, 8 items (the Savings plan 500.00
+   "to Staging Savings" now counts). To receive and the other widgets keep their own selection.
+2. Month results > only Staging Checking: Opening balance 8,540.00, Income 4,000.00, Expenses 1,590.00, Transfers
+   out 500.00, Balance at month end 10,450.00.
+3. Reload the page: both selections kept. Put them back (Available).
+
+## 20. Transactions ledger
+
+Workspace `Synthetic Staging`, with checks 4 to 8 (before check 9). Transactions > Ledger, Accounts in this view:
+only Staging Checking.
+
+1. Range `M+1` (day 1 to the last day). Expected summary:
+
+   | Figure | Confirmed | Projected |
+   | --- | --- | --- |
+   | Opening balance | 8,700.00 | 8,540.00 |
+   | Income | 0.00 | 4,000.00 |
+   | Expenses | 0.00 | 1,590.00 |
+   | Transfers out | 0.00 | 500.00 |
+   | Net | 0.00 | 1,910.00 |
+   | Closing balance | 8,700.00 | 10,450.00 |
+
+   Rows with the balance after each: `M+1/5` Payroll 12,540.00, `/7` Veg box 12,520.00, `/8` Insurance 12,270.00,
+   `/9` Market order 12,210.00, `/10` Rent 11,010.00, `/14` Veg box 10,990.00, `/15` Savings plan "To Staging
+   Savings" 10,490.00, `/21` Veg box 10,470.00, `/28` Veg box 10,450.00 (the closing balance).
+2. Range `M0`. Projected opening 5,700.00; today the opening-balance row 3,000.00 (`Saldo inicial`, Kept out of
+   reports) to 8,700.00; tomorrow the two Staging Utility rows, "Overdue, counts from tomorrow", due `M-2/3` and
+   `M-1/3`, to 8,620.00 and 8,540.00. Projected closing 8,540.00, the dashboard's Staging Checking for `M0`.
+3. Accounts: Available, range `M0` to `M+1`: the Savings plan shows twice (500.00 out of Checking, 500.00 into
+   Savings), projected closing 22,950.00, Account balances' Available at `M+1`'s end (check 19).
+
+## 21. A provision and an every-N schedule
+
+Workspace `Synthetic Staging`, after check 10 (figures from the data checks 9 and 10 left). Recurring > New, both
+on Staging Checking, Generate automatically off:
+
+- Staging Groceries allowance: expense 300.00, Groceries, monthly from `M+1/1`, Provision on.
+- Staging Licence: expense 120.00, Home, monthly from `M+1/20`, Repeat every 2 months.
+
+1. Recurring: the allowance shows the Provision badge; the licence "Every 2 months", next `M+1/20`.
+2. Dashboard expenses and projected balance:
+
+   | Month | Before | After |
+   | --- | --- | --- |
+   | `M+1` | 1,690.00, 22,550.00 | 2,050.00, 22,190.00 (allowance 240.00, licence 120.00) |
+   | `M+2` | 1,300.00, 25,650.00 | 1,600.00, 24,990.00 (allowance 300.00, no licence) |
+   | `M+3` | 1,200.00, 28,850.00 | 1,620.00, 27,770.00 (allowance 300.00, licence 120.00) |
+
+3. To pay, `M+1`: "Staging Groceries allowance (Provision, 60.00 used)" 240.00 (the pending market order is the
+   60.00 of Groceries already in that month); in `M+2` 300.00 with 0.00 used.
+4. Cash Flow (6 months): expenses 9,990.00, ending balance 36,250.00 (2,100.00 less: 240.00 + 5 x 300.00 +
+   3 x 120.00, the licence in `M+1`, `M+3` and `M+5`).
+5. The provision is never a row: the ledger's menu on it offers only Change from here and End.
+6. Delete both schedules. Cash Flow back to 38,350.00.
 
 ## After the checks
 
