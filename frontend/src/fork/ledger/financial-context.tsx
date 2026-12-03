@@ -18,6 +18,7 @@ import { monthRange } from '@/lib/month-utils'
 import { cn } from '@/lib/utils'
 import type { Account } from '@/types'
 
+import { usePanelWidth } from './panel-width' // fork #145
 import { ledgerApi } from './api'
 import type { LedgerFigures, LedgerResponse } from './types'
 import { hiddenResult, visibleResult } from './visible-result'
@@ -86,10 +87,25 @@ export function TransactionsContextPanel({
     enabled: open && ready && !none,
   })
   const Toggle = open ? PanelLeftClose : PanelLeftOpen
+  const panel = usePanelWidth()
+  const startDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault()
+    const startX = e.clientX
+    const startWidth = panel.width
+    const rtl = document.documentElement.dir === 'rtl'
+    const move = (ev: PointerEvent) => panel.set(startWidth + (rtl ? startX - ev.clientX : ev.clientX - startX))
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
 
   return (
     <aside
-      className={cn('mb-3 min-w-0 lg:sticky lg:top-4 lg:mb-0 lg:self-start', open && 'lg:w-72')}
+      className={cn('relative mb-3 min-w-0 lg:sticky lg:top-4 lg:mb-0 lg:self-start', open && 'lg:w-[var(--ctx-w)]')}
+      style={{ '--ctx-w': `${panel.width}px` } as React.CSSProperties}
       data-testid="transactions-context-panel"
       aria-label={t('fork.ledger.context.title')}
     >
@@ -126,6 +142,18 @@ export function TransactionsContextPanel({
           </div>
         )}
       </section>
+      {open && (
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={t('fork.ledger.context.resize')}
+          title={t('fork.ledger.context.resize')}
+          data-testid="context-panel-resize"
+          onPointerDown={startDrag}
+          onDoubleClick={() => panel.set(null)}
+          className="absolute inset-y-0 -end-3 hidden w-2 cursor-col-resize touch-none rounded hover:bg-primary/30 lg:block"
+        />
+      )}
     </aside>
   )
 }

@@ -83,6 +83,9 @@ import { formatCurrency } from '@/lib/format'
 const QuickAddTransaction = lazy(() => import('@/components/quick-add-transaction'))
 import { useTextSize } from '@/fork/readability/use-text-size' // fork #146
 import { CreateFab } from '@/fork/transaction-entry/create-fab' // fork #116
+import { widthClass } from '@/fork/page-width/page-width' // fork #145
+import { usePageWidth } from '@/fork/page-width/use-page-width' // fork #145
+import { PageWidthToggle } from '@/fork/page-width/page-width-toggle' // fork #145
 import { CREATE_TRANSACTION_EVENT, type CreateKind } from '@/fork/transaction-entry/create-events' // fork #116
 import { amountClass } from '@/fork/readability/amount-color' // fork #146
 
@@ -117,6 +120,7 @@ export function AppLayout() {
   // The theme picked from the library, kept on the page in light and dark.
   useAppTheme()
   const location = useLocation()
+  const { pageKey, fullWidth } = usePageWidth() // fork #145
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [quickAddOpen, setQuickAddOpen] = useState(false)
   const [quickAddType, setQuickAddType] = useState<'debit' | 'credit'>('debit') // fork #116
@@ -678,9 +682,10 @@ export function AppLayout() {
               from any page. Phones have the buttons in their own header, which
               is the one that sticks there. */}
           <div className="z-30 border-b border-border/60 bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/65 lg:sticky lg:top-0">
-            <div className="mx-auto flex h-12 max-w-7xl items-center justify-between gap-3 px-4 lg:h-16 lg:px-6">
+            <div className={cn('mx-auto flex h-12 items-center justify-between gap-3 px-4 lg:h-16 lg:px-6', widthClass(fullWidth))}>
               <CollectionSelector />
               <div className="flex shrink-0 items-center gap-2 max-lg:hidden">
+                <PageWidthToggle pageKey={pageKey} fullWidth={fullWidth} />{/* fork #145 */}
                 {chatAvailable && (
                   <button
                     type="button"
@@ -699,7 +704,7 @@ export function AppLayout() {
               </div>
             </div>
           </div>
-          <div className="p-6 pb-24 max-w-7xl mx-auto">
+          <div className={cn('p-6 pb-28 mx-auto', widthClass(fullWidth))}>
             <Outlet />
           </div>
         </main>

@@ -1152,3 +1152,18 @@ theme's chart income and expense colours shifted for contrast, so every theme wo
 column is not signed (budget spending, report columns not marked signed) nothing is coloured: a figure that is
 always positive is not "good news". Add income is green and Add expense red in the create menu and the dialog's type
 tabs; other outline buttons colour their icon with the primary colour. No stored data or backend change.
+
+## D-046 Big screens: a per-page full-width toggle and direct resizing (2026-12-03, #145)
+
+Every page sat in one 1280 px box, a third of a 1920 screen was empty and the Transactions table was cut. Decision
+(frontend only, no migration, no backend change): the box width is a per-page, per-user choice kept in
+`user.preferences.page_width` ({ page: boolean }), toggled by an icon button in the top bar (hidden on phones, where
+nothing changes). Full width by default on Dashboard, Transactions, Reports, Budgets and the account detail page;
+boxed (today's layout) everywhere else. Full width removes only the max width, never the padding. Sizes are
+adjusted the direct way, with no layout engine: the Transactions columns keep their drag resize, the context panel
+gets a drag handle (240 to 640 px, remembered in this browser like the column widths, reset by double click) and
+starts at 384 px from 1700 px windows (288 before), the Account column starts at the longest account name (a width
+the user dragged wins) and the dashboard widgets keep their resize. Text size and colour are lane #146.
+Default Transactions column widths (before a user drags any) went from 105/320/180/160/160 (date, description,
+category, account, amount) to 105/200/140/fitted/140 so the Amount column fits at 1440 wide with the panel open; a
+long description shortens with an ellipsis there, and every saved width still wins.

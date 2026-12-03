@@ -28,6 +28,8 @@ import { useCollectionFilter } from '@/contexts/collection-filter-context'
 import { useWorkspace } from '@/contexts/workspace-context'
 import { useSidebarState } from '@/contexts/sidebar-state-context'
 import { cn } from '@/lib/utils'
+import { widthClass } from '@/fork/page-width/page-width' // fork #145
+import { usePageWidth } from '@/fork/page-width/use-page-width' // fork #145
 import { useEffectiveTimezone } from '@/hooks/use-timezone'
 import { resolveDateFnsLocale } from '@/lib/date-fns-locale'
 import { budgetDisplayAmount, parseBudgetDraft, planBudgetChange, type BudgetOperation } from '@/lib/budget-settings-utils'
@@ -78,6 +80,7 @@ function SpendHistory({ values, labels }: { values: number[]; labels: string[] }
 }
 
 export default function BudgetsPage() {
+  const { fullWidth } = usePageWidth() // fork #145
   const { t, i18n } = useTranslation()
   const id = useId()
   const { mask, privacyMode } = usePrivacyMode()
@@ -513,7 +516,7 @@ export default function BudgetsPage() {
           'transition-[left] duration-300 ease-in-out motion-reduce:transition-none',
           sidebarCollapsed ? 'lg:start-16' : 'lg:start-60',
         )}>
-          <div className="mx-auto max-w-7xl px-3 md:px-6 pb-4 md:pb-6">
+          <div className={cn('mx-auto px-3 md:px-6 pb-4 md:pb-6', widthClass(fullWidth))}>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between bg-card border border-border shadow-xl rounded-2xl px-4 py-3">
               <div className="text-sm tabular-nums">
                 <span className="font-semibold text-foreground">{t('budgets.total', { amount: fmt(totalBudget) })}</span>
