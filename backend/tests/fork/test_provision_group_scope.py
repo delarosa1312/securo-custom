@@ -193,7 +193,8 @@ async def test_without_a_rate_the_cross_currency_inner_is_reported_not_guessed(s
     await session.commit()
     ledger = await provisions.load(session, ws.id, [wide, inner], NOV, NOV + timedelta(days=40), TODAY)
     assert "USD" in ledger.unconverted_currencies
-    assert ledger.count(wide, NOV).amount == D("300.00")  # nothing to convert with: the group is not reduced by a guess
+    counted = ledger.count(wide, NOV)
+    assert counted is not None and counted.amount == D("300.00")  # nothing to convert with: the group is not reduced by a guess
 
 
 @pytest.mark.asyncio
@@ -213,5 +214,6 @@ async def test_a_skipped_inner_occurrence_is_not_taken_out_of_the_group(session,
     inner.is_provision = True
     await session.commit()
     ledger = await provisions.load(session, ws.id, both, NOV, NOV + timedelta(days=40), TODAY)
-    assert ledger.count(wide, NOV).amount == D("300.00")  # November's Entertainment occurrence counts nothing
+    counted = ledger.count(wide, NOV)
+    assert counted is not None and counted.amount == D("300.00")  # November's Entertainment occurrence counts nothing
     assert provisions.dated(inner, ledger, NOV, NOV + timedelta(days=30)) == []
