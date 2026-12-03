@@ -96,23 +96,22 @@ test('Per-view account selection: dashboard, Transactions, persistence, None gua
 
     // Transactions: Available, then the list asks for the available accounts only.
     await page.goto('/transactions')
-    const txSelector = selector(page, 'transactions')
-    await expect(txSelector).toBeEnabled()
-    await txSelector.click()
+    // #118: on Transactions the selector is inline (always on the page); the sentence says what it covers.
+    const txSelector = page.getByTestId('account-scope-inline-transactions')
+    const txLine = page.getByTestId('effective-scope-line')
+    await expect(txSelector).toBeVisible()
+    await expect(txLine).toContainText('All accounts')
     const listRequest = page.waitForRequest((r) => /\/api\/transactions\?/.test(r.url()) && accountIdsOf(r).length > 0)
-    await page.getByRole('button', { name: 'Available', exact: true }).click()
+    await txSelector.getByRole('button', { name: 'Available', exact: true }).click()
     const listed = accountIdsOf(await listRequest)
     expect(listed).toContain(id(CHECKING))
     expect(listed).not.toContain(id(CARD))
-    await page.keyboard.press('Escape')
-    await expect(txSelector).toContainText('Available')
+    await expect(txLine).toContainText('Available')
     await screenshot(page, '96-5-desktop')
 
     // Reset forgets the Transactions choice; Balance flow keeps its own.
-    await txSelector.click()
-    await page.getByRole('button', { name: 'Reset' }).click()
-    await page.keyboard.press('Escape')
-    await expect(txSelector).toContainText('All accounts')
+    await txSelector.getByRole('button', { name: 'Reset' }).click()
+    await expect(txLine).toContainText('All accounts')
     await expect.poll(async () => (await rest<Layouts>(token, 'GET', '/api/ui/layouts')).account_scopes?.map((i) => i.id)).toEqual([BALANCE_FLOW])
 
     // Phone: the selector opens as a bottom sheet.
@@ -127,7 +126,7 @@ test('Per-view account selection: dashboard, Transactions, persistence, None gua
     await screenshot(page, '96-7-phone')
     await page.keyboard.press('Escape')
     await page.goto('/transactions')
-    await expect(selector(page, 'transactions')).toBeVisible()
+    await expect(page.getByTestId('account-scope-inline-transactions')).toBeVisible()
     await screenshot(page, '96-8-phone')
 
     // Nothing but the views' own entries changed.
