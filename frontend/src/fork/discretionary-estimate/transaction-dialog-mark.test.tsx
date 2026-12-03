@@ -10,7 +10,7 @@ import type { Transaction } from '@/types'
 const api = vi.hoisted(() => ({ getTransactionExclusion: vi.fn(), setTransactionExclusion: vi.fn() }))
 vi.mock('@/fork/discretionary-estimate/api', () => api)
 vi.mock('@/contexts/auth-context', () => ({
-  useAuth: () => ({ user: { preferences: { currency_display: 'USD' } } }),
+  useAuth: () => ({ user: { preferences: { currency_display: 'USD', transaction_fields: { accounting: 'always' } } } }),
 }))
 vi.mock('@/hooks/use-display-locale', () => ({
   useDateLocale: () => 'en-US',

@@ -82,7 +82,6 @@ import { formatCurrency } from '@/lib/format'
 const QuickAddTransaction = lazy(() => import('@/components/quick-add-transaction'))
 import { CreateFab } from '@/fork/transaction-entry/create-fab' // fork #116
 import { CREATE_TRANSACTION_EVENT, type CreateKind } from '@/fork/transaction-entry/create-events' // fork #116
-const QuickTransfer = lazy(() => import('@/fork/transaction-entry/quick-transfer')) // fork #116
 
 /** Placeholder rows shown while the workspace's module list is in flight. */
 function NavSkeleton() {
@@ -117,7 +116,7 @@ export function AppLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [quickAddOpen, setQuickAddOpen] = useState(false)
   const [quickAddType, setQuickAddType] = useState<'debit' | 'credit'>('debit') // fork #116
-  const [quickTransferOpen, setQuickTransferOpen] = useState(false) // fork #116
+  const [quickAddKind, setQuickAddKind] = useState<CreateKind>('expense') // fork #116
   const { collapsed: desktopSidebarCollapsed, toggleCollapsed: toggleDesktopSidebar } = useSidebarState()
   const [accountsExpanded, setAccountsExpanded] = useState(true)
   const [accountsShowAll, setAccountsShowAll] = useState(false)
@@ -156,10 +155,7 @@ export function AppLayout() {
   const chatAvailable = agentsEnabled && canWrite
   // One dialog for every entry point (#116): the button, the palette and the sidebar "+".
   const openCreate = useCallback((kind: CreateKind) => {
-    if (kind === 'transfer') {
-      setQuickTransferOpen(true)
-      return
-    }
+    setQuickAddKind(kind)
     setQuickAddType(kind === 'income' ? 'credit' : 'debit')
     setQuickAddOpen(true)
   }, [])
@@ -728,12 +724,7 @@ export function AppLayout() {
       <EmailChangeDialog />
       {quickAddOpen && (
         <Suspense fallback={null}>
-          <QuickAddTransaction open={quickAddOpen} initialType={quickAddType} onClose={() => setQuickAddOpen(false)} />
-        </Suspense>
-      )}
-      {quickTransferOpen && (
-        <Suspense fallback={null}>
-          <QuickTransfer open={quickTransferOpen} onClose={() => setQuickTransferOpen(false)} />
+          <QuickAddTransaction open={quickAddOpen} initialType={quickAddType} initialKind={quickAddKind} onClose={() => setQuickAddOpen(false)} />
         </Suspense>
       )}
       {canWrite && <CreateFab onCreate={openCreate} />}

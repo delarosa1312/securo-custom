@@ -8,7 +8,7 @@ import { renderWithProviders, t } from '@/test/utils'
 import type { Account, RecurringTransaction, Rule, Transaction } from '@/types'
 
 vi.mock('@/contexts/auth-context', () => ({
-  useAuth: () => ({ user: { preferences: { currency_display: 'USD' } } }),
+  useAuth: () => ({ user: { preferences: { currency_display: 'USD', transaction_fields: { payee: 'always', notes: 'always', attachments: 'always', splits: 'always', accounting: 'always' } } } }),
 }))
 vi.mock('@/hooks/use-display-locale', () => ({
   useDateLocale: () => 'en-US',
@@ -179,7 +179,7 @@ it('forgets a save variant the browser blocked, so a later plain Save just saves
   // Complete the form and use the plain Save button.
   const accountSelect = screen.getByRole('option', { name: 'Zeta Bank' }).closest('select') as HTMLSelectElement
   const form = accountSelect.closest('form') as HTMLFormElement
-  const [description, amount] = Array.from(form.querySelectorAll<HTMLInputElement>('input[required]'))
+  const [amount, description] = Array.from(form.querySelectorAll<HTMLInputElement>('input[required]'))
   await user.type(description, 'Groceries')
   await user.type(amount, '12')
   await user.selectOptions(accountSelect, 'acc-z')
@@ -899,8 +899,8 @@ describe('TransactionDialog reporting date override', () => {
     const { onSave, user } = renderSyncedDialog(syncedTransaction())
 
     expect(screen.getByDisplayValue('2026-10-01')).toBeDisabled()
-    expect(screen.getByRole('combobox', { name: t('transactions.colStatus') })).toBeDisabled()
-    expect(screen.getByRole('combobox', { name: t('transactions.colStatus') })).toHaveValue('posted')
+    expect(screen.getByRole('switch', { name: t('transactions.colStatus') })).toBeDisabled()
+    expect(screen.getByRole('switch', { name: t('transactions.colStatus') })).toHaveAttribute('aria-checked', 'false')
     fireEvent.change(
       screen.getByLabelText(t('transactions.reportingDatePlaceholder')),
       { target: { value: '2026-09-30' } },
@@ -1699,9 +1699,8 @@ describe('TransactionDialog initialType (fork #116)', () => {
         error={null}
       />,
     )
-    const select = await screen.findByLabelText(t('transactions.type'))
-    expect(select).toHaveValue('credit')
-    await user.selectOptions(select, 'debit')
-    expect(select).toHaveValue('debit')
+    expect(await screen.findByTestId('type-tab-income')).toHaveAttribute('aria-selected', 'true')
+    await user.click(screen.getByTestId('type-tab-expense'))
+    expect(screen.getByTestId('type-tab-expense')).toHaveAttribute('aria-selected', 'true')
   })
 })

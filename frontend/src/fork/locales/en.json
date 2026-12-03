@@ -736,6 +736,36 @@
       "expense": "Expense",
       "income": "Income",
       "transfer": "Transfer"
+    },
+    "more": "More",
+    "moreSet": "{{count}} set",
+    "repeat": "Repeat",
+    "repeatHint": "Provisions are set up on the Recurring page.",
+    "repeatMode": {
+      "once": "Once",
+      "every": "Every N periods",
+      "installments": "Installments"
+    },
+    "saveAndAnother": "Save and create another",
+    "statusHint": "Posted counts now; pending waits for the date. A future date starts as pending.",
+    "attachments": "Attachments",
+    "discardTitle": "Discard changes?",
+    "discardBody": "This transaction has changes that are not saved.",
+    "discard": "Discard",
+    "keepEditing": "Keep editing",
+    "fields": {
+      "title": "Fields shown",
+      "hint": "Choose where each optional field appears. A field that already holds a value is always shown.",
+      "payee": "Payee",
+      "notes": "Notes and tags",
+      "attachments": "Attachments",
+      "splits": "Splits and groups",
+      "accounting": "Accounting options",
+      "mode": {
+        "always": "Always visible",
+        "collapsed": "Under More",
+        "hidden": "Hidden"
+      }
     }
   }
 }
