@@ -3,6 +3,7 @@ import { TransactionDialog } from '@/components/transaction-dialog'
 import { useCreateTransaction } from '@/hooks/use-create-transaction'
 import { accounts as accountsApi, categories as categoriesApi, categoryGroups as categoryGroupsApi } from '@/lib/api'
 import { extractApiError } from '@/lib/api-errors'
+import type { CreateKind } from '@/fork/transaction-entry/create-events'
 
 /**
  * Create-transaction dialog reachable from anywhere in the app (the "+" next
@@ -13,10 +14,12 @@ export default function QuickAddTransaction({
   open,
   onClose,
   initialType,
+  initialKind,
 }: {
   open: boolean
   onClose: () => void
   initialType?: 'debit' | 'credit'
+  initialKind?: CreateKind
 }) {
   const {
     mutation: createMutation,
@@ -52,6 +55,7 @@ export default function QuickAddTransaction({
       }}
       transaction={null}
       initialType={initialType}
+      initialKind={initialKind}
       duplicateDraft={duplicateDraft}
       formResetKey={formResetKey}
       categories={categoriesList ?? []}

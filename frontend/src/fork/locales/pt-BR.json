@@ -743,12 +743,12 @@
     },
     "payables": {
       "title": "A pagar",
-      "hint": "Contas, parcelas e transferências que ainda saem neste mês, vencidas primeiro",
+      "hint": "Contas, parcelas e transferências ainda por sair, por mês ou nos próximos 30 dias; também pode mostrar o que entra",
       "none": "Nada a pagar neste período."
     },
     "receivables": {
       "title": "A receber",
-      "hint": "Receitas e transferências que ainda entram neste mês",
+      "hint": "Receitas e transferências ainda por entrar, por mês ou nos próximos 30 dias; também pode mostrar o que sai",
       "none": "Nada a receber neste período."
     },
     "cashFlow": {
@@ -762,7 +762,7 @@
     },
     "results": {
       "title": "Resultado do mês",
-      "hint": "Receitas, despesas, transferências e o saldo no fim do mês",
+      "hint": "Receitas, despesas e o saldo no fim do mês, em tabela, resumo ou gráfico",
       "toDate": "Até {{date}}",
       "toEnd": "Até {{date}}",
       "closed": "Mês ({{date}})",
@@ -774,11 +774,20 @@
       "transfers_out": "Transferências enviadas",
       "other": "Outros movimentos",
       "fx_adjustment": "Ajuste de câmbio",
-      "closing": "Saldo no fim do mês"
+      "closing": "Saldo no fim do mês",
+      "mode": "Apresentação",
+      "modes": {
+        "table": "Tabela",
+        "summary": "Resumo",
+        "chart": "Gráfico"
+      },
+      "netTo": "Resultado líquido até {{date}}",
+      "netConfirmed": "Confirmado até {{date}}: {{amount}}",
+      "chartLegend": "Cheio: confirmado. Contorno tracejado: projetado até o fim do mês."
     },
     "categories": {
       "title": "Por categoria",
-      "hint": "Receitas ou despesas por categoria, confirmadas e previstas",
+      "hint": "Receitas ou despesas por categoria em barras ou rosca, confirmadas ou projetadas, com o orçamento ao lado",
       "income": "Receitas",
       "expenses": "Despesas",
       "total": "Confirmado {{confirmed}}, previsto {{projected}}",
@@ -786,10 +795,38 @@
       "none": {
         "income": "Nenhuma receita neste mês.",
         "expenses": "Nenhuma despesa neste mês."
-      }
+      },
+      "form": "Tipo de gráfico",
+      "forms": {
+        "bars": "Barras",
+        "donut": "Rosca"
+      },
+      "basis": "Valores",
+      "bases": {
+        "projected": "Projetado",
+        "confirmed": "Confirmado"
+      },
+      "budget": "Orçamento",
+      "other": "Outras",
+      "noBudget": "Sem orçamento",
+      "ofBudget": "de {{budget}} de orçamento",
+      "overBudget": "Acima do orçamento de {{budget}} em {{amount}}"
     },
     "unconverted": "Fora do total: sem cotação para {{currencies}}",
-    "noAccounts": "Nenhuma conta nesta visão."
+    "noAccounts": "Nenhuma conta nesta visão.",
+    "bills": {
+      "direction": "Mostrar",
+      "directions": {
+        "payable": "A pagar",
+        "receivable": "A receber",
+        "both": "Ambos"
+      },
+      "window": "Período",
+      "windows": {
+        "month": "Mês",
+        "rolling": "Próximos 30 dias"
+      }
+    }
   },
   "transactionEntry": {
     "create": "Adicionar transação",
@@ -798,6 +835,36 @@
       "expense": "Despesa",
       "income": "Receita",
       "transfer": "Transferência"
+    },
+    "more": "Mais",
+    "moreSet": "{{count}} preenchido(s)",
+    "repeat": "Repetir",
+    "repeatHint": "Provisões são criadas na página Recorrentes.",
+    "repeatMode": {
+      "once": "Uma vez",
+      "every": "A cada N períodos",
+      "installments": "Parcelas"
+    },
+    "saveAndAnother": "Salvar e criar outra",
+    "statusHint": "Efetivada conta agora; pendente aguarda a data. Data futura começa como pendente.",
+    "attachments": "Anexos",
+    "discardTitle": "Descartar alterações?",
+    "discardBody": "Esta transação tem alterações não salvas.",
+    "discard": "Descartar",
+    "keepEditing": "Continuar editando",
+    "fields": {
+      "title": "Campos exibidos",
+      "hint": "Escolha onde cada campo opcional aparece. Um campo que já tem valor sempre é exibido.",
+      "payee": "Beneficiário",
+      "notes": "Notas e tags",
+      "attachments": "Anexos",
+      "splits": "Divisões e grupos",
+      "accounting": "Opções contábeis",
+      "mode": {
+        "always": "Sempre visível",
+        "collapsed": "Em Mais",
+        "hidden": "Oculto"
+      }
     }
   },
   "categoryManagement": {

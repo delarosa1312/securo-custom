@@ -1,8 +1,9 @@
 import type { LucideIcon } from 'lucide-react'
-import { CalendarClock, CalendarRange, ChartArea, ChartColumnBig, ChartPie, ChartSpline, Sigma, CreditCard, FileClock, Flag, Gauge, HandCoins, Hourglass, LayoutList, Network, PiggyBank, Receipt, Repeat, Scale, Sparkles, Table2, Tags, Target, TrendingUp, Wallet } from 'lucide-react'
+import { CalendarRange, ChartArea, ChartColumnBig, ChartPie, ChartSpline, Sigma, CreditCard, FileClock, Flag, Gauge, HandCoins, Hourglass, LayoutList, Network, PiggyBank, Receipt, Repeat, Sparkles, Table2, Tags, Target, TrendingUp, Wallet } from 'lucide-react'
 
 import type { ModuleId } from '@/lib/modules'
 import { FORK_DASHBOARD_WIDGETS } from '@/fork/dashboard-views/registry' // fork #98
+import { cleanConfig, LEGACY_WIDGETS, type WidgetConfig } from '@/fork/dashboard-views/config' // fork #120
 import type { InstalledPlugin, LocalizedText, PluginReportDefinition, PluginWidgetDefinition } from '@/types'
 
 /**
@@ -89,6 +90,8 @@ export interface WidgetEntry extends LibraryEntry {
 export interface LayoutItem {
   id: string
   span?: Span
+  /** Fork #120: a consolidated widget's saved mode. */
+  config?: WidgetConfig
 }
 
 /** A dashboard widget a plugin adds to the library (ADR 0034). */
@@ -129,9 +132,6 @@ export const DASHBOARD_WIDGETS: WidgetEntry[] = [
   { id: 'goals', titleKey: 'goals.dashboardTitle', descriptionKey: 'library.widget.goalsHint', icon: Target, span: 12, minSpan: 4 },
   { id: 'transactions', titleKey: 'dashboard.periodTransactions', descriptionKey: 'library.widget.transactionsHint', icon: LayoutList, span: 12, minSpan: 6 },
   { id: 'spending-pace', titleKey: 'widgets.spendingPace.title', descriptionKey: 'widgets.spendingPace.hint', icon: Gauge, span: 4, minSpan: 4, optional: true },
-  { id: 'spending-distribution', titleKey: 'widgets.distribution.title', descriptionKey: 'widgets.distribution.hint', icon: ChartPie, span: 8, minSpan: 6, optional: true },
-  { id: 'month-result', titleKey: 'widgets.monthResult.title', descriptionKey: 'widgets.monthResult.hint', icon: Scale, span: 4, minSpan: 4, optional: true },
-  { id: 'upcoming', titleKey: 'widgets.upcoming.title', descriptionKey: 'widgets.upcoming.hint', icon: CalendarClock, span: 4, minSpan: 4, optional: true },
   { id: 'flagged', titleKey: 'widgets.flagged.title', descriptionKey: 'widgets.flagged.hint', icon: Flag, span: 6, minSpan: 4, optional: true, requires: 'transactions' },
   { id: 'credit-cards', titleKey: 'widgets.cards.title', descriptionKey: 'widgets.cards.hint', icon: CreditCard, span: 4, minSpan: 4, optional: true },
   { id: 'assistant', titleKey: 'widgets.assistant.title', descriptionKey: 'widgets.assistant.libraryHint', icon: Sparkles, span: 6, minSpan: 4, optional: true, requires: 'assistant' },
@@ -175,9 +175,31 @@ export function resolveLayout(
 ): LayoutItem[] {
   if (saved == null) return defaultLayout(surface)
   const known = new Set([...SURFACE_ENTRIES[surface], ...(extra ?? [])].map((entry) => entry.id))
-  return saved
-    .filter((item) => known.has(item.id) || (extra === null && isPluginItemId(item.id)))
-    .map((item) => (item.span !== undefined && SPANS.includes(item.span) ? item : { id: item.id }))
+  const out: LayoutItem[] = []
+  const placed = new Map<string, { index: number; legacy: boolean }>()
+  for (const raw of saved) {
+    // Fork #120: a widget folded into another keeps its place and width under the new id, once.
+    const legacy = surface === 'dashboard' ? LEGACY_WIDGETS[raw.id] : undefined
+    const id = legacy?.id ?? raw.id
+    if (!(known.has(id) || (extra === null && isPluginItemId(id)))) continue
+    const own = cleanConfig(raw.config)
+    const config = legacy ? (own ?? legacy.config) : own
+    const item: LayoutItem = { id }
+    if (raw.span !== undefined && SPANS.includes(raw.span)) item.span = raw.span
+    if (config) item.config = config
+    const seen = placed.get(id)
+    if (!seen) {
+      placed.set(id, { index: out.length, legacy: !!legacy })
+      out.push(item)
+    } else if (seen.legacy && !legacy) {
+      // The widget itself was saved too: its own mode wins over the folded one's, at the first position and width.
+      const first: LayoutItem = { id }
+      if (out[seen.index].span !== undefined) first.span = out[seen.index].span
+      out[seen.index] = own ? { ...first, config: own } : first
+      placed.set(id, { index: seen.index, legacy: false })
+    }
+  }
+  return out
 }
 
 /** How wide a widget is: its saved width, never below its minimum, else its default. */
@@ -205,8 +227,11 @@ export function resizeItem(items: LayoutItem[], entries: WidgetEntry[], id: stri
     const entry = byId.get(item.id)
     return entry ? widgetSpan(item, entry) : 12
   }
-  const at = (item: LayoutItem, next: Span): LayoutItem =>
-    next === byId.get(item.id)?.span ? { id: item.id } : { id: item.id, span: next }
+  const at = (item: LayoutItem, next: Span): LayoutItem => {
+    const rest: LayoutItem = { id: item.id } // keeps the saved config
+    if (item.config) rest.config = item.config
+    return next === byId.get(item.id)?.span ? rest : { ...rest, span: next }
+  }
 
   // Place the items as the grid does, left to right, a new row when one doesn't fit.
   const rows: number[] = []

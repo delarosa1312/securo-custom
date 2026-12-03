@@ -8,7 +8,7 @@ import { renderWithProviders, t } from '@/test/utils'
 import type { Payee } from '@/types'
 
 vi.mock('@/contexts/auth-context', () => ({
-  useAuth: () => ({ user: { preferences: { currency_display: 'USD' } } }),
+  useAuth: () => ({ user: { preferences: { currency_display: 'USD', transaction_fields: { payee: 'always', notes: 'always', attachments: 'always', splits: 'always', accounting: 'always' } } } }),
 }))
 vi.mock('@/hooks/use-display-locale', () => ({
   useDateLocale: () => 'en-US',

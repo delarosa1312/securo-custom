@@ -743,12 +743,12 @@
     },
     "payables": {
       "title": "To pay",
-      "hint": "Bills, installments and transfers still to go out this month, overdue first",
+      "hint": "Bills, installments and transfers still to go out, by month or the next 30 days; can also show what comes in",
       "none": "Nothing left to pay in this period."
     },
     "receivables": {
       "title": "To receive",
-      "hint": "Income and transfers still to come in this month",
+      "hint": "Income and transfers still to come in, by month or the next 30 days; can also show what goes out",
       "none": "Nothing left to receive in this period."
     },
     "cashFlow": {
@@ -762,7 +762,7 @@
     },
     "results": {
       "title": "Month results",
-      "hint": "Income, expenses, transfers and the balance at the month's end",
+      "hint": "Income, expenses and the balance at the month end, as a table, a summary or a chart",
       "toDate": "To {{date}}",
       "toEnd": "To {{date}}",
       "closed": "Month ({{date}})",
@@ -774,11 +774,20 @@
       "transfers_out": "Transfers out",
       "other": "Other movements",
       "fx_adjustment": "Exchange rate adjustment",
-      "closing": "Balance at month end"
+      "closing": "Balance at month end",
+      "mode": "Presentation",
+      "modes": {
+        "table": "Table",
+        "summary": "Summary",
+        "chart": "Chart"
+      },
+      "netTo": "Net result to {{date}}",
+      "netConfirmed": "Confirmed to {{date}}: {{amount}}",
+      "chartLegend": "Solid: confirmed. Hatched outline: projected to the month end."
     },
     "categories": {
       "title": "By category",
-      "hint": "Income or expenses by category, confirmed and projected",
+      "hint": "Income or expenses by category as bars or a donut, confirmed or projected, with the budget beside it",
       "income": "Income",
       "expenses": "Expenses",
       "total": "Confirmed {{confirmed}}, projected {{projected}}",
@@ -786,10 +795,38 @@
       "none": {
         "income": "No income this month.",
         "expenses": "No expenses this month."
-      }
+      },
+      "form": "Chart type",
+      "forms": {
+        "bars": "Bars",
+        "donut": "Donut"
+      },
+      "basis": "Values",
+      "bases": {
+        "projected": "Projected",
+        "confirmed": "Confirmed"
+      },
+      "budget": "Budget",
+      "other": "Other",
+      "noBudget": "No budget",
+      "ofBudget": "of {{budget}} budget",
+      "overBudget": "Over the {{budget}} budget by {{amount}}"
     },
     "unconverted": "Not in the total: no exchange rate for {{currencies}}",
-    "noAccounts": "No accounts in this view."
+    "noAccounts": "No accounts in this view.",
+    "bills": {
+      "direction": "Show",
+      "directions": {
+        "payable": "To pay",
+        "receivable": "To receive",
+        "both": "Both"
+      },
+      "window": "Period",
+      "windows": {
+        "month": "Month",
+        "rolling": "Next 30 days"
+      }
+    }
   },
   "transactionEntry": {
     "create": "Add transaction",
@@ -798,6 +835,36 @@
       "expense": "Expense",
       "income": "Income",
       "transfer": "Transfer"
+    },
+    "more": "More",
+    "moreSet": "{{count}} set",
+    "repeat": "Repeat",
+    "repeatHint": "Provisions are set up on the Recurring page.",
+    "repeatMode": {
+      "once": "Once",
+      "every": "Every N periods",
+      "installments": "Installments"
+    },
+    "saveAndAnother": "Save and create another",
+    "statusHint": "Posted counts now; pending waits for the date. A future date starts as pending.",
+    "attachments": "Attachments",
+    "discardTitle": "Discard changes?",
+    "discardBody": "This transaction has changes that are not saved.",
+    "discard": "Discard",
+    "keepEditing": "Keep editing",
+    "fields": {
+      "title": "Fields shown",
+      "hint": "Choose where each optional field appears. A field that already holds a value is always shown.",
+      "payee": "Payee",
+      "notes": "Notes and tags",
+      "attachments": "Attachments",
+      "splits": "Splits and groups",
+      "accounting": "Accounting options",
+      "mode": {
+        "always": "Always visible",
+        "collapsed": "Under More",
+        "hidden": "Hidden"
+      }
     }
   },
   "categoryManagement": {

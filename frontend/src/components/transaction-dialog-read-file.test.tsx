@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { TransactionDialog } from '@/components/transaction-dialog'
@@ -64,6 +64,7 @@ describe('TransactionDialog reading an attached file', () => {
     const { user } = renderNew()
     const dialog = await screen.findByRole('dialog')
     await waitFor(() => expect(documentAi.status).toHaveBeenCalled())
+    await user.click(within(dialog).getByTestId('attachments-toggle'))
     const input = dialog.querySelector('input[type="file"]') as HTMLInputElement
     await user.upload(input, new File(['%PDF'], 'receipt.pdf', { type: 'application/pdf' }))
 
@@ -79,6 +80,7 @@ describe('TransactionDialog reading an attached file', () => {
     await waitFor(() => expect(documentAi.status).toHaveBeenCalled())
     const description = dialog.querySelector('input[required]:not([inputmode])') as HTMLInputElement
     await user.type(description, 'Coffee with Ana')
+    await user.click(within(dialog).getByTestId('attachments-toggle'))
     const input = dialog.querySelector('input[type="file"]') as HTMLInputElement
     await user.upload(input, new File(['%PDF'], 'receipt.pdf', { type: 'application/pdf' }))
     expect(documentAi.upload).not.toHaveBeenCalled()

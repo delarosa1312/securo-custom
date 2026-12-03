@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useId, useMemo, useRef, useContext } from 'react'
+import { useState, useEffect, useCallback, useId, useMemo, useRef, useContext, Fragment } from 'react'
 import { getAccountLabel, getAccountName, sortAccountsByDisplayName } from '@/lib/account-utils'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
@@ -53,7 +53,7 @@ import type { AttachmentPreview } from '@/components/transaction-attachments'
 import { TransactionSplitsSection, type TransactionSettleInput } from '@/components/transaction-splits-section'
 import { buildInstallmentSeriesInput, hasNonStatusChange, isManualInstallmentSeriesRow } from '@/lib/installment-series'
 import { usePrivacyMode } from '@/hooks/use-privacy-mode'
-import type { Transaction, RecurringTransaction, TransactionSplitsInput, TransactionEditPayload, InstallmentSeriesInput, TransactionApplyScope, CategoryGroup, Category, CategoryLineShareType, Rule, RuleCondition, RuleConditionNode, Payee } from '@/types'
+import type { Transaction, RecurringTransaction, TransactionSplitsInput, TransactionEditPayload, InstallmentSeriesInput, TransactionApplyScope, CategoryGroup, Category, CategoryLineShareType, Rule, RuleCondition, RuleConditionNode, Payee, Account } from '@/types'
 import { TransactionCategoryLinesSection } from '@/components/transaction-category-lines-section'
 import {
   buildLinesPayload,
@@ -69,6 +69,17 @@ import { useForecastExclusion, type ForecastExclusionState } from '@/fork/discre
 import { InstallmentSeriesLink } from '@/fork/installment-series/series-link' // fork #26
 import { PayOffInstallmentsAction } from '@/fork/installment-payoff/pay-off-action' // fork #27
 import { HandCoins } from 'lucide-react' // fork #27
+import { FieldSettings } from '@/fork/transaction-entry/field-settings' // fork #117
+import { TypeTabs } from '@/fork/transaction-entry/type-tabs' // fork #117
+import { MoreSection } from '@/fork/transaction-entry/more-section' // fork #117
+import { StatusToggle, AttachmentsToggle } from '@/fork/transaction-entry/footer-toggles' // fork #117
+import { DiscardChangesDialog } from '@/fork/transaction-entry/discard-dialog' // fork #117
+import { useCreateTransfer } from '@/fork/transaction-entry/use-create-transfer' // fork #117
+import { IntervalField } from '@/fork/recurring-interval/interval-field' // fork #117
+import { readFieldModes, effectiveMode, type OptionalField } from '@/fork/transaction-entry/field-visibility' // fork #117
+import { defaultStatusFor, currencyAfterAccountChange, formSnapshot } from '@/fork/transaction-entry/entry-rules' // fork #117
+import type { CreateKind } from '@/fork/transaction-entry/create-events' // fork #117
+import { TransferForm, type TransferSeed } from '@/components/transfer-dialog' // fork #117
 
 export type SaveAction = 'save' | 'saveAndNew' | 'saveAndDuplicate' | 'saveAndNext'
 
@@ -78,7 +89,7 @@ export type TransactionSavePayload = TransactionEditPayload & {
 
 type PendingInstallmentEdit = {
   data: TransactionEditPayload
-  recurringData?: { frequency: string; end_date?: string }
+  recurringData?: { frequency: string; end_date?: string; interval?: number }
   installmentData?: InstallmentSeriesInput
   pendingFiles?: File[]
   action?: SaveAction
@@ -163,6 +174,7 @@ export function TransactionDialog({
   hasNext = false,
   onOpenParcel, // fork #26
   initialType, // fork #116
+  initialKind, // fork #117
 }: {
   open: boolean
   onClose: () => void
@@ -171,7 +183,7 @@ export function TransactionDialog({
   categoryGroups: CategoryGroup[]
   accounts: { id: string; name: string; display_name?: string | null; type?: string; currency?: string; secured_asset_id?: string | null; loan_kind?: string | null }[]
   recurringMatch?: RecurringTransaction
-  onSave: (data: TransactionSavePayload, recurringData?: { frequency: string; end_date?: string }, installmentData?: InstallmentSeriesInput, pendingFiles?: File[], action?: SaveAction) => void
+  onSave: (data: TransactionSavePayload, recurringData?: { frequency: string; end_date?: string; interval?: number }, installmentData?: InstallmentSeriesInput, pendingFiles?: File[], action?: SaveAction) => void
   onDelete?: () => void
   onUnlinkTransfer?: (pairId: string) => void
   onIgnoreChanged?: () => void
@@ -185,6 +197,8 @@ export function TransactionDialog({
   defaultAccountId?: string
   /** Type a new transaction starts as (the global create menu); the dialog still lets it change. */
   initialType?: 'debit' | 'credit'
+  /** Open the new-transaction dialog on the Transfer tab (the global create menu). */
+  initialKind?: CreateKind
   /** Offer "Save & next" (the `saveAndNext` action) when the host has another row queued. */
   hasNext?: boolean
   /** Fork #26: open another parcel of the same purchase from the "See all installments" list. */
@@ -229,16 +243,70 @@ export function TransactionDialog({
   const isEditing = !!transaction
   const hasPreview = isEditing && !!preview
 
-  const handleClose = () => {
+  // fork #117: closing with unsaved changes asks first; a Transfer tab and the form it carries over.
+  const [dirty, setDirty] = useState(false)
+  const [discardOpen, setDiscardOpen] = useState(false)
+  const [tab, setTab] = useState<{ kind: 'transaction' | 'transfer'; carry: TransactionEditPayload | null; key: number; transferSeed: TransferSeed }>(
+    () => ({ kind: initialKind === 'transfer' ? 'transfer' : 'transaction', carry: null, key: 0, transferSeed: {} }),
+  )
+  const [tabFor, setTabFor] = useState({ open, initialKind })
+  if (tabFor.open !== open || tabFor.initialKind !== initialKind) {
+    setTabFor({ open, initialKind })
+    setDirty(false)
+    if (open) setTab({ kind: initialKind === 'transfer' ? 'transfer' : 'transaction', carry: null, key: 0, transferSeed: {} })
+  }
+  const transferTyped = useRef<TransferSeed>({})
+  const closeNow = () => {
     setPendingInstallmentEdit(null)
+    setDirty(false)
+    setDiscardOpen(false)
     onClose()
+  }
+  const handleClose = () => {
+    if (dirty) {
+      setDiscardOpen(true)
+      return
+    }
+    closeNow()
+  }
+  const createTransfer = useCreateTransfer({ onDone: closeNow })
+  const switchToTransfer = (carry: { amount: string; description: string; date: string; accountId: string }) => {
+    const amountNumber = Number(carry.amount.replace(',', '.'))
+    setDirty(false)
+    setTab((prev) => ({
+      ...prev,
+      kind: 'transfer',
+      transferSeed: {
+        amount: Number.isFinite(amountNumber) && carry.amount ? String(amountNumber) : '',
+        description: carry.description,
+        date: carry.date,
+        fromAccountId: carry.accountId,
+      },
+    }))
+  }
+  const switchFromTransfer = (kind: CreateKind) => {
+    const typed = transferTyped.current
+    const amountNumber = Number(typed.amount)
+    setDirty(false)
+    setTab((prev) => ({
+      kind: 'transaction',
+      key: prev.key + 1,
+      transferSeed: {},
+      carry: {
+        description: typed.description ?? '',
+        amount: typed.amount && Number.isFinite(amountNumber) ? amountNumber : undefined,
+        date: typed.date,
+        account_id: typed.fromAccountId || undefined,
+        type: kind === 'income' ? 'credit' : 'debit',
+      } as TransactionEditPayload,
+    }))
   }
 
   const forecastExclusion = useForecastExclusion(transaction?.id) // fork F-003: saved when the save is sent
 
   const handleSave = (
     data: TransactionEditPayload,
-    recurringData?: { frequency: string; end_date?: string },
+    recurringData?: { frequency: string; end_date?: string; interval?: number },
     installmentData?: InstallmentSeriesInput,
     pendingFiles?: File[],
     action?: SaveAction,
@@ -265,13 +333,13 @@ export function TransactionDialog({
 
   return (
     <>
-    <Dialog open={open} onOpenChange={handleClose}>
+    <Dialog open={open} onOpenChange={(next) => { if (!next) handleClose() }}>
       <DialogContent className={cn(
         // Bound the dialog to the viewport (dvh accounts for mobile browser
         // chrome) and make it a flex column so the inner scroll region works
         // on small screens, not just at the sm: breakpoint (issue #286).
         'transition-[max-width] duration-300 flex flex-col max-h-[calc(100dvh-2rem)] overflow-hidden',
-        hasPreview ? 'sm:max-w-5xl max-w-2xl' : 'sm:max-w-2xl max-w-2xl'
+        hasPreview ? 'sm:max-w-5xl max-w-2xl' : 'sm:max-w-3xl max-w-2xl'
       )}>
         <div className={isEditing
           ? 'flex flex-col min-h-0 flex-1 sm:flex-row sm:flex-none sm:gap-0 sm:h-[80vh]'
@@ -286,10 +354,26 @@ export function TransactionDialog({
               </DialogTitle>
             </DialogHeader>
             <InstallmentSeriesLink transaction={transaction} onOpenParcel={onOpenParcel} /* fork #26 */ />
+            {!transaction && tab.kind === 'transfer' ? (
+              <TransferForm
+                accounts={accounts as Account[]}
+                onSave={(data) => createTransfer.mutate(data)}
+                loading={createTransfer.isPending}
+                onCancel={handleClose}
+                seed={tab.transferSeed}
+                onChange={(values) => {
+                  transferTyped.current = values
+                  setDirty(!!values.amount || !!values.description)
+                }}
+                lead={<TypeTabs value="transfer" onChange={(kind) => kind !== 'transfer' && switchFromTransfer(kind)} />}
+              />
+            ) : (
             <TransactionForm
-              key={transaction?.id ?? `new-${formResetKey}`}
+              key={transaction?.id ?? `new-${formResetKey}-${tab.key}`}
               transaction={transaction}
-              duplicateDraft={duplicateDraft}
+              duplicateDraft={tab.carry ?? duplicateDraft}
+              onSwitchToTransfer={switchToTransfer}
+              onDirtyChange={setDirty}
               defaultAccountId={defaultAccountId}
               initialType={initialType}
               categories={categories}
@@ -311,6 +395,7 @@ export function TransactionDialog({
               hasNext={hasNext}
               forecastExclusion={forecastExclusion}
             />
+            )}
           </div>
 
           {/* Desktop: side panel */}
@@ -414,6 +499,7 @@ export function TransactionDialog({
         )}
       </DialogContent>
     </Dialog>
+    <DiscardChangesDialog open={discardOpen} onKeep={() => setDiscardOpen(false)} onDiscard={closeNow} />
 
     <Dialog
       open={!!pendingInstallmentEdit}
@@ -553,6 +639,8 @@ function TransactionForm({
   hasPreview,
   hasNext,
   forecastExclusion,
+  onSwitchToTransfer,
+  onDirtyChange,
 }: {
   transaction: Transaction | null
   duplicateDraft: TransactionEditPayload | null
@@ -562,7 +650,7 @@ function TransactionForm({
   categoryGroups: CategoryGroup[]
   accounts: { id: string; name: string; display_name?: string | null; type?: string; currency?: string; secured_asset_id?: string | null; loan_kind?: string | null }[]
   recurringMatch?: RecurringTransaction
-  onSave: (data: TransactionEditPayload, recurringData?: { frequency: string; end_date?: string }, installmentData?: InstallmentSeriesInput, pendingFiles?: File[], action?: SaveAction) => void
+  onSave: (data: TransactionEditPayload, recurringData?: { frequency: string; end_date?: string; interval?: number }, installmentData?: InstallmentSeriesInput, pendingFiles?: File[], action?: SaveAction) => void
   onDelete?: () => void
   onUnlinkTransfer?: (pairId: string) => void
   onIgnoreChanged?: () => void
@@ -576,6 +664,8 @@ function TransactionForm({
   hasPreview: boolean
   hasNext: boolean
   forecastExclusion: ForecastExclusionState // fork F-003
+  onSwitchToTransfer?: (carry: { amount: string; description: string; date: string; accountId: string }) => void // fork #117
+  onDirtyChange?: (dirty: boolean) => void // fork #117
 }) {
   const { t } = useTranslation()
   const id = useId()
@@ -647,7 +737,7 @@ function TransactionForm({
   const amountInvalid = !isSynced && amount !== '' && parsedAmount == null
   const [date, setDate] = useState(seed?.date ?? localDateString())
   const [type, setType] = useState<'debit' | 'credit'>(seed?.type ?? initialType ?? 'debit')
-  const [status, setStatus] = useState<'posted' | 'pending'>(seed?.status ?? 'posted')
+  const [status, setStatus] = useState<'posted' | 'pending'>(seed?.status ?? defaultStatusFor(date, localDateString()))
   // Opened from an account page, start in that account's currency.
   const [currency, setCurrency] = useState(
     seed?.currency
@@ -1196,11 +1286,291 @@ function TransactionForm({
 
   const handleCurrencyChange = (val: string) => {
     setCurrency(val)
+    setCurrencyTouched(true)
     if (val === userCurrency) {
       setConvertedAmount('')
       setFxRate('')
     }
   }
+  // fork #117: field placement, currency following the account, status default, dirty tracking.
+  const modes = useMemo(() => readFieldModes(user?.preferences as Record<string, unknown> | undefined), [user?.preferences])
+  const attachmentCount = pendingFiles.length + (transaction?.attachment_count ?? 0)
+  const hasValue: Record<OptionalField, boolean> = {
+    payee: !!payeeId,
+    notes: notes.trim() !== '',
+    attachments: attachmentCount > 0,
+    splits: !!splits,
+    accounting: excludeFromReports || !!reportingDateOverride || !!effectiveBillDate,
+  }
+  const modeOf = (field: OptionalField) => effectiveMode(modes[field], hasValue[field])
+  const [moreOpen, setMoreOpen] = useState(false)
+  const [attachmentsOpen, setAttachmentsOpen] = useState(() => modeOf('attachments') === 'always' || hasValue.attachments)
+  const [amountBlurred, setAmountBlurred] = useState(false)
+  const amountShowsError = amountInvalid && amountBlurred
+  const [currencyTouched, setCurrencyTouched] = useState(!!seed?.currency && !!duplicateDraft)
+  const [statusTouched, setStatusTouched] = useState(!!duplicateDraft?.status)
+  const [interval, setInterval] = useState(1)
+  const showAttachmentsButton = modeOf('attachments') !== 'hidden' && !isSynced
+  const handleDateChange = (value: string) => {
+    setDate(value)
+    if (isCreating && !isSynced && !statusTouched) setStatus(defaultStatusFor(value, localDateString()))
+  }
+  const handleAccountChange = (value: string) => {
+    setAccountId(value)
+    const next = currencyAfterAccountChange({
+      creating: isCreating,
+      deliberate: currencyTouched,
+      current: currency,
+      accountCurrency: accounts.find((a) => a.id === value)?.currency,
+    })
+    if (next !== currency) {
+      setCurrency(next)
+      if (next === userCurrency) {
+        setConvertedAmount('')
+        setFxRate('')
+      }
+    }
+  }
+  const handleKindChange = (kind: CreateKind) => {
+    if (kind === 'transfer') {
+      onSwitchToTransfer?.({ amount, description, date, accountId })
+      return
+    }
+    setType(kind === 'income' ? 'credit' : 'debit')
+  }
+  const snapshot = formSnapshot({
+    description, amount, date, type, status, currency, categoryId, accountId, payeeId, notes, interval,
+    files: pendingFiles.length, isRecurring, isInstallment, installmentCount, splits, lineRows,
+    excludeFromReports, reportingDateOverride, effectiveBillDate, ignored: isIgnored,
+  })
+  const [initialSnapshot] = useState(snapshot)
+  useEffect(() => {
+    onDirtyChange?.(snapshot !== initialSnapshot)
+  }, [snapshot, initialSnapshot, onDirtyChange])
+
+  const payeeNode = (
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <Label htmlFor={`${id}-payee`} id={`${id}-payee-label`}>{t('payees.payee')}</Label>
+            {/* Creating and editing the record without leaving the form
+                (#1069): the payees page owns the full form, so it is the
+                same one, opened on this transaction's payee. */}
+            {canWrite && (
+              <div className="flex items-center gap-0.5">
+                {selectedPayee && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="size-7"
+                    aria-label={t('payees.edit')}
+                    title={t('payees.edit')}
+                    onClick={() => {
+                      setPayeeFormTarget(selectedPayee)
+                      setPayeeFormOpen(true)
+                    }}
+                  >
+                    <Pencil size={13} />
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="size-7"
+                  aria-label={t('payees.add')}
+                  title={t('payees.add')}
+                  onClick={() => {
+                    setPayeeFormTarget(null)
+                    setPayeeFormOpen(true)
+                  }}
+                >
+                  <Plus size={13} />
+                </Button>
+              </div>
+            )}
+          </div>
+          <PayeeSelect
+            id={`${id}-payee`}
+            labelledBy={`${id}-payee-label`}
+            value={payeeId}
+            onChange={setPayeeId}
+            payees={selectablePayees}
+            creatable
+          />
+          {isSynced && transaction?.payee && (
+            <p className="text-xs text-muted-foreground">{t('payees.rawPayee')}: {transaction.payee}</p>
+          )}
+        </div>
+  )
+  const notesNode = (
+      <div className="space-y-2">
+        <Label htmlFor={`${id}-notes`}>{t('transactions.notes')} <span className="text-muted-foreground font-normal text-xs">({t('transactions.notesHint')})</span></Label>
+        <textarea
+          id={`${id}-notes`}
+          className="w-full border border-input rounded-md px-3 py-2 text-sm bg-card resize-none focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-0"
+          rows={2}
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          placeholder={t('transactions.notesPlaceholder')}
+        />
+      </div>
+  )
+  const splitsNode = (
+    <>
+      {/* A settlement-sourced transaction *is* the movement clearing a
+          group debt; splitting it would create circular accounting
+          (the share would settle a debt that this debit is already
+          settling). Hide the section entirely in that case. */}
+      {transaction?.source !== 'settlement' && !splitByCategory && (
+        <TransactionSplitsSection
+          amount={parseAmountInput(amount, displayLocale) ?? 0}
+          currency={currency}
+          value={splits}
+          onChange={setSplits}
+          onValidityChange={setSplitsValid}
+          // A payback spread over several groups is managed from the group pages.
+          settledBy={singleGroupPayback ? transaction?.settled_by : undefined}
+          onSettle={transaction?.type === 'credit' && singleGroupPayback ? setSettle : undefined}
+        />
+      )}
+
+    </>
+  )
+  const accountingNode = (
+    <>
+      {showReportingDateOverride && (
+        <div className="space-y-2">
+          <Label htmlFor={`${id}-reporting-date`} id={`${id}-reporting-date-label`}>{t('transactions.reportingDate')}</Label>
+          <div className="flex items-center gap-1">
+            <DatePickerInput
+              id={`${id}-reporting-date`}
+              labelledBy={`${id}-reporting-date-label`}
+              value={reportingDateOverride}
+              onChange={setReportingDateOverride}
+              placeholder={t('transactions.reportingDatePlaceholder')}
+              className="w-full justify-start"
+            />
+            {reportingDateOverride && (
+              <button
+                type="button"
+                className="h-9 w-9 inline-flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors shrink-0"
+                onClick={() => setReportingDateOverride('')}
+                title={t('transactions.clearReportingDate')}
+                aria-label={t('transactions.clearReportingDate')}
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {t('transactions.reportingDateHint')}
+          </p>
+        </div>
+      )}
+      {/* Manual bill-cycle override (issue #92). CC accounts only. Empty
+          input = use auto bucketing (Pluggy bill_id when available, cycle
+          math otherwise). Setting the date forces this tx into the bill
+          whose due_date matches. */}
+      {isCreditCardSelected && (
+          <div className="space-y-2">
+            <Label htmlFor={`${id}-effective-bill-date`} id={`${id}-effective-bill-date-label`}>
+              {t('transactions.effectiveBillDate', 'Effective bill date')}{' '}
+              <span className="text-muted-foreground font-normal text-xs">
+                ({t('transactions.effectiveBillDateHint', 'manual, overrides the automatic cycle')})
+              </span>
+            </Label>
+            <div className="inline-flex items-center gap-1">
+              <DatePickerInput
+                id={`${id}-effective-bill-date`}
+                labelledBy={`${id}-effective-bill-date-label`}
+                value={effectiveBillDate}
+                onChange={setEffectiveBillDate}
+                placeholder={t('transactions.effectiveBillDatePlaceholder', 'Bill due date (optional)')}
+              />
+              {effectiveBillDate && (
+                <button
+                  type="button"
+                  className="h-9 w-9 inline-flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors shrink-0"
+                  onClick={() => setEffectiveBillDate('')}
+                  title={t('transactions.clearOverride', 'Remover sobrescrição')}
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+          </div>
+      )}
+
+      {transaction && (
+        <label htmlFor={`${id}-exclude-from-reports`} className="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3">
+          <input
+            id={`${id}-exclude-from-reports`}
+            type="checkbox"
+            className="mt-0.5 h-4 w-4 rounded border-border accent-primary"
+            checked={excludeFromReports}
+            onChange={(event) => setExcludeFromReports(event.target.checked)}
+          />
+          <span>
+            <span className="block text-sm font-medium">
+              {t('transactions.excludeFromReports')}
+            </span>
+            <span className="block text-xs text-muted-foreground">
+              {t('transactions.excludeFromReportsHint')}
+            </span>
+          </span>
+        </label>
+      )}
+      {transaction && <ForecastExclusionBox id={id} state={forecastExclusion} />}
+    </>
+  )
+  const attachmentsNode = (
+    <>
+      {!isCreating && transaction ? (
+        <TransactionAttachments
+          transactionId={transaction.id}
+          onPreviewChange={onPreviewChange}
+          activePreviewId={activePreviewId}
+        />
+      ) : isCreating && (
+        <PendingAttachmentsSection
+          files={pendingFiles}
+          dragOver={pendingDragOver}
+          maxAttachments={maxAttachments}
+          allowedExtensions={allowedExtensions}
+          fileInputRef={pendingFileInputRef}
+          onDragOver={() => setPendingDragOver(true)}
+          onDragLeave={() => setPendingDragOver(false)}
+          onDrop={(e) => { e.preventDefault(); setPendingDragOver(false); if (e.dataTransfer.files?.length) addPendingFilesAndRead(e.dataTransfer.files) }}
+          onFileChange={(e) => { if (e.target.files?.length) { addPendingFilesAndRead(e.target.files); e.target.value = '' } }}
+          onRemove={removePendingFile}
+          canRead={canReadFile}
+          onRead={(file) => void readFile(file)}
+          reading={readingFile}
+        />
+      )}
+    </>
+  )
+
+  const placed = (() => {
+    const main: React.ReactNode[] = []
+    const more: React.ReactNode[] = []
+    const add = (field: OptionalField, node: React.ReactNode) => {
+      const mode = modeOf(field)
+      if (mode === 'always') main.push(<Fragment key={field}>{node}</Fragment>)
+      else if (mode === 'hidden') more.push(<div key={field} hidden>{node}</div>)
+      else more.push(<Fragment key={field}>{node}</Fragment>)
+    }
+    add('payee', payeeNode)
+    add('notes', notesNode)
+    add('splits', splitsNode)
+    add('accounting', accountingNode)
+    return { main, more }
+  })()
+  const moreCount =
+    [hasValue.payee && modeOf('payee') !== 'always', hasValue.notes && modeOf('notes') !== 'always', hasValue.splits && modeOf('splits') !== 'always', hasValue.accounting && modeOf('accounting') !== 'always', isRecurring, isInstallment, currencyTouched && !!accountId]
+      .filter(Boolean).length
+  const moreSummary = moreCount > 0 ? t('fork.transactionEntry.moreSet', { count: moreCount }) : undefined
 
   return (
     <form
@@ -1346,7 +1716,7 @@ function TransactionForm({
               ...categoryLinesPayload,
             } as TransactionEditPayload
         const recurringData = isCreating && isRecurring
-          ? { frequency, end_date: endDate || undefined }
+          ? { frequency, end_date: endDate || undefined, interval: interval > 1 ? interval : undefined }
           : undefined
         const installmentData = isCreating && isInstallment && !isSynced && parsedAmount != null
           ? buildInstallmentSeriesInput({
@@ -1515,6 +1885,62 @@ function TransactionForm({
           </Button>
         </div>
       )}
+      {!isSynced && (
+        <TypeTabs
+          value={type === 'credit' ? 'income' : 'expense'}
+          withTransfer={isCreating && !!onSwitchToTransfer}
+          onChange={handleKindChange}
+        />
+      )}
+      <div className="grid grid-cols-1 gap-x-6 gap-y-4 md:grid-cols-2">
+        <div className="space-y-2 md:col-start-1 md:row-start-1">
+          <div className="flex items-center justify-between min-h-5">
+            <Label htmlFor={`${id}-amount`}>{t('transactions.amount')}</Label>
+            {canHideAmounts && (
+              <button
+                type="button"
+                onClick={() => setRevealAmounts((v) => !v)}
+                className="text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                title={revealAmounts ? t('privacy.hide') : t('privacy.show')}
+                aria-label={revealAmounts ? t('privacy.hide') : t('privacy.show')}
+              >
+                {revealAmounts ? <EyeClosed size={14} /> : <Eye size={14} />}
+              </button>
+            )}
+          </div>
+          {hideAmounts ? (
+            <Input
+              id={`${id}-amount`}
+              type="text"
+              value={MASK}
+              readOnly
+              tabIndex={-1}
+              className="bg-muted/40 text-muted-foreground cursor-default select-none"
+            />
+          ) : (
+            <>
+              <Input
+                id={`${id}-amount`}
+                type="text"
+                inputMode="decimal"
+                value={amount}
+                onChange={(e) => handleAmountChange(e.target.value)}
+                required
+                disabled={isSynced}
+                onBlur={() => setAmountBlurred(true)}
+                aria-invalid={amountShowsError}
+                aria-describedby={amountShowsError ? 'transaction-amount-error' : undefined}
+                className="bg-card"
+              />
+              {amountShowsError && (
+                <p id="transaction-amount-error" role="alert" className="text-xs text-destructive">
+                  {t('common.invalidAmount', { example: formatAmountInput(1234.56, displayLocale) })}
+                </p>
+              )}
+            </>
+          )}
+        </div>
+      <div className="md:col-span-2 md:row-start-2">
       <div className="space-y-2">
         <Label htmlFor={`${id}-description`}>{t('transactions.description')}</Label>
         {isSynced ? (
@@ -1578,123 +2004,68 @@ function TransactionForm({
           </p>
         )}
       </div>
-      <div className="grid grid-cols-2 gap-3 sm:gap-4">
-        <div className="space-y-2">
-          <div className="flex items-center justify-between min-h-5">
-            <Label htmlFor={`${id}-amount`}>{t('transactions.amount')}</Label>
-            {canHideAmounts && (
-              <button
-                type="button"
-                onClick={() => setRevealAmounts((v) => !v)}
-                className="text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-                title={revealAmounts ? t('privacy.hide') : t('privacy.show')}
-                aria-label={revealAmounts ? t('privacy.hide') : t('privacy.show')}
-              >
-                {revealAmounts ? <EyeClosed size={14} /> : <Eye size={14} />}
-              </button>
-            )}
-          </div>
-          {hideAmounts ? (
-            <Input
-              id={`${id}-amount`}
-              type="text"
-              value={MASK}
-              readOnly
-              tabIndex={-1}
-              className="bg-muted/40 text-muted-foreground cursor-default select-none"
-            />
-          ) : (
-            <>
-              <Input
-                id={`${id}-amount`}
-                type="text"
-                inputMode="decimal"
-                value={amount}
-                onChange={(e) => handleAmountChange(e.target.value)}
-                required
-                disabled={isSynced}
-                aria-invalid={amountInvalid}
-                aria-describedby={amountInvalid ? 'transaction-amount-error' : undefined}
-                className="bg-card"
-              />
-              {amountInvalid && (
-                <p id="transaction-amount-error" role="alert" className="text-xs text-destructive">
-                  {t('common.invalidAmount', { example: formatAmountInput(1234.56, displayLocale) })}
-                </p>
-              )}
-            </>
-          )}
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor={`${id}-currency`}>{t('transactions.currency')}</Label>
-          <select
-            id={`${id}-currency`}
-            className="w-full border border-border rounded-md px-3 py-2 text-sm bg-card h-9 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-ring/30 focus-visible:ring-[2px]"
-            value={currency}
-            onChange={(e) => handleCurrencyChange(e.target.value)}
-            disabled={isSynced}
-          >
-            {(supportedCurrencies ?? [{ code: userCurrency, symbol: userCurrency, name: userCurrency, flag: '' }]).map((c) => (
-              <option key={c.code} value={c.code}>{c.flag} {c.name}</option>
-            ))}
-          </select>
-        </div>
       </div>
-      <div className="grid grid-cols-2 gap-3 sm:gap-4">
-        <div className="space-y-2">
+        <div className="space-y-2 md:col-start-2 md:row-start-1">
           <Label htmlFor={`${id}-date`} id={`${id}-date-label`}>{isSynced ? t('transactions.bankDate') : t('transactions.date')}</Label>
           <DatePickerInput
             id={`${id}-date`}
             labelledBy={`${id}-date-label`}
             value={date}
-            onChange={setDate}
+            onChange={handleDateChange}
             disabled={isSynced}
             className="w-full justify-start"
           />
         </div>
+        {!isSynced && (
+          <div className="space-y-2">
+            <Label htmlFor={`${id}-account`}>{t('transactions.account')}</Label>
+            <select
+              id={`${id}-account`}
+              className="w-full border border-border rounded-md px-3 py-2 text-sm bg-card focus:outline-none focus-visible:ring-ring/30 focus-visible:ring-[2px]"
+              value={accountId}
+              onChange={(e) => handleAccountChange(e.target.value)}
+              required
+            >
+              {!accountId && <option value="" disabled hidden>{t('transactions.createCounterpartSelectAccount')}</option>}
+              {sortedAccounts.map((acc) => (
+                <option key={acc.id} value={acc.id}>{getAccountLabel(acc)}</option>
+              ))}
+            </select>
+          </div>
+        )}
         <div className="space-y-2">
-          <Label htmlFor="transaction-status">{t('transactions.colStatus')}</Label>
-          <select
-            id="transaction-status"
-            className="w-full border border-border rounded-md px-3 py-2 text-sm bg-card h-9 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-ring/30 focus-visible:ring-[2px]"
-            value={status}
-            onChange={(e) => setStatus(e.target.value as 'posted' | 'pending')}
-            disabled={isSynced}
-          >
-            <option value="posted">{t('transactions.statusPosted')}</option>
-            <option value="pending">{t('transactions.statusPending')}</option>
-          </select>
-        </div>
-      </div>
-      {showReportingDateOverride && (
-        <div className="space-y-2">
-          <Label htmlFor={`${id}-reporting-date`} id={`${id}-reporting-date-label`}>{t('transactions.reportingDate')}</Label>
-          <div className="flex items-center gap-1">
-            <DatePickerInput
-              id={`${id}-reporting-date`}
-              labelledBy={`${id}-reporting-date-label`}
-              value={reportingDateOverride}
-              onChange={setReportingDateOverride}
-              placeholder={t('transactions.reportingDatePlaceholder')}
-              className="w-full justify-start"
-            />
-            {reportingDateOverride && (
+          <div className="flex items-center justify-between min-h-5">
+            <Label htmlFor={`${id}-category`} id={`${id}-category-label`}>{t('transactions.category')}</Label>
+            {canSplitByCategory && !splitByCategory && (
               <button
                 type="button"
-                className="h-9 w-9 inline-flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors shrink-0"
-                onClick={() => setReportingDateOverride('')}
-                title={t('transactions.clearReportingDate')}
-                aria-label={t('transactions.clearReportingDate')}
+                onClick={startCategorySplit}
+                className="text-xs text-primary hover:underline font-medium cursor-pointer"
               >
-                <X className="h-4 w-4" />
+                {t('categoryLines.start')}
               </button>
             )}
           </div>
-          <p className="text-xs text-muted-foreground">
-            {t('transactions.reportingDateHint')}
-          </p>
+          {splitByCategory ? (
+            <div className="h-9 flex items-center px-3 rounded-md border border-dashed border-violet-300 dark:border-violet-800 text-sm text-violet-700 dark:text-violet-300">
+              {t('categoryLines.badge', { count: lineRows.length })}
+            </div>
+          ) : (
+            <CategorySelect
+              id={`${id}-category`}
+              labelledBy={`${id}-category-label`}
+              value={categoryId}
+              onChange={setCategoryId}
+              categories={displayCategories}
+              groups={displayCategoryGroups}
+              currentCategory={seed?.category}
+              allowNone={true}
+              creatable
+              className="bg-card"
+            />
+          )}
         </div>
-      )}
+      </div>
       {showConversion && (
         <div className="border border-border rounded-md p-3 space-y-2">
           {transaction?.fx_fallback && (
@@ -1746,53 +2117,6 @@ function TransactionForm({
           </div>
         </div>
       )}
-      <div className="grid grid-cols-2 gap-4">
-        <div className="space-y-2">
-          <Label htmlFor={`${id}-type`}>{t('transactions.type')}</Label>
-          <select
-            id={`${id}-type`}
-            className="w-full border border-border rounded-md px-3 py-2 text-sm bg-card disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-ring/30 focus-visible:ring-[2px]"
-            value={type}
-            onChange={(e) => setType(e.target.value as 'debit' | 'credit')}
-            disabled={isSynced}
-          >
-            <option value="debit">{t('transactions.expense')}</option>
-            <option value="credit">{t('transactions.income')}</option>
-          </select>
-        </div>
-        <div className="space-y-2">
-          <div className="flex items-center justify-between min-h-5">
-            <Label htmlFor={`${id}-category`} id={`${id}-category-label`}>{t('transactions.category')}</Label>
-            {canSplitByCategory && !splitByCategory && (
-              <button
-                type="button"
-                onClick={startCategorySplit}
-                className="text-xs text-primary hover:underline font-medium cursor-pointer"
-              >
-                {t('categoryLines.start')}
-              </button>
-            )}
-          </div>
-          {splitByCategory ? (
-            <div className="h-9 flex items-center px-3 rounded-md border border-dashed border-violet-300 dark:border-violet-800 text-sm text-violet-700 dark:text-violet-300">
-              {t('categoryLines.badge', { count: lineRows.length })}
-            </div>
-          ) : (
-            <CategorySelect
-              id={`${id}-category`}
-              labelledBy={`${id}-category-label`}
-              value={categoryId}
-              onChange={setCategoryId}
-              categories={displayCategories}
-              groups={displayCategoryGroups}
-              currentCategory={seed?.category}
-              allowNone={true}
-              creatable
-              className="bg-card"
-            />
-          )}
-        </div>
-      </div>
       {transaction?.card_masked_number && (
         <div className="space-y-2">
           {/* Not a <label>: the value below is text, there is no field to name. */}
@@ -1822,79 +2146,6 @@ function TransactionForm({
           hideAmounts={hideAmounts}
         />
       )}
-      <div className={cn("grid gap-4", isSynced ? "grid-cols-1" : "grid-cols-2")}>
-        <div className="space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <Label htmlFor={`${id}-payee`} id={`${id}-payee-label`}>{t('payees.payee')}</Label>
-            {/* Creating and editing the record without leaving the form
-                (#1069): the payees page owns the full form, so it is the
-                same one, opened on this transaction's payee. */}
-            {canWrite && (
-              <div className="flex items-center gap-0.5">
-                {selectedPayee && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="size-7"
-                    aria-label={t('payees.edit')}
-                    title={t('payees.edit')}
-                    onClick={() => {
-                      setPayeeFormTarget(selectedPayee)
-                      setPayeeFormOpen(true)
-                    }}
-                  >
-                    <Pencil size={13} />
-                  </Button>
-                )}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="size-7"
-                  aria-label={t('payees.add')}
-                  title={t('payees.add')}
-                  onClick={() => {
-                    setPayeeFormTarget(null)
-                    setPayeeFormOpen(true)
-                  }}
-                >
-                  <Plus size={13} />
-                </Button>
-              </div>
-            )}
-          </div>
-          <PayeeSelect
-            id={`${id}-payee`}
-            labelledBy={`${id}-payee-label`}
-            value={payeeId}
-            onChange={setPayeeId}
-            payees={selectablePayees}
-            creatable
-          />
-          {isSynced && transaction?.payee && (
-            <p className="text-xs text-muted-foreground">{t('payees.rawPayee')}: {transaction.payee}</p>
-          )}
-        </div>
-        {!isSynced && (
-          <div className="space-y-2">
-            <Label htmlFor={`${id}-account`}>{t('transactions.account')}</Label>
-            <select
-              id={`${id}-account`}
-              className="w-full border border-border rounded-md px-3 py-2 text-sm bg-card focus:outline-none focus-visible:ring-ring/30 focus-visible:ring-[2px]"
-              value={accountId}
-              onChange={(e) => setAccountId(e.target.value)}
-              required
-            >
-              {!accountId && <option value="" disabled hidden>{t('transactions.createCounterpartSelectAccount')}</option>}
-              {sortedAccounts.map((acc) => (
-                <option key={acc.id} value={acc.id}>{getAccountLabel(acc)}</option>
-              ))}
-            </select>
-          </div>
-        )}
-      </div>
-
       {seed?.id && isFlagged && (
         <div
           ref={flagReminderRef}
@@ -1968,153 +2219,60 @@ function TransactionForm({
         </div>
       )}
 
-      <div className="space-y-2">
-        <Label htmlFor={`${id}-notes`}>{t('transactions.notes')} <span className="text-muted-foreground font-normal text-xs">({t('transactions.notesHint')})</span></Label>
-        <textarea
-          id={`${id}-notes`}
-          className="w-full border border-input rounded-md px-3 py-2 text-sm bg-card resize-none focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-0"
-          rows={2}
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-          placeholder={t('transactions.notesPlaceholder')}
-        />
-      </div>
-
-      {transaction && (
-        <label htmlFor={`${id}-exclude-from-reports`} className="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3">
-          <input
-            id={`${id}-exclude-from-reports`}
-            type="checkbox"
-            className="mt-0.5 h-4 w-4 rounded border-border accent-primary"
-            checked={excludeFromReports}
-            onChange={(event) => setExcludeFromReports(event.target.checked)}
-          />
-          <span>
-            <span className="block text-sm font-medium">
-              {t('transactions.excludeFromReports')}
-            </span>
-            <span className="block text-xs text-muted-foreground">
-              {t('transactions.excludeFromReportsHint')}
-            </span>
-          </span>
-        </label>
-      )}
-      {transaction && <ForecastExclusionBox id={id} state={forecastExclusion} />}
-
-      {/* Manual bill-cycle override (issue #92). CC accounts only. Empty
-          input = use auto bucketing (Pluggy bill_id when available, cycle
-          math otherwise). Setting the date forces this tx into the bill
-          whose due_date matches. */}
-      {isCreditCardSelected && (
-          <div className="space-y-2">
-            <Label htmlFor={`${id}-effective-bill-date`} id={`${id}-effective-bill-date-label`}>
-              {t('transactions.effectiveBillDate', 'Effective bill date')}{' '}
-              <span className="text-muted-foreground font-normal text-xs">
-                ({t('transactions.effectiveBillDateHint', 'manual, overrides the automatic cycle')})
-              </span>
-            </Label>
-            <div className="inline-flex items-center gap-1">
-              <DatePickerInput
-                id={`${id}-effective-bill-date`}
-                labelledBy={`${id}-effective-bill-date-label`}
-                value={effectiveBillDate}
-                onChange={setEffectiveBillDate}
-                placeholder={t('transactions.effectiveBillDatePlaceholder', 'Bill due date (optional)')}
-              />
-              {effectiveBillDate && (
-                <button
-                  type="button"
-                  className="h-9 w-9 inline-flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors shrink-0"
-                  onClick={() => setEffectiveBillDate('')}
-                  title={t('transactions.clearOverride', 'Remover sobrescrição')}
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              )}
-            </div>
-          </div>
-      )}
-
-      {/* A settlement-sourced transaction *is* the movement clearing a
-          group debt; splitting it would create circular accounting
-          (the share would settle a debt that this debit is already
-          settling). Hide the section entirely in that case. */}
-      {transaction?.source !== 'settlement' && !splitByCategory && (
-        <TransactionSplitsSection
-          amount={parseAmountInput(amount, displayLocale) ?? 0}
-          currency={currency}
-          value={splits}
-          onChange={setSplits}
-          onValidityChange={setSplitsValid}
-          // A payback spread over several groups is managed from the group pages.
-          settledBy={singleGroupPayback ? transaction?.settled_by : undefined}
-          onSettle={transaction?.type === 'credit' && singleGroupPayback ? setSettle : undefined}
-        />
-      )}
-
       {!isCreating && !splitByCategory && !transaction?.has_category_lines && transaction?.type === 'debit' && transaction.status === 'posted' && !transaction.is_ignored && !transaction.transfer_pair_id && !transaction.category?.is_ignored && Number(transaction.amount) > 0 && accounts.find(a => a.id === transaction.account_id)?.type !== 'loan' && accounts.some(a => a.type === 'loan' && Boolean(transaction.currency) && a.currency === transaction.currency) && (
         <MortgagePaymentEditor transaction={transaction} accounts={accounts} />
       )}
 
-      {!isCreating && transaction ? (
-        <TransactionAttachments
-          transactionId={transaction.id}
-          onPreviewChange={onPreviewChange}
-          activePreviewId={activePreviewId}
-        />
-      ) : isCreating && (
-        <PendingAttachmentsSection
-          files={pendingFiles}
-          dragOver={pendingDragOver}
-          maxAttachments={maxAttachments}
-          allowedExtensions={allowedExtensions}
-          fileInputRef={pendingFileInputRef}
-          onDragOver={() => setPendingDragOver(true)}
-          onDragLeave={() => setPendingDragOver(false)}
-          onDrop={(e) => { e.preventDefault(); setPendingDragOver(false); if (e.dataTransfer.files?.length) addPendingFilesAndRead(e.dataTransfer.files) }}
-          onFileChange={(e) => { if (e.target.files?.length) { addPendingFilesAndRead(e.target.files); e.target.value = '' } }}
-          onRemove={removePendingFile}
-          canRead={canReadFile}
-          onRead={(file) => void readFile(file)}
-          reading={readingFile}
-        />
-      )}
-
+      {placed.main}
+      {attachmentsOpen && attachmentsNode}
+      <MoreSection id={id} open={moreOpen} onToggle={() => setMoreOpen((v) => !v)} summary={moreSummary}>
+        <div className="space-y-2">
+        <div className="space-y-2">
+          <Label htmlFor={`${id}-currency`}>{t('transactions.currency')}</Label>
+          <select
+            id={`${id}-currency`}
+            className="w-full border border-border rounded-md px-3 py-2 text-sm bg-card h-9 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-ring/30 focus-visible:ring-[2px]"
+            value={currency}
+            onChange={(e) => handleCurrencyChange(e.target.value)}
+            disabled={isSynced}
+          >
+            {(supportedCurrencies ?? [{ code: userCurrency, symbol: userCurrency, name: userCurrency, flag: '' }]).map((c) => (
+              <option key={c.code} value={c.code}>{c.flag} {c.name}</option>
+            ))}
+          </select>
+        </div>
+        </div>
+        {placed.more}
+        <FieldSettings />
+        {!isSynced && isCreating && (
+          <div className="space-y-3" data-testid="repeat-section">
+            <span className="text-sm font-medium">{t('fork.transactionEntry.repeat')}</span>
       {/* Create options — recurring and installment toggles share one row
           when creating non-synced transactions. "Repeat as installments"
           mirrors the transaction N times for debits and receivables. */}
       {isCreating && !isSynced && (
-        <div className="space-y-3 border rounded-md p-3">
-          <div className="flex items-center gap-6">
-            <label htmlFor={`${id}-recurring`} className="flex items-center gap-2 cursor-pointer">
-              <input
-                id={`${id}-recurring`}
-                type="checkbox"
-                checked={isRecurring}
-                onChange={(e) => {
-                  setIsRecurring(e.target.checked)
-                  if (e.target.checked) setIsInstallment(false)
+        <div className="space-y-3">
+          <div role="radiogroup" aria-label={t('fork.transactionEntry.repeat')} className="inline-flex rounded-lg bg-muted p-1" data-testid="repeat-control">
+            {([['once', !isRecurring && !isInstallment], ['every', isRecurring], ['installments', isInstallment]] as const).map(([mode, on]) => (
+              <button
+                key={mode}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                data-testid={`repeat-${mode}`}
+                onClick={() => {
+                  setIsRecurring(mode === 'every')
+                  setIsInstallment(mode === 'installments')
                 }}
-                className="rounded border-gray-300"
-              />
-              <span className="text-sm font-medium">{t('transactions.makeRecurring')}</span>
-            </label>
-            <label htmlFor={`${id}-installment`} className="flex items-center gap-2 cursor-pointer">
-              <input
-                id={`${id}-installment`}
-                type="checkbox"
-                checked={isInstallment}
-                onChange={(e) => {
-                  setIsInstallment(e.target.checked)
-                  if (e.target.checked) setIsRecurring(false)
-                }}
-                className="rounded border-gray-300"
-              />
-              <span className="text-sm font-medium">{t('transactions.makeInstallment')}</span>
-            </label>
+                className={cn('rounded-md px-3 py-1.5 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring', on ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground')}
+              >
+                {t(`fork.transactionEntry.repeatMode.${mode}`)}
+              </button>
+            ))}
           </div>
+          <p className="text-xs text-muted-foreground">{t('fork.transactionEntry.repeatHint')}</p>
           {isRecurring && (
-            <div className="grid grid-cols-2 gap-4 pt-1">
+            <div className="grid grid-cols-1 gap-4 pt-1 sm:grid-cols-3">
               <div className="space-y-2">
                 <Label htmlFor={`${id}-frequency`}>{t('recurring.frequency')}</Label>
                 <select
@@ -2131,6 +2289,7 @@ function TransactionForm({
                   <option value="yearly">{t('recurring.yearly')}</option>
                 </select>
               </div>
+              <IntervalField frequency={frequency} value={interval} onChange={setInterval} />
               <div className="space-y-2">
                 <Label htmlFor={`${id}-end-date`} id={`${id}-end-date-label`}>{t('recurring.endDate')}</Label>
                 <DatePickerInput
@@ -2178,6 +2337,9 @@ function TransactionForm({
           )}
         </div>
       )}
+          </div>
+        )}
+      </MoreSection>
 
       </div>
 
@@ -2187,6 +2349,17 @@ function TransactionForm({
       )}>
         <TooltipProvider>
         <div className="flex min-w-0 flex-wrap items-center gap-1">
+          <StatusToggle
+            pending={status === 'pending'}
+            onToggle={() => {
+              setStatusTouched(true)
+              setStatus(status === 'pending' ? 'posted' : 'pending')
+            }}
+            disabled={loading || isSynced}
+          />
+          {showAttachmentsButton && (
+            <AttachmentsToggle open={attachmentsOpen} count={attachmentCount} onToggle={() => setAttachmentsOpen((v) => !v)} />
+          )}
           {seed?.id && (
             <>
               <FooterIconAction
@@ -2280,6 +2453,17 @@ function TransactionForm({
             {t('common.cancel')}
           </Button>
           {showSaveVariants ? (
+            <>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => triggerSubmit('saveAndNew')}
+              disabled={loading || !splitsValid || !linesValid}
+              data-testid="save-and-another"
+              className="whitespace-nowrap text-xs sm:text-sm h-8 sm:h-9"
+            >
+              {t('fork.transactionEntry.saveAndAnother')}
+            </Button>
             <div className="inline-flex">
               <Button
                 type="submit"
@@ -2309,6 +2493,7 @@ function TransactionForm({
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
+            </>
           ) : !isCreating && hasNext ? (
             <>
               <Button type="submit" variant="outline" disabled={loading || !splitsValid || !linesValid} className="whitespace-nowrap text-xs sm:text-sm h-8 sm:h-9">
