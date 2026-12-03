@@ -93,14 +93,13 @@ export function BillsWidget({ direction, month, currency, config, onConfig, onOp
       testId={`fork-${host}`}
       title={t(`${label}.title`)}
       subtitle={query.data && t('fork.dashboardViews.rangeLine', { from: f.day(query.data.start), to: f.day(query.data.end) })}
-      action={<><AccountScopeSelector scope={scope} /><SeeAll to={seeAllLink(shown === 'receivable' ? 'receivable' : 'payable', month)} label={t('fork.dashboardViews.seeAll')} /></>}
+      action={<><AccountScopeSelector scope={scope} />{shown !== 'both' && !rolling && <SeeAll to={seeAllLink(shown, month)} label={t('fork.dashboardViews.seeAll')} />}</>}
     >
       <div className="mb-3 flex flex-wrap gap-2">{modes}</div>
       <ViewBody scope={scope} query={query}>
         {(d) => {
           const items = itemsOf(d.items, shown).slice(0, BILL_ROWS)
-          const listed = itemsOf(d.items, shown).length
-          const more = rolling ? listed - items.length : d.item_count - d.items.length
+          const more = rolling ? d.item_count - items.length : d.item_count - d.items.length
           const sides = shown === 'both' ? (['payables', 'receivables'] as const) : ([shown === 'payable' ? 'payables' : 'receivables'] as const)
           const buckets = sides.length === 1 ? d[sides[0]].by_bucket : {}
           return (
@@ -182,7 +181,8 @@ function BillRow({ item, f, onOpen, signed }: {
   ].filter(Boolean).join(' · ')
   const body = (
     <>
-      <span className={cn('w-12 shrink-0 text-xs tabular-nums', item.bucket === 'overdue' ? 'font-medium text-rose-600 dark:text-rose-400' : 'text-muted-foreground')}>
+      <span className={cn('w-14 shrink-0 text-xs tabular-nums', item.bucket === 'overdue' ? 'font-medium text-rose-600 dark:text-rose-400' : 'text-muted-foreground')}>
+        {item.bucket === 'overdue' && <AlertCircle size={11} className="me-0.5 inline" aria-label={t('fork.dashboardViews.bucket.overdue')} />}
         {f.day(item.date)}
       </span>
       {item.transfer

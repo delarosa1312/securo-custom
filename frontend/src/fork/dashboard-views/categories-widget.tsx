@@ -30,7 +30,9 @@ export function CategoriesWidget({ month, currency, config, onConfig }: {
     enabled,
   })
   // The budget is the month's plan per category, so it sits beside expenses only.
-  const withBudget = budget && side === 'expenses'
+  // The plan covers every account, so it is offered only while this widget shows every account.
+  const allAccounts = scope.queryIds === undefined
+  const withBudget = budget && side === 'expenses' && allAccounts
   const plan = useQuery({
     queryKey: ['budgets', 'comparison', month],
     queryFn: () => budgets.comparison(`${month}-01`),
@@ -47,7 +49,7 @@ export function CategoriesWidget({ month, currency, config, onConfig }: {
         options={CATEGORY_FORMS.map((v) => ({ value: v, label: label('forms', v) }))} />
       <Segmented testId="fork-categories-basis" label={t('fork.dashboardViews.categories.basis')} value={basis} onChange={(v) => onConfig?.({ basis: v })}
         options={CATEGORY_BASES.map((v) => ({ value: v, label: label('bases', v) }))} />
-      {side === 'expenses' && (
+      {side === 'expenses' && allAccounts && (
         <button
           type="button"
           data-testid="fork-categories-budget"
@@ -103,7 +105,7 @@ export function CategoriesWidget({ month, currency, config, onConfig }: {
                       <div className="flex items-center gap-2">
                         <CategoryIcon icon={line.icon} color={line.color} size="sm" />
                         <span className="min-w-0 flex-1 truncate">{line.name ?? t('fork.dashboardViews.categories.uncategorized')}</span>
-                        {form === 'donut' && sum > 0 && (
+                        {form === 'donut' && sum > 0 && value(line) > 0 && (
                           <span className="rounded-full bg-muted px-1.5 text-xs tabular-nums text-muted-foreground">{Math.round((value(line) / sum) * 100)}%</span>
                         )}
                         <span className="w-24 text-end font-semibold tabular-nums">{f.money(value(line))}</span>

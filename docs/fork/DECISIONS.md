@@ -958,3 +958,7 @@ projection of the widget's own account selection (default: available accounts) i
 under the global Collection; Spending breakdown reads the categories route (refunds netted, confirmed or projected)
 instead of the spending summary; Upcoming now lists pending rows and transfers as To pay and To receive do (the old
 list showed recurring occurrences only), over today plus 30 days read from this and next month.
+
+Also in D-041: the budget beside expenses is offered only while the widget shows every account (the budget plan is not
+per account); the first mode change on a never-customised dashboard saves the default arrangement as the person's own
+(the same as moving any widget); "See all" is shown for one side over a month only.

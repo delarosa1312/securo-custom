@@ -114,7 +114,9 @@ export function rollingUpcoming(parts: Upcoming[], days = ROLLING_DAYS): Upcomin
     net: receivables.total - payables.total,
     internal_transfers: internal,
     unconverted_currencies: [...new Set(parts.flatMap((p) => p.unconverted_currencies))].sort(),
-    item_count: items.length,
+    fx_adjustment: 0, // not recomputed over a window; the widget does not show it
+    // Rows the server had beyond the ones it listed (it lists up to the limit asked), still counted as more.
+    item_count: items.length + parts.reduce((n, p) => n + Math.max(0, p.item_count - p.items.length), 0),
     items,
   }
 }
