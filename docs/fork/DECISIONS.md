@@ -936,3 +936,15 @@ Decision:
 Consequence: a provision behaves like a per-category budget that lives on a recurring rule: Leisure 300 with 120
 spent counts 180 for the rest of the month, 300 for each later month, and the estimate no longer counts Leisure on
 top. Budgets of the same category see posted plus the provision's remaining, so the two never count the month twice.
+
+## D-039 Transaction entry: one global create button, one dialog (2026-12-03, #116, #117)
+
+Context: the "+" next to Transactions in the sidebar is 24px, hidden when the sidebar is collapsed, has no income or
+transfer shortcut and does not exist on phones. The command palette linked `/transactions?new=1`, which nothing read.
+
+Decision (#116): a floating split button at the bottom end for users who can write. The main part opens the same
+`QuickAddTransaction` dialog as an expense; the arrow opens a click menu with Expense, Income and Transfer (the
+transfer form saves through `transactions.createTransfer`, as the Transactions page does). `initialType` seeds a new
+transaction's type and the dialog still lets it change. The palette asks for the dialog with a DOM event, so no page
+needs a `?new=1` reader. The button sits under dialogs and fixed bottom bars (z-30) and the page content has
+bottom padding, so footers stay reachable. The sidebar "+" stays and opens the same dialog.
