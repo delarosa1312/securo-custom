@@ -3,7 +3,7 @@
 Today is pinned to 2026-11-20. "Leisure" provision 300 a month on the 1st, on Synthetic Checking (BRL).
 """
 import uuid
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
@@ -51,7 +51,7 @@ async def _setup(session, user, ws, *, next_occurrence=date(2026, 11, 1), auto_g
 
 
 async def _count(session, rule, occurrence, today=TODAY):
-    ledger = await provisions.load(session, rule.workspace_id, [rule], occurrence, occurrence, today)
+    ledger = await provisions.load(session, rule.workspace_id, [rule], occurrence, occurrence + timedelta(days=40), today)
     return ledger.count(rule, occurrence)
 
 
@@ -681,3 +681,78 @@ async def test_switched_off_every_view_counts_a_plain_rule_again(
     # A plain 300 from December (switching off restarts after today): November keeps only the 120 spent.
     _all(await _balances(session, test_workspace, test_user, NOV_30), "880.00")
     _all(await _balances(session, test_workspace, test_user, DEC_31), "580.00")
+
+
+# ---------------------------------------------------------------------------
+# Deep review 2
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_an_occurrence_skipped_before_the_switch_is_skipped_in_every_view(session, test_user, test_workspace, today):
+    from app.fork import recurring_lifecycle
+    from app.services import dashboard_service
+    from app.services.cashflow_forecast_service import generate_cashflow_forecast
+
+    checking, leisure, rule = await _with_balance(session, test_user, test_workspace)
+    rule.is_provision = False
+    await session.commit()
+    await recurring_lifecycle.skip(session, test_workspace.id, rule.id, date(2026, 11, 1))
+    await session.refresh(rule)
+    rule.is_provision = True
+    await session.commit()
+    await data.txn(session, test_user, test_workspace, checking, "120", date(2026, 11, 5), cat=leisure)
+    # November's occurrence was skipped: nothing of it counts, in any view, whatever window it reads.
+    _all(await _balances(session, test_workspace, test_user, NOV_30), "880.00")
+    _all(await _balances(session, test_workspace, test_user, DEC_31), "580.00")
+    rows = await dashboard_service._get_recurring_projections(
+        session, test_workspace.id, date(2026, 11, 1), date(2026, 12, 1),
+    )
+    assert rows == []
+    forecast = await generate_cashflow_forecast(session, test_workspace.id, horizon_days=10, include_discretionary_burn=False)
+    assert all(p.recurring_outflow == D("0.00") for p in forecast.daily_trajectory)
+
+
+@pytest.mark.asyncio
+async def test_a_transfer_like_or_ignored_category_cannot_be_a_provision(
+    client, auth_headers, session, test_user, test_workspace, today,
+):
+    checking, _, leisure, _, rule = await _setup(session, test_user, test_workspace)
+    investing = await data.category(session, test_user, test_workspace, "Investing")
+    investing.treat_as_transfer = True
+    await session.commit()
+    rule_id, investing_id = rule.id, investing.id
+    response = await client.patch(
+        f"/api/recurring-transactions/{rule_id}", json={"category_id": str(investing_id)}, headers=auth_headers,
+    )
+    assert response.status_code == 400, response.text
+    assert "not a transfer" in response.text
+    with pytest.raises(ValueError):
+        await provisions.check_category(session, True, investing_id)
+    await provisions.check_category(session, False, investing_id)
+
+
+@pytest.mark.asyncio
+async def test_last_months_weekend_moved_occurrence_counts_in_a_view_of_this_month(session, test_user, test_workspace, monkeypatch):
+    sunday = data.pin_today(monkeypatch, date(2026, 11, 1))
+    checking, _, leisure, _, rule = await _setup(session, test_user, test_workspace, next_occurrence=date(2026, 10, 31))
+    rule.start_date, rule.day_of_month = date(2026, 10, 31), 31
+    rule.weekend_adjustment = "next_monday"  # Saturday 31 October moves to Monday 2 November
+    await data.txn(session, test_user, test_workspace, checking, "100", date(2026, 10, 10), cat=leisure)
+    ledger = await provisions.load(session, test_workspace.id, [rule], date(2026, 11, 2), date(2026, 12, 1), sunday)
+    items = provisions.dated(rule, ledger, date(2026, 11, 2), date(2026, 12, 1))
+    assert [(i.occurrence, i.on, i.amount) for i in items][:1] == [(date(2026, 10, 31), date(2026, 11, 2), D("200.00"))]
+
+
+@pytest.mark.asyncio
+async def test_a_provision_on_a_closed_account_takes_no_share(session, test_user, test_workspace, today):
+    checking, card, leisure, _, outings = await _setup(session, test_user, test_workspace)
+    cinema = await data.recurring(session, test_user, test_workspace, checking, "100", date(2026, 11, 15), cat=leisure)
+    cinema.is_provision = True
+    card.is_closed = True
+    outings.account_id = card.id
+    await session.commit()
+    await data.txn(session, test_user, test_workspace, checking, "120", date(2026, 11, 5), cat=leisure)
+    ledger = await provisions.load(session, test_workspace.id, [cinema], date(2026, 11, 21), date(2026, 12, 1), TODAY)
+    count = ledger.count(cinema, date(2026, 11, 15))
+    assert count is not None and count.amount == D("0.00")  # the 120 is Cinema's alone

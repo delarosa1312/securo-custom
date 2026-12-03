@@ -49,6 +49,20 @@ def check(
         raise ValueError(NOT_SEVERAL_A_MONTH)
 
 
+async def check_category(session: AsyncSession, is_provision: bool, category_id: Any) -> None:
+    """A category treated as a transfer or ignored has no spending to net (`counts_as_pnl` leaves it out), so a
+    provision there would count its whole amount on top of what was moved: refused like a transfer schedule."""
+    if not is_provision or category_id is None:
+        return
+    from app.models.category import Category
+
+    flags = (await session.execute(
+        select(Category.treat_as_transfer, Category.is_ignored).where(Category.id == category_id)
+    )).first()
+    if flags is not None and (flags[0] or flags[1]):
+        raise ValueError(NEEDS_ONE_EXPENSE_CATEGORY)
+
+
 def month_start(day: date) -> date:
     return day.replace(day=1)
 
@@ -102,6 +116,9 @@ class ProvisionLedger:
     # (rule id, nominal date) -> what is left, after the provisions of the same category, month and currency
     # that come first (by date, then id) took their share of the month's spending.
     pooled: dict[tuple[uuid.UUID, date], Decimal] = field(default_factory=dict)
+    # (rule id, date) already a row, skipped or edited (F-005), read over the ledger's own months: every view
+    # skips the same occurrences, whatever window it read its own set over.
+    handled: set[tuple[Any, date]] = field(default_factory=set)
 
     def used(self, rule: Any, nominal: date) -> Decimal:
         if rule.category_id is None:
@@ -128,10 +145,10 @@ def _next_month(day: date) -> date:
     return (day.replace(day=28) + timedelta(days=4)).replace(day=1)
 
 
-def _first_month(start: date, today: date) -> date:
+def _first_month(today: date) -> date:
     """The earliest month whose occurrence can still count: last month's, moved past today by a weekend
-    adjustment. Earlier ones never count, so a view reading from a schedule's pointer (or 1900) stops here."""
-    return max(month_start(min(start, today)), month_start(month_start(today) - timedelta(days=1)))
+    adjustment. Every view walks from here, whatever its window, so all of them see the same occurrences."""
+    return month_start(month_start(today) - timedelta(days=1))
 
 
 def _share_out(ledger: ProvisionLedger, provisions: Iterable[Any], first: date, last: date) -> None:
@@ -172,10 +189,13 @@ async def load(
     today = today or app_today()
     ledger = ProvisionLedger(today=today)
     given = [rule for rule in rules if getattr(rule, "is_provision", False) and rule.category_id is not None]
-    if not given:
+    if not given or end <= today + timedelta(days=1):  # nothing counts before tomorrow (overdue walks)
         return ledger
     categories = {rule.category_id for rule in given}
-    others = (await session.execute(
+    from app.fork.projection_consistency import on_open_account
+
+    # A provision on a closed account counts nowhere, so it takes no share of the category's spending.
+    others = (await session.execute(on_open_account(
         select(RecurringTransaction).where(
             RecurringTransaction.workspace_id == workspace_id,
             RecurringTransaction.is_provision.is_(True),
@@ -183,12 +203,12 @@ async def load(
             RecurringTransaction.deleted_at.is_(None),
             RecurringTransaction.category_id.in_(list(categories)),
         )
-    )).scalars().all()
+    ))).scalars().all()
     provisions = {rule.id: rule for rule in [*others, *given]}.values()
     wanted: dict[Any, set[str]] = {}  # category id -> currencies of its provisions
     for rule in provisions:
         wanted.setdefault(rule.category_id, set()).add(rule.currency)
-    first = _first_month(start, today)
+    first = _first_month(today)
     last = _next_month(_next_month(max(end, today)))  # dated() reads one month past the range
     category = line_category_id()
     rows = (await session.execute(
@@ -230,6 +250,12 @@ async def load(
             key = (category_id, month_start(on), rule_currency)
             signed = -converted if tx_type == "credit" else converted
             ledger.spent[key] = ledger.spent.get(key, ZERO) + signed
+    from app.services.dashboard_service import _materialized_recurring_occurrences
+
+    # Weekend adjustment can move a nominal date a few days either way.
+    ledger.handled = await _materialized_recurring_occurrences(
+        session, workspace_id, {rule.id for rule in provisions}, first - timedelta(days=3), last + timedelta(days=3),
+    )
     _share_out(ledger, provisions, first, last)
     return ledger
 
@@ -262,12 +288,13 @@ def dated(
     """
     from app.fork.recurring_lifecycle import effective, nominal_dates
 
-    first = _first_month(range_start, ledger.today)
+    first = _first_month(ledger.today)
     # One month further on: a weekend adjustment can move the next month's first occurrence into the range.
     items: list[ProvisionItem] = []
     for nominal in nominal_dates(rule, first, _next_month(range_end)):
         on_day = effective(rule, nominal)
-        if (rule.id, nominal) in skip or (rule.id, on_day) in skip:
+        handled = ledger.handled
+        if any(key in skip or key in handled for key in ((rule.id, nominal), (rule.id, on_day))):
             continue
         count = ledger.count(rule, nominal, on_day)
         if count is None or not count.counts or count.on is None:
@@ -350,6 +377,7 @@ async def follow(session: AsyncSession, rec: Any, changes: dict[str, Any], today
             continue  # finished before this month: nothing of it counts or generates any more
         check(value, part.type, part.category_id, bool(part.has_category_lines), part.destination_account_id,
               part.frequency)
+        await check_category(session, value, part.category_id)
         part.is_provision = value
         if not value:
             restart_after(part, today)

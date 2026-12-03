@@ -90,7 +90,7 @@ from mcp_server.tools.fork_recurring_fields import (  # fork #87, #99
     catch_up_preview,
     provision_preview,
 )
-from app.fork.provisions import check as check_provision  # fork #99
+from app.fork.provisions import check as check_provision, check_category as check_provision_category  # fork #99
 from mcp_server.tools._helpers import (
     like_literal,
     num,
@@ -1242,6 +1242,7 @@ async def propose_create_recurring_transaction(
     resolved_currency = (currency or acc.currency or "USD").upper()
     try:  # fork #99: refused before the preview, as REST refuses it
         check_provision(bool(is_provision), type, cat.id if cat else None, lines_payload is not None, None, frequency)
+        await check_provision_category(session, bool(is_provision), cat.id if cat else None)
     except ValueError as exc:
         return {"error": str(exc)}
     preview = {
@@ -1429,6 +1430,7 @@ async def propose_update_recurring_transaction(
             after.is_provision, rt.type, after.category_id, bool(rt.has_category_lines),
             rt.destination_account_id, changes.get("frequency", rt.frequency),
         )
+        await check_provision_category(session, bool(after.is_provision), after.category_id)
     except ValueError as exc:
         return {"error": str(exc)}
 

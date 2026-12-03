@@ -762,7 +762,9 @@ Decision:
   share its month's spending once, in date order (outings 300 and cinema 100 with 120 spent leave 180 and 100), in
   every view, also one filtered to the account of only one of them. One fork module computes it
   (`app/fork/provisions.py`): `load` reads the spending and the category's provisions once per view, `count` and
-  `dated` give each view the amount and the day. Every projection reads it: the shared rows
+  `dated` give each view the amount and the day; `load` also reads which occurrences are already a row, skipped or
+  edited over its own months, so every view skips the same ones whatever window it reads, and a provision on a
+  closed account takes no share of the spending. Every projection reads it: the shared rows
   (`_get_recurring_projections`: card, chart, Cash Flow, P&L, budgets), the Upcoming list, the calendar and the
   predictive forecast; #95's gate `overdue_counts` answers False for a provision. Lists show "Provision, X used"
   beside the description (`provision_used` on the projected row and the calendar item, localized on screen).
@@ -778,8 +780,9 @@ Decision:
   reconciliation suggestions, and accepting a suggestion made before the switch), and the "generation failed" alert
   ignores it. Record, link and skip are refused (REST and MCP: "A provision is never recorded"), its occurrences
   list shows past and scheduled only, and the row menu has no "Occurrences" for it.
-- **What can be a provision**: an expense with one category, not split, not a transfer schedule, not weekly or every
-  two weeks (two occurrences in a month would each subtract the same month's spending); monthly to yearly are fine.
+- **What can be a provision**: an expense with one category, not split, not a transfer schedule, not in a category
+  treated as a transfer or ignored (its rows are not spending, so nothing would net and it would count on top of
+  what was moved), not weekly or every two weeks (two occurrences in a month would each subtract the same month's spending); monthly to yearly are fine.
   Not made from a transaction (`source_transaction_id`, `skip_first`): that row would become its occurrence, so
   "Make recurring" does not offer the switch. Otherwise REST answers 400 and MCP an error, as for other refusals.
 - **Spending estimate (F-003)**: with a chosen method, rows in the category of an active monthly provision that

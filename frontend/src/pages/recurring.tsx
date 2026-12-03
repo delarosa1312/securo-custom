@@ -908,6 +908,7 @@ function RecurringFormFields({
         hasCategory={!!categoryId}
         isSplit={!!lineRows}
         frequency={frequency}
+        notSpending={categories.some((c) => c.id === categoryId && (c.treat_as_transfer || c.is_ignored))}
       />
       )}
       {recurring && (

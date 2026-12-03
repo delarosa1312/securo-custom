@@ -129,6 +129,7 @@ describe('provisionBlock', () => {
     expect(provisionBlock({ ...ok, isSplit: true, hasCategory: false })).toBe('split')
     expect(provisionBlock({ ...ok, hasCategory: false })).toBe('noCategory')
     expect(provisionBlock({ ...ok, frequency: 'biweekly' })).toBe('severalAMonth')
+    expect(provisionBlock({ ...ok, notSpending: true })).toBe('notSpending')
   })
 })
 

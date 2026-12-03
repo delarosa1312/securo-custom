@@ -52,6 +52,7 @@ import {
   ResponsiveContainer,
 } from 'recharts'
 import { InstallmentBadge } from '@/fork/installment-series/installment-badge' // fork #26
+import { provisionDescription } from '@/fork/recurring-provision/projected-description' // fork #99
 
 // Rows per "Show more" on a non-credit-card account. Balances come from the
 // server, so they hold whatever has been loaded (#1202).
@@ -778,7 +779,7 @@ export default function AccountDetailPage() {
           }
         : null,
       external_id: null,
-      description: p.description,
+      description: provisionDescription(p.description, p.provision_used, t, locale), // fork #99
       original_description: null,
       amount: p.amount,
       currency: p.currency,
@@ -809,7 +810,7 @@ export default function AccountDetailPage() {
       virtual: true,
       ...projectedSplitSource(p),
     }))
-  }, [projectedTxData, ledgerItems, id])
+  }, [projectedTxData, ledgerItems, id, t, locale])
 
   // Balance at the start of the period, which projections dated before the
   // first real row of the range start from. For CC accounts this is not used

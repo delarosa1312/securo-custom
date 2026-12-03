@@ -474,6 +474,7 @@
       "notExpense": "Only an expense can be a provision.",
       "noCategory": "Choose a category to make this a provision.",
       "split": "A provision needs one category, not a split.",
+      "notSpending": "A provision needs a spending category, not one treated as a transfer or ignored.",
       "severalAMonth": "A provision cannot repeat weekly or every two weeks."
     }
   }

@@ -241,12 +241,13 @@ async def _validate_successor(
     await recurring_transfers.check_create(session, rec.workspace_id, data)
     if data.category_id and data.category_lines and data.category_lines.lines:
         raise ValueError("Choose either a category or a split across categories")
-    from app.fork.provisions import check as check_provision
+    from app.fork.provisions import check as check_provision, check_category
 
     check_provision(  # #99: the part after the change is still a provision
         data.is_provision, data.type, data.category_id,
         bool(data.category_lines and data.category_lines.lines), data.destination_account_id, data.frequency,
     )
+    await check_category(session, bool(data.is_provision), data.category_id)
     if await _find_duplicate_recurring(
         session, rec.workspace_id, rec.user_id, data.description, data.frequency, data.start_date
     ) is not None:

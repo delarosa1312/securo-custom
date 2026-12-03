@@ -10,6 +10,7 @@ export function ProvisionField({
   hasCategory,
   isSplit,
   frequency,
+  notSpending = false,
 }: {
   checked: boolean
   onChange: (checked: boolean) => void
@@ -17,9 +18,10 @@ export function ProvisionField({
   hasCategory: boolean
   isSplit: boolean
   frequency: string
+  notSpending?: boolean
 }) {
   const { t } = useTranslation()
-  const block = provisionBlock({ isExpense, hasCategory, isSplit, frequency })
+  const block = provisionBlock({ isExpense, hasCategory, isSplit, frequency, notSpending })
   // A transfer or income schedule is never a provision: nothing to offer.
   if (block === 'notExpense' && !checked) return null
   return (

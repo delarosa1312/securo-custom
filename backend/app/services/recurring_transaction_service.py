@@ -232,6 +232,7 @@ async def create_recurring_transaction(
         data.is_provision, data.type, data.category_id,
         bool(data.category_lines and data.category_lines.lines), data.destination_account_id, data.frequency,
     )
+    await fork_provisions.check_category(session, data.is_provision, data.category_id)  # fork #99
     session.add(recurring)
     try:
         await session.flush()
@@ -347,6 +348,7 @@ async def update_recurring_transaction(
         recurring.is_provision, recurring.type, recurring.category_id,
         bool(recurring.has_category_lines), recurring.destination_account_id, recurring.frequency,
     )
+    await fork_provisions.check_category(session, recurring.is_provision, recurring.category_id)  # fork #99
 
     if schedule_changed:
         recurring.next_occurrence = _first_occurrence_on_or_after(
