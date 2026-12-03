@@ -737,5 +737,49 @@
       "income": "Income",
       "transfer": "Transfer"
     }
+  },
+  "categoryManagement": {
+    "unused": "Unused",
+    "unusedOn": "Unused only ({{count}})",
+    "unusedHint": "Show only categories nothing uses: no transactions, budgets, schedules, provisions or rules",
+    "merge": "Merge into another category",
+    "mergeTitle": "Merge {{name}}",
+    "mergeDescription": "Everything that uses this category moves to the one you pick. Nothing is lost.",
+    "mergeInto": "Merge into",
+    "nothingToMove": "Nothing uses this category, so there is nothing to move.",
+    "moves": {
+      "transactions": "Transactions",
+      "split_transactions": "Split transactions",
+      "budgets": "Budgets",
+      "recurring": "Recurring schedules",
+      "provisions": "Provisions",
+      "recurring_lines": "Split recurring schedules",
+      "rules": "Rules",
+      "forecast_exclusions": "Forecast exclusions"
+    },
+    "notes": {
+      "flags_differ": "{{target}} counts spending differently (transfer or ignored): the moved spending is counted as {{target}} counts it.",
+      "exclusion_differs": "Only one of the two is left out of the spending estimate: the merged spending follows {{target}}."
+    },
+    "afterMerge": "After merging",
+    "archive": "Hide the old category",
+    "archiveHint": "It stays in the list as hidden and can be shown again.",
+    "delete": "Delete the old category",
+    "deleteHint": "It is removed for good.",
+    "mergeAndArchive": "Merge and hide",
+    "mergeAndDelete": "Merge and delete",
+    "merged": "{{name}} merged",
+    "tags": {
+      "open": "Normalize tags",
+      "title": "Normalize imported tags",
+      "description": "Tags brought in with an import sit in the notes as a \"Tags (Meu Dinheiro)\" line. This turns them into tags you can filter by (#name).",
+      "nothing": "No imported tags left to convert. Already converted: {{done}}.",
+      "summary": "{{count}} transactions will get these tags: {{tags}}",
+      "adds": "Adds {{tags}}",
+      "truncated": "Showing the first {{shown}}. Apply, then open this again for the rest.",
+      "keeps": "Your notes stay as they are; the tags are added at the end. A tag already in a note is not added twice.",
+      "apply": "Add tags to {{count}}",
+      "done": "{{count}} transactions updated"
+    }
   }
 }

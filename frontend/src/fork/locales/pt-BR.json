@@ -737,5 +737,49 @@
       "income": "Receita",
       "transfer": "Transferência"
     }
+  },
+  "categoryManagement": {
+    "unused": "Sem uso",
+    "unusedOn": "Só sem uso ({{count}})",
+    "unusedHint": "Mostra só as categorias que nada usa: sem transações, orçamentos, recorrências, provisões ou regras",
+    "merge": "Mesclar em outra categoria",
+    "mergeTitle": "Mesclar {{name}}",
+    "mergeDescription": "Tudo que usa esta categoria passa para a que você escolher. Nada se perde.",
+    "mergeInto": "Mesclar em",
+    "nothingToMove": "Nada usa esta categoria, então não há o que mover.",
+    "moves": {
+      "transactions": "Transações",
+      "split_transactions": "Transações divididas",
+      "budgets": "Orçamentos",
+      "recurring": "Recorrências",
+      "provisions": "Provisões",
+      "recurring_lines": "Recorrências divididas",
+      "rules": "Regras",
+      "forecast_exclusions": "Exclusões da previsão"
+    },
+    "notes": {
+      "flags_differ": "{{target}} conta os gastos de outro jeito (transferência ou ignorada): o gasto movido é contado como {{target}} conta.",
+      "exclusion_differs": "Só uma das duas fica fora da estimativa de gastos: o gasto mesclado segue {{target}}."
+    },
+    "afterMerge": "Depois de mesclar",
+    "archive": "Ocultar a categoria antiga",
+    "archiveHint": "Ela continua na lista como oculta e pode ser exibida de novo.",
+    "delete": "Excluir a categoria antiga",
+    "deleteHint": "Ela é removida de vez.",
+    "mergeAndArchive": "Mesclar e ocultar",
+    "mergeAndDelete": "Mesclar e excluir",
+    "merged": "{{name}} mesclada",
+    "tags": {
+      "open": "Normalizar tags",
+      "title": "Normalizar tags importadas",
+      "description": "As tags trazidas por uma importação ficam nas observações, numa linha \"Tags (Meu Dinheiro)\". Isto as transforma em tags pelas quais você pode filtrar (#nome).",
+      "nothing": "Não há tags importadas para converter. Já convertidas: {{done}}.",
+      "summary": "{{count}} transações vão receber estas tags: {{tags}}",
+      "adds": "Adiciona {{tags}}",
+      "truncated": "Mostrando as primeiras {{shown}}. Aplique e abra de novo para ver o resto.",
+      "keeps": "Suas observações ficam como estão; as tags entram no fim. Uma tag que já está na observação não é repetida.",
+      "apply": "Adicionar tags a {{count}}",
+      "done": "{{count}} transações atualizadas"
+    }
   }
 }

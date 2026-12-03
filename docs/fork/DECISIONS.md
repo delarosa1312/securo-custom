@@ -979,4 +979,4 @@ Decision:
 - **MCP** `propose_update_category` previews field changes and applies with the usual `apply=true` gate.
 
 Consequence: merging keeps transactions, rules, schedules, budgets, exclusions and provisions; nothing is deleted
-unless asked. No migration. The categories page screens are left for a later round; REST and MCP are complete.
+unless asked. No migration. Screens on the Categories page, reusing its dialogs and `CategorySelect`: an "Unused" toggle beside the expand/collapse control, a merge button in each row (dialog: pick the destination, see what moves and any blocker, choose hide or delete, default hide), and a "Normalize tags" button in the header (dialog: preview of the transactions and tags, then Apply for exactly those). REST and MCP are complete.
