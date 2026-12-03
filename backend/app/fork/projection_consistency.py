@@ -6,6 +6,7 @@ for what each view counts and which differences are intended.
 from __future__ import annotations
 
 from collections import Counter
+from dataclasses import dataclass, field
 from typing import Iterable
 
 from sqlalchemy import or_, select
@@ -227,6 +228,76 @@ async def calendar_row_moves(session, workspace_id, today, grid_start, grid_end,
             continue
         moves[tx.date] = moves.get(tx.date, 0.0) + await signed_delta(tx)
     return seed, moves
+
+
+@dataclass
+class ProjectedSeed:
+    """A projected balance walk's starting point, as the calendar builds it.
+
+    ``balance``: the projected balance at the end of the day before ``start``, in the primary currency.
+    The rest is what moves it in ``[start, end)``: ``row_moves`` (real forecast rows, on their own
+    date; overdue pending rows tomorrow), ``recurring_items`` and ``recurring_moves`` (virtual
+    recurring occurrences, the calendar's `(item, signed, parts)` tuples), ``claims`` (open invoice
+    claims, all accounts only: ``(due, signed, item)``). Posted rows in the range are the caller's.
+    """
+
+    balance: float
+    row_moves: dict = field(default_factory=dict)
+    recurring_items: list = field(default_factory=list)
+    recurring_moves: dict = field(default_factory=dict)
+    claims: list = field(default_factory=list)
+
+
+async def projected_seed(
+    session, workspace_id, start, account_ids, primary_currency: str, *, end=None,
+) -> ProjectedSeed:
+    """The calendar's projected seed (#95), for any view that walks a projected balance by day.
+
+    ``account_ids`` None means every account; an empty list means none. Without ``end`` only the
+    balance is wanted (the moves come back empty). Days before today: a view in several currencies
+    rebuilds them at each day's rate (`fx_projection_hooks.calendar_past`), as the calendar does.
+    """
+    from datetime import timedelta
+
+    from app.core.app_clock import app_today
+    from app.services.dashboard_service import _balance_at, _get_forecast_transactions
+    from app.services.transaction_calendar_service import (
+        _project_recurring_items,
+        _signed_balance_delta_primary,
+    )
+
+    if account_ids is not None and len(account_ids) == 0:
+        return ProjectedSeed(balance=0.0)
+    end = start if end is None else end
+    today = app_today()
+
+    def signed(tx):
+        return _signed_balance_delta_primary(session, tx, primary_currency)
+
+    balance = await _balance_at(
+        session, workspace_id, start - timedelta(days=1),
+        primary_currency_hint=primary_currency, account_ids=account_ids, include_pending=True,
+    )
+    # A walk starting after today carries the real forecast rows between today and its start.
+    if start > today:
+        for tx in await _get_forecast_transactions(
+            session, workspace_id, today + timedelta(days=1), start, account_ids,
+        ):
+            if tx.is_ignored or (tx.category and tx.category.is_ignored):
+                continue
+            balance += await signed(tx)
+    # Real forecast rows move a balance on their own date (overdue pending rows from tomorrow).
+    row_seed, row_moves = await calendar_row_moves(session, workspace_id, today, start, end, account_ids, signed)
+    balance += row_seed
+    recurring_items, recurring_moves, carried = await _project_recurring_items(
+        session, workspace_id, primary_currency, start, end, account_ids,
+    )
+    balance += carried
+    claims: list = []
+    if account_ids is None:
+        claims_seed, claims = await calendar_claim_moves(session, workspace_id, today, start, end, primary_currency)
+        balance += claims_seed
+    return ProjectedSeed(balance, row_moves, recurring_items, recurring_moves, claims)
 
 
 async def calendar_claim_moves(session, workspace_id, today, grid_start, grid_end, primary_currency: str):

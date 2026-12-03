@@ -9,7 +9,7 @@ import { RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
-import { AccountScopeEmpty } from '@/fork/account-scope'
+import { AccountScopeEmpty, showsScopeEmpty } from '@/fork/account-scope'
 import type { AccountScope } from '@/fork/account-scope'
 
 export function ViewCard({ title, subtitle, action, children, className, testId }: {
@@ -62,8 +62,16 @@ export function ViewBody<T>({ scope, query, height = 'h-32', children }: {
   height?: string
   children: (data: T) => ReactNode
 }) {
-  if (scope.isNone) return <AccountScopeEmpty scope={scope} />
+  if (scope.isNone) {
+    // The box that offers accounts back only when someone chose none; an empty Collection is just empty (#96).
+    return showsScopeEmpty(scope) ? <AccountScopeEmpty scope={scope} /> : <NoAccounts />
+  }
   if (query.isError) return <LoadFailed onRetry={() => void query.refetch()} />
   if (!query.data) return <Skeleton className={cn('w-full', height)} />
   return <>{children(query.data)}</>
+}
+
+function NoAccounts() {
+  const { t } = useTranslation()
+  return <p className="flex flex-1 items-center justify-center py-6 text-center text-sm text-muted-foreground">{t('fork.dashboardViews.noAccounts')}</p>
 }

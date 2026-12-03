@@ -550,9 +550,12 @@ commitment from an inference. Example (synthetic): checking 1,000, 4 x 100 paid 
 - **Detected patterns stay in by default** (upstream; coordinator decision B2). `include_detected=false` leaves them
   out and nothing else changes.
 - **`explain=true`** adds a source to each event (`event_sources` beside `events`; `detected_installment` for a
-  parcel inferred from history) and totals per source (the burn as `estimate`). Without either parameter the body is upstream's. The overdue unrecorded occurrences (count,
-  amounts, oldest date; reported, never counted, Q12) join it in a follow-up on this issue through #85's
-  `overdue_occurrences.summarize_listed`, so the Cash Flow and the forecast report them with one helper.
+  parcel inferred from history) and totals per source (the burn as `estimate`). Without either parameter the body is upstream's. With it, `commitments.overdue` reports the
+  overdue unrecorded occurrences (count, outflow, inflow, transfer, oldest date; None when there are none) on the
+  accounts the forecast follows, through #85's `overdue_occurrences.summarize`, so the Cash Flow and the forecast
+  report them with one helper. Reported, never counted (Q12). Difference kept: the helper does not apply the
+  forecast's own rule filters (a card credit, an ignored category), so such an occurrence is reported although its
+  later occurrences would not count; the field is informational.
 - **Horizon up to 730 days** (24 months) in REST and MCP, and in the predictive explanation of the estimate.
 - **A standalone transfer between two included accounts** whose legs cancel on the same day adds nothing to gross
   inflow and outflow, as a recurring transfer between them already did. Its legs still stand for a detected
@@ -578,6 +581,55 @@ across today, saved conversions of foreign rows). The response also gets ISO `st
 and the overdue schedule occurrences as a count and amount only (finding F, Q12 stands: numbers unchanged).
 
 Consequence: with no overdue pending row the summary is upstream's four figures; `meta` always has the new keys.
+
+## D-031 Recognized installments before their first release: dates tell purchases apart, Combine, undo trace, a clearing rollback (2026-12-02, #86)
+
+A synthetic review of #28 (D-026) before release v0.23.0-custom.3 found a repeated purchase stranded, credits proposed
+as purchases, no way to join a purchase split by one irregular amount, no trace of an undo and a rollback that left
+recognized rows behind. Matheus's #28 rules stand (preview first, never duplicate, never rewrite history, one
+confirmation per series); the coordinator decided to build Combine (wave 4).
+
+- **Same number, other dates, other purchase**: a parcel number a recognized series already holds counts as a repeat
+  only when the two rows are within 20 days (the duplicate rule's window); more than 20 days apart it is another
+  purchase of the same store, listed and applied on its own (a re-export shifted by 21 days or more is therefore not
+  caught: the cadence rule needs about a month per number, and the window had to fit inside it). A run joins a recognized series only when it holds none
+  of its numbers and every parcel, in number order, stays 20 to 40 days per number after the one before. The twin
+  flag (one file imported twice) needs the same number, amount and a date within 20 days. A = 1 to 4 of 6 at 45.00
+  from March, B = 1 to 2 of 6 at 45.00 from May: two series of 6, 270.00 each, in either order; a true twin is still
+  refused once its pair is applied.
+- **Debits only**: a credit that names a parcel is a refund, not a purchase, and is never proposed, and a credit that
+  carries parcel fields (a bank's refund) never refuses a debit parcel as its duplicate. A refund is a plain credit
+  (D-020).
+- **Combine**: two or more candidates of one purchase key (account, text, count, type, currency) with different
+  parcel numbers, in cadence, none refused and none joining a recognized series, become one new series; the total is
+  measured from all their rows, and the parcels not recorded are estimated at the regular amount (the last amount of
+  the part with the most parcels), never at a fee or a payoff lump: 1 to 3 at 100.00 with 4/10 at 700.00 combine to
+  1,000.00 recorded plus 6 x 100.00 = 1,600.00 (at the lump it would be 5,200.00). Whether a lump settled the rest
+  is not in the export; the confirmation shows the total and the guide says to check it. Overlapping numbers, another
+  key, a part out of cadence or a part of a candidate refuse with nothing written (409 `not_combinable`, or `changed`
+  for a partial set). The preview lists each candidate's `combine_with` (the other part and the purchase as one
+  series); the card offers "Combine" with a second confirmation; REST `combine: true` on apply; MCP
+  `propose_recognize_installments` with `combine`; a combination is applied only with the total the user saw
+  (`estimated_total` required). When every candidate that pairs with one also fits together, the card offers them all
+  in one Combine, so no part is left to apply alone as a second purchase. Combine joins candidates only, never a
+  series already recognized: a purchase recognized one statement at a time whose next part differs in amount is
+  undone first, then combined (the guide says so). Rejected:
+  widening the amount tolerance for a first or last parcel (a payoff lump still splits) and documenting overlapping
+  totals (two series claiming one count).
+- **Undo keeps its trace**: Undo clears the four fields as before and sets `undone_at` on the record instead of
+  deleting it; only records without `undone_at` count as recognized. Re-applying makes a new record. Undo takes the
+  account lock as apply does, so it and a join of the next statement take turns. Undo is refused (409
+  `not_undoable`, no Undo on the screen) once a payoff ended the purchase early (a row's count no longer the
+  export's): the rows would come back without what the payoff settled, and the payoff could not be repeated.
+- **Rollback**: `f005`'s downgrade first clears the four fields on the rows of every series still recognized, then
+  drops the table. Without it those rows would read as ordinary series after `alembic downgrade fork@f004` (upstream's
+  resync would shrink their count and total) and after a later upgrade they could neither be undone nor proposed.
+  Cleared, they are candidates again; re-applying is one confirmation per purchase. A purchase paid off after
+  recognition comes back with the export's figures, not the payoff's: rollback is the emergency path, and the release
+  record says so.
+
+`f005` was never released, so it was edited in place (the `undone_at` column and the clearing downgrade); a database
+that ran the #28 version of f005 (a local or test stack only) needs `downgrade fork@f004` and `upgrade heads` once.
 
 ## D-032 MCP covers the everyday writes REST has: pending create, one-off transfer, `auto_generate` (2026-12-02, #87)
 
@@ -644,6 +696,38 @@ still leave it running), a "paused" column per series (a migration for state the
 later parts on End (a deletion of a schedule the user did not ask for). Existing series paused before this keep their
 rows as they are: nothing is repaired automatically; such a series now reads Active and Pause stops every part.
 
+## D-035 Each view picks its own accounts, kept with the layouts (2026-12-02, #96)
+
+Context: the owner switches accounts on and off in each balance view many times a day (what-if views). Upstream's
+only scope is one global Collection that narrows every widget at once; the Transactions page has a URL account
+filter. Requirements S1 to S5; Q53 says the selection lives server-side with the widget layout, no migration.
+
+Decision:
+- **Storage**: one more surface `account_scopes` in `ui_layouts` (same routes, same per user and workspace row),
+  items `{id: <view id>, scope: {mode, account_ids?}}`. Not on the dashboard's own items: saving a selection would
+  turn the default arrangement into a custom one, and "Reset layout" would wipe selections. Nothing saved reads
+  exactly as upstream (`account_scopes` is left out).
+- **Modes**: `all` (the active Collection's accounts, or every account: upstream's behaviour), `available` (F-001's
+  accounts, within the active Collection, following the setting live), `custom` (exactly the ticked accounts; the
+  global Collection does not narrow it, as the Transactions page's own filter already wins over it). A Collection is a
+  preset: its accounts are copied into a custom list, the Collection is never written.
+- **None** never reaches the API (the client turns `[]` into all): the hook gives `queryIds` (never empty) and
+  `isNone`; a view fetches nothing and says so.
+- **Defaults**: the existing Balance flow and Spending by category keep `all`, so a screen nobody touched shows
+  upstream's numbers (fork rule 3); the new cash flow and ledger views (#97, #98) default to `available`.
+- **Transactions page**: the URL account filter still wins (drill-down links); without it the saved scope applies in
+  place of the Collection, in the list view only (the calendar has no selector and keeps upstream's scope, so its
+  export does too). Choosing in the selector clears the URL account filter. With no account chosen, Export refuses
+  instead of exporting everything.
+- **Saving** sends the whole list of views, built when the change is made, and only after the saved list was read;
+  choosing a view's own default saves nothing.
+- **Rollback**: upstream's `GET /api/ui/layouts` parses every row with `extra="forbid"`, so before running an image
+  without this hook run `DELETE FROM ui_layouts WHERE surface = 'account_scopes'`.
+- No MCP tool: a view preference, not data an assistant reads; the REST routes are upstream's layout routes.
+
+Consequence: every view's what-if selection survives reloads and devices, and the available-balance setting and
+Collections stay as they were.
+
 ## D-037 Dashboard control center: one projection, read per account and per day (2026-12-02, #98)
 
 Context: the dashboard showed one projected balance for the whole scope, no list of bills to pay or receive with
@@ -675,29 +759,3 @@ Decision:
 Consequence: REST `/api/dashboard/account-balances`, `/upcoming`, `/month-flow`, `/categories` and MCP
 `get_account_balances`, `get_upcoming`, `get_month_flow`, `get_category_breakdown` answer the same figures;
 `get_dashboard_snapshot` takes `account_ids`. Viewing writes nothing. No migration.
-
-## D-035 Each view picks its own accounts, kept with the layouts (2026-12-02, #96)
-
-Context: the owner switches accounts on and off in each balance view many times a day (what-if views). Upstream's
-only scope is one global Collection that narrows every widget at once; the Transactions page has a URL account
-filter. Requirements S1 to S5; Q53 says the selection lives server-side with the widget layout, no migration.
-
-Decision:
-- **Storage**: one more surface `account_scopes` in `ui_layouts` (same routes, same per user and workspace row),
-  items `{id: <view id>, scope: {mode, account_ids?}}`. Not on the dashboard's own items: saving a selection would
-  turn the default arrangement into a custom one, and "Reset layout" would wipe selections. Nothing saved reads
-  exactly as upstream (`account_scopes` is left out).
-- **Modes**: `all` (the active Collection's accounts, or every account: upstream's behaviour), `available` (F-001's
-  accounts, within the active Collection, following the setting live), `custom` (exactly the ticked accounts; the
-  global Collection does not narrow it, as the Transactions page's own filter already wins over it). A Collection is a
-  preset: its accounts are copied into a custom list, the Collection is never written.
-- **None** never reaches the API (the client turns `[]` into all): the hook gives `queryIds` (never empty) and
-  `isNone`; a view fetches nothing and says so.
-- **Defaults**: the existing Balance flow and Spending by category keep `all`, so a screen nobody touched shows
-  upstream's numbers (fork rule 3); the new cash flow and ledger views (#97, #98) default to `available`.
-- **Transactions page**: the URL account filter still wins (drill-down links); without it the saved scope applies in
-  place of the Collection. Choosing in the selector clears the URL account filter.
-- No MCP tool: a view preference, not data an assistant reads; the REST routes are upstream's layout routes.
-
-Consequence: every view's what-if selection survives reloads and devices, and the available-balance setting and
-Collections stay as they were.

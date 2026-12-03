@@ -24,7 +24,10 @@ export interface AccountScope {
   /** Nothing selected: the caller fetches nothing and shows `AccountScopeEmpty`. */
   isNone: boolean
   queryKey: readonly unknown[]
+  /** Saved selection and (when needed) accounts known; until then fetch nothing and show loading. */
   ready: boolean
+  /** The saved list was read, so a change can be saved. */
+  canSave: boolean
   mode: ScopeMode
   defaultMode: ScopeDefault
   isDefault: boolean

@@ -90,7 +90,7 @@ import { usePluginWidgets } from '@/hooks/use-plugin-reports'
 import { useEntryAvailability } from '@/hooks/use-entry-availability'
 import { useLibrary } from '@/contexts/library-context'
 import { isIncludedInAvailable } from '@/fork/available-balance/available-account'
-import { AccountScopeEmpty, AccountScopeSelector, useAccountScope, VIEW_IDS } from '@/fork/account-scope' // fork #96
+import { AccountScopeEmpty, AccountScopeSelector, showsScopeEmpty, useAccountScope, VIEW_IDS } from '@/fork/account-scope' // fork #96
 import { AccountBalancesWidget, BillsWidget, CashFlowWidget, CategoriesWidget, ResultsWidget, ThisMonthButton } from '@/fork/dashboard-views' // fork #98
 import { InstallmentDeleteScopeDialog } from '@/fork/installments/delete-scope'
 import { useInstallmentDelete } from '@/fork/installments/use-installment-delete'
@@ -1248,9 +1248,9 @@ export default function DashboardPage() {
             </div>
           </div>
           <div className="p-3 overflow-y-auto flex-1">
-            {spendingScope.isNone ? (
+            {showsScopeEmpty(spendingScope) ? (
               <AccountScopeEmpty scope={spendingScope} />
-            ) : spendingLoading ? (
+            ) : spendingLoading || !spendingScope.ready ? (
               <div className="space-y-3 p-2">
                 {Array.from({ length: 4 }).map((_, i) => (
                   <Skeleton key={i} className="h-12 w-full" />
@@ -1408,9 +1408,9 @@ export default function DashboardPage() {
             </div>
           </div>
           <div className="px-1 pb-4 flex-1 min-h-0">
-            {balanceFlowScope.isNone ? (
+            {showsScopeEmpty(balanceFlowScope) ? (
               <AccountScopeEmpty scope={balanceFlowScope} />
-            ) : balanceHistoryLoading ? (
+            ) : balanceHistoryLoading || !balanceFlowScope.ready ? (
               <Skeleton className="h-full w-full" />
             ) : cumulativeData.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">

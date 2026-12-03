@@ -40,3 +40,6 @@ export function useScopeSummary(scope: AccountScope, listed: Account[]): string 
   }
   return t('fork.accountScope.summary.some', { count, total: listed.length })
 }
+
+/** True when someone chose no accounts (not when the global Collection simply has none). */
+export const showsScopeEmpty = (scope: AccountScope) => scope.isNone && scope.mode === 'custom'

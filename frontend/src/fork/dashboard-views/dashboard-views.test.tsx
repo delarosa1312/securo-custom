@@ -28,12 +28,14 @@ vi.mock('@/fork/account-scope', () => ({
       accountIds: mocks.scope.none ? [] : (mocks.scope.ids ?? null),
       queryIds: mocks.scope.none ? undefined : mocks.scope.ids,
       isNone: mocks.scope.none,
+      mode: mocks.scope.none ? 'custom' : 'all',
       ready: true,
       queryKey: [],
     }
   },
   AccountScopeSelector: () => <button type="button">Accounts</button>,
   AccountScopeEmpty: () => <p>No accounts selected</p>,
+  showsScopeEmpty: (scope: { isNone: boolean; mode: string }) => scope.isNone && scope.mode === 'custom',
 }))
 
 // Scenario A (today 2026-11-20): checking 1,000.00; salary 2,500.00; installment 600.00; household 400.00;
