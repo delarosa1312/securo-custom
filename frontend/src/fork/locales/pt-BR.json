@@ -478,5 +478,29 @@
       "year_one": "ano",
       "year_other": "anos"
     }
+  },
+  "accountScope": {
+    "title": "Contas nesta visão",
+    "hint": "Só esta visão muda. A configuração de saldo disponível e as Coleções continuam como estão.",
+    "triggerLabel": "Contas nesta visão: {{summary}}",
+    "shortcuts": "Atalhos",
+    "all": "Todas as contas",
+    "available": "Disponíveis",
+    "none": "Nenhuma",
+    "collections": "Começar de uma Coleção",
+    "usePreset": "Marcar as contas de {{name}}",
+    "withinCollection": "Dentro da Coleção {{name}}, escolhida no topo da página.",
+    "overridesCollection": "As contas marcadas aqui valem no lugar da Coleção {{name}}.",
+    "accounts": "Contas",
+    "noAccounts": "Nenhuma conta para escolher.",
+    "reset": "Restaurar",
+    "saveFailed": "Não foi possível salvar a seleção de contas",
+    "emptyText": "Nenhuma conta selecionada, então não há nada para mostrar.",
+    "summary": {
+      "all": "Todas as contas",
+      "available": "Disponíveis ({{count}})",
+      "none": "Nenhuma conta",
+      "some": "{{count}} de {{total}} contas"
+    }
   }
 }

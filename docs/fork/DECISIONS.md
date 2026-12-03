@@ -550,9 +550,12 @@ commitment from an inference. Example (synthetic): checking 1,000, 4 x 100 paid 
 - **Detected patterns stay in by default** (upstream; coordinator decision B2). `include_detected=false` leaves them
   out and nothing else changes.
 - **`explain=true`** adds a source to each event (`event_sources` beside `events`; `detected_installment` for a
-  parcel inferred from history) and totals per source (the burn as `estimate`). Without either parameter the body is upstream's. The overdue unrecorded occurrences (count,
-  amounts, oldest date; reported, never counted, Q12) join it in a follow-up on this issue through #85's
-  `overdue_occurrences.summarize_listed`, so the Cash Flow and the forecast report them with one helper.
+  parcel inferred from history) and totals per source (the burn as `estimate`). Without either parameter the body is upstream's. With it, `commitments.overdue` reports the
+  overdue unrecorded occurrences (count, outflow, inflow, transfer, oldest date; None when there are none) on the
+  accounts the forecast follows, through #85's `overdue_occurrences.summarize`, so the Cash Flow and the forecast
+  report them with one helper. Reported, never counted (Q12). Difference kept: the helper does not apply the
+  forecast's own rule filters (a card credit, an ignored category), so such an occurrence is reported although its
+  later occurrences would not count; the field is informational.
 - **Horizon up to 730 days** (24 months) in REST and MCP, and in the predictive explanation of the estimate.
 - **A standalone transfer between two included accounts** whose legs cancel on the same day adds nothing to gross
   inflow and outflow, as a recurring transfer between them already did. Its legs still stand for a detected
@@ -728,3 +731,35 @@ Decision:
   says "Every 2 years".
 
 Consequence: one rule projects and generates exactly the occurrences that happen; nothing stored before changes.
+
+## D-035 Each view picks its own accounts, kept with the layouts (2026-12-02, #96)
+
+Context: the owner switches accounts on and off in each balance view many times a day (what-if views). Upstream's
+only scope is one global Collection that narrows every widget at once; the Transactions page has a URL account
+filter. Requirements S1 to S5; Q53 says the selection lives server-side with the widget layout, no migration.
+
+Decision:
+- **Storage**: one more surface `account_scopes` in `ui_layouts` (same routes, same per user and workspace row),
+  items `{id: <view id>, scope: {mode, account_ids?}}`. Not on the dashboard's own items: saving a selection would
+  turn the default arrangement into a custom one, and "Reset layout" would wipe selections. Nothing saved reads
+  exactly as upstream (`account_scopes` is left out).
+- **Modes**: `all` (the active Collection's accounts, or every account: upstream's behaviour), `available` (F-001's
+  accounts, within the active Collection, following the setting live), `custom` (exactly the ticked accounts; the
+  global Collection does not narrow it, as the Transactions page's own filter already wins over it). A Collection is a
+  preset: its accounts are copied into a custom list, the Collection is never written.
+- **None** never reaches the API (the client turns `[]` into all): the hook gives `queryIds` (never empty) and
+  `isNone`; a view fetches nothing and says so.
+- **Defaults**: the existing Balance flow and Spending by category keep `all`, so a screen nobody touched shows
+  upstream's numbers (fork rule 3); the new cash flow and ledger views (#97, #98) default to `available`.
+- **Transactions page**: the URL account filter still wins (drill-down links); without it the saved scope applies in
+  place of the Collection, in the list view only (the calendar has no selector and keeps upstream's scope, so its
+  export does too). Choosing in the selector clears the URL account filter. With no account chosen, Export refuses
+  instead of exporting everything.
+- **Saving** sends the whole list of views, built when the change is made, and only after the saved list was read;
+  choosing a view's own default saves nothing.
+- **Rollback**: upstream's `GET /api/ui/layouts` parses every row with `extra="forbid"`, so before running an image
+  without this hook run `DELETE FROM ui_layouts WHERE surface = 'account_scopes'`.
+- No MCP tool: a view preference, not data an assistant reads; the REST routes are upstream's layout routes.
+
+Consequence: every view's what-if selection survives reloads and devices, and the available-balance setting and
+Collections stay as they were.

@@ -1,4 +1,4 @@
-"""#84 B2: detected patterns optional, each event's source.
+"""#84 B2: detected patterns optional, each event's source, overdue occurrences reported (never counted, Q12).
 
 Synthetic data only; today is 2026-11-20, checking 1,000.00, horizon 90 days (to 2027-02-18) unless stated.
 """
@@ -152,6 +152,45 @@ async def test_each_explicit_commitment_has_its_source(session, test_user, test_
 
 
 @pytest.mark.asyncio
+async def test_overdue_occurrences_are_reported_not_counted(session, test_user, test_workspace, today):
+    b = await pdata.Base(session, test_user, test_workspace).build()
+    rent = await data.recurring(session, test_user, test_workspace, b.checking, "120", date(2026, 11, 10))
+    rent.auto_generate = False
+    await data.recurring(session, test_user, test_workspace, b.checking, "300", date(2026, 11, 15), txn_type="credit")
+    # On an account left out of available money: the Cash Flow lists it, the forecast does not.
+    b.savings.include_in_available = False
+    await data.recurring(session, test_user, test_workspace, b.savings, "70", date(2026, 11, 12))
+    # A transfer into that reserve, due 18 Nov: money leaving what the forecast follows.
+    await b.rule(b.checking, "200", date(2026, 11, 18), destination_account_id=b.savings.id)
+    await session.commit()
+
+    default = await _forecast(session, test_workspace, days=45)
+    explained = await _forecast(session, test_workspace, days=45, explain=True)
+    # Q12: only December's occurrences count (1,000 - 120 + 300 - 200).
+    assert _at(default, DEC31) == _at(explained, DEC31) == Decimal("980.00")
+    overdue = explained.commitments.overdue
+    assert (overdue.count, overdue.inflow, overdue.outflow, overdue.transfer, overdue.oldest_date) == (
+        3, Decimal("300"), Decimal("320"), Decimal("0"), "2026-11-10",
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_transfer_between_followed_accounts_is_reported_apart(session, test_user, test_workspace, today):
+    b = await pdata.Base(session, test_user, test_workspace).build()
+    await b.rule(b.checking, "200", date(2026, 11, 18), destination_account_id=b.savings.id)
+    overdue = (await _forecast(session, test_workspace, explain=True)).commitments.overdue
+    assert (overdue.count, overdue.inflow, overdue.outflow, overdue.transfer) == (
+        1, Decimal("0"), Decimal("0"), Decimal("200"),
+    )
+
+
+@pytest.mark.asyncio
+async def test_no_overdue_reports_none(session, test_user, test_workspace, today):
+    await _checking(session, test_user, test_workspace)
+    assert (await _forecast(session, test_workspace, explain=True)).commitments.overdue is None
+
+
+@pytest.mark.asyncio
 async def test_the_burn_is_reported_as_the_estimate(session, test_user, test_workspace, today):
     acct = await _checking(session, test_user, test_workspace)
     await _named(session, test_user, test_workspace, acct, "90", date(2026, 10, 1), "Synthetic Cafe")
@@ -180,6 +219,7 @@ async def test_rest_parameters_and_horizon(client, auth_headers):
     assert explained.status_code == 200
     body = explained.json()
     assert body["commitments"]["include_detected"] is False
+    assert body["commitments"]["overdue"] is None
     assert len(body["daily_trajectory"]) == 731
     assert body["daily_trajectory"][0]["event_sources"] == []
 

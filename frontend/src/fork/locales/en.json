@@ -478,5 +478,29 @@
       "year_one": "year",
       "year_other": "years"
     }
+  },
+  "accountScope": {
+    "title": "Accounts in this view",
+    "hint": "Only this view changes. Your available-balance setting and Collections stay as they are.",
+    "triggerLabel": "Accounts in this view: {{summary}}",
+    "shortcuts": "Shortcuts",
+    "all": "All accounts",
+    "available": "Available",
+    "none": "None",
+    "collections": "Start from a Collection",
+    "usePreset": "Tick the accounts of {{name}}",
+    "withinCollection": "Within the Collection {{name}}, chosen at the top of the page.",
+    "overridesCollection": "Your ticks here apply instead of the Collection {{name}}.",
+    "accounts": "Accounts",
+    "noAccounts": "No accounts to choose.",
+    "reset": "Reset",
+    "saveFailed": "Could not save the account selection",
+    "emptyText": "No accounts selected, so there is nothing to show.",
+    "summary": {
+      "all": "All accounts",
+      "available": "Available ({{count}})",
+      "none": "No accounts",
+      "some": "{{count}} of {{total}} accounts"
+    }
   }
 }

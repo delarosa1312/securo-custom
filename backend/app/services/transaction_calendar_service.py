@@ -22,7 +22,6 @@ from app.schemas.transaction_calendar import (
     TransactionCalendarResponse,
 )
 from app.services.dashboard_service import (
-    _balance_at,
     _daily_balance_deltas_by_date,
     _get_forecast_transactions,
 )
@@ -98,38 +97,14 @@ async def get_transaction_calendar(
         for d in _date_range(grid_start, grid_end)
     }
 
-    start_balance = await _balance_at(
-        session,
-        workspace_id,
-        grid_start - timedelta(days=1),
-        primary_currency_hint=primary_currency,
-        account_ids=requested_account_ids,
-        include_pending=True,
-    )
-
-    # A future calendar month starts after today's current balance. Carry real
-    # forecast rows that fall in the gap into the projected seed, just like
-    # virtual recurring occurrences are carried below.
-    if grid_start > app_today():
-        before_grid_rows = await _get_forecast_transactions(
-            session, workspace_id, app_today() + timedelta(days=1), grid_start,
-            requested_account_ids,
-        )
-        for tx in before_grid_rows:
-            if tx.is_ignored or (tx.category and tx.category.is_ignored):
-                continue
-            start_balance += await _signed_balance_delta_primary(
-                session, tx, primary_currency
-            )
-
-    # Fork F-006: real forecast rows move the balance on their own date (overdue
-    # pending rows from tomorrow), whatever date basis lists them.
+    # Fork F-006, #95: the projected balance before the grid and the grid's virtual moves, shared with the
+    # ledger and the dashboard (`projection_consistency.projected_seed`).
     from app.fork import projection_consistency as fork_projection
-    seed_delta, forecast_deltas = await fork_projection.calendar_row_moves(
-        session, workspace_id, app_today(), grid_start, grid_end, requested_account_ids,
-        lambda tx: _signed_balance_delta_primary(session, tx, primary_currency),
+    seeded = await fork_projection.projected_seed(
+        session, workspace_id, grid_start, requested_account_ids, primary_currency, end=grid_end,
     )
-    start_balance += seed_delta
+    start_balance = seeded.balance
+    forecast_deltas = seeded.row_moves
 
     actual_rows = await _load_actual_transactions(
         session,
@@ -229,15 +204,7 @@ async def get_transaction_calendar(
             _forecast_item(tx, activity_date, amount_primary, is_transfer, ignored)
         )
 
-    projected_items, projected_deltas, carried_projected_delta = await _project_recurring_items(
-        session,
-        workspace_id,
-        primary_currency,
-        grid_start,
-        grid_end,
-        requested_account_ids,
-    )
-    start_balance += carried_projected_delta
+    projected_items, projected_deltas = seeded.recurring_items, seeded.recurring_moves
     for item, signed_delta, parts in projected_items:
         day = days[item.date]
         # Ignored projections stay out of every aggregate, exactly like ignored
@@ -268,10 +235,7 @@ async def get_transaction_calendar(
         balance_deltas[delta_date] = balance_deltas.get(delta_date, 0.0) + delta
     # Fork F-006: open invoice claims, as the dashboard card and Cash Flow count them.
     if requested_account_ids is None:
-        claims_seed, claims = await fork_projection.calendar_claim_moves(
-            session, workspace_id, app_today(), grid_start, grid_end, primary_currency,
-        )
-        start_balance += claims_seed
+        claims = seeded.claims
         for due, signed, claim_item in claims:
             balance_deltas[due] = balance_deltas.get(due, 0.0) + signed
             days[due].projected_count += 1
