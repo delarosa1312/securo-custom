@@ -6,7 +6,8 @@ kept with their original due date and counted, as #95 counts them in the project
 invoices (all accounts only, as the dashboard card), and each card's next bill for information.
 
 Direction is relative to the selected accounts: a transfer leg whose other side is also selected
-is ``internal`` (listed, never totalled: it moves no money in or out of the selection). A card
+is ``internal`` (listed, never totalled: it moves no money in or out of the selection), unless the
+overdue gate refuses one leg, which then moves nothing while the other moves the selection. A card
 bill is informational: the card's purchases are items of their own, so adding the bill would count
 them twice. Every total is over the whole set, whatever ``limit`` trims from the list.
 
@@ -434,15 +435,19 @@ async def _overdue_occurrence_items(session, workspace_id, today, start, end, ra
                 (rec.destination_account_id, "credit", received, dest.currency if dest else rec.currency, rec.account_id),
             ]
         category = categories.get(rec.category_id)
+        # The shared gate (#95), per leg: listed either way, counted only where the projections count it.
+        gated = {leg[0]: overdue_counts(rec, accounts.get(leg[0]), o.date, today) for leg in legs}
         for account_id, tx_type, amount, currency, counterpart_id in legs:
             if not in_scope(account_id):
                 continue
-            if is_transfer_schedule(rec):
-                direction, transfer, counts = side(account_id, counterpart_id, tx_type)
+            direction = "receivable" if tx_type == "credit" else "payable"
+            if not is_transfer_schedule(rec):
+                transfer, counts = None, gated[account_id]
+            elif gated[account_id] and gated.get(counterpart_id, False):
+                _, transfer, counts = side(account_id, counterpart_id, tx_type)
             else:
-                direction, transfer, counts = ("receivable" if tx_type == "credit" else "payable"), None, True
-            # The shared gate (#95): listed either way, counted only where the projections count it.
-            counts = counts and overdue_counts(rec, accounts.get(account_id), o.date, today)
+                # A refused leg moves nothing (not even the exchange rate figure); the other leg alone moves the selection.
+                transfer, counts = ("in" if tx_type == "credit" else "out"), gated[account_id]
             shown = await rates.to_primary(Decimal(str(amount)), currency)
             items.append(Item(
                 kind="overdue_occurrence", date=o.date, description=rec.description, amount=money(amount),
