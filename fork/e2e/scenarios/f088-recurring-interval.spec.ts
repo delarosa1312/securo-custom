@@ -43,7 +43,7 @@ test('Every N periods: projected, listed and edited with its interval', async ({
   const mcp = await mcpClient(token)
   const args = {
     description: REVIEW, amount: 45, type: 'debit', account_id: checking.id, frequency: 'monthly', interval: 3,
-    start_date: iso(year, 1, 10),
+    day_of_month: 10, start_date: iso(year, 1, 10),
   }
   const preview = (await mcp.call('propose_create_recurring_transaction', args)) as { proposed: { interval: number } }
   expect(preview.proposed.interval).toBe(3)

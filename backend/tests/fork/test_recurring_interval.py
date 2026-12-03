@@ -343,3 +343,17 @@ async def test_a_date_paid_early_is_never_due_again(
         )
         assert result.schedule is not None
         assert result.schedule.next_occurrence == date(2028, 3, 15)
+
+
+@pytest.mark.asyncio
+async def test_mcp_monthly_every_three_months_needs_its_day(session, ext_ctx, test_user, test_workspace, today):
+    # The combined E2E run sent a monthly rule without day_of_month: the tool refuses it, as REST does.
+    acc = await account(session, test_user, test_workspace, f"Checking {uuid.uuid4().hex[:6]}")
+    await session.commit()
+    create = REGISTRY["propose_create_recurring_transaction"].handler
+    args = {"description": "Synthetic Review 88", "amount": 45, "type": "debit", "account_id": str(acc.id),
+            "frequency": "monthly", "interval": 3, "start_date": "2027-01-10"}
+    refused = await create(session=session, ctx=ext_ctx, **args)
+    assert "proposed" not in refused and "day_of_month" in refused["error"]
+    preview = await create(session=session, ctx=ext_ctx, day_of_month=10, **args)
+    assert (preview["proposed"]["interval"], preview["proposed"]["day_of_month"]) == (3, 10)

@@ -79,7 +79,8 @@ test('Recurring transfers: screen, REST, MCP, conversion and generation', async 
   await dialog.getByLabel('From account').selectOption({ label: CHECKING })
   expect(await dialog.getByLabel('To account').locator('option').allTextContents()).not.toContain(CHECKING)
   await dialog.getByLabel('To account').selectOption({ label: SAVINGS })
-  await dialog.locator('input[type="number"]').fill('10')
+  // The day field by its label (the label is not bound to it); #88 added a second number box, Repeat every.
+  await dialog.getByText('Day of month', { exact: true }).locator('xpath=following-sibling::input[1]').fill('10')
   await dialog.getByText('Start date', { exact: true }).locator('xpath=following-sibling::*[1]').click()
   const picker = page.locator('[data-radix-popper-content-wrapper]')
   if (nextMonth) await picker.locator('button').nth(2).click()

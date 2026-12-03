@@ -50,6 +50,7 @@ test('Split series: pause, resume and end act on every part', async ({ page }) =
     (await rest<Projected[]>(token, 'GET', `/api/dashboard/projected-transactions?from=${monthDay(1, 1)}&to=${monthDay(5, 0)}`))
       .filter((p) => p.recurring_id !== null && ids.includes(p.recurring_id))
       .map((p) => [p.date, p.amount])
+      .sort(([a], [b]) => String(a).localeCompare(String(b)))  // the API lists in rule order, not by date
   const activity = async () => {
     const rows = await all()
     return ids.map((id) => rows.find((r) => r.id === id)!).map((r) => [r.is_active, r.end_date])
