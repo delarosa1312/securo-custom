@@ -54,7 +54,7 @@ export function AccountBalancesWidget({ month, currency }: { month: string; curr
               <tbody className="divide-y divide-border">
                 {d.accounts.map((row) => (
                   <tr key={row.id}>
-                    <td className="max-w-0 py-1.5 pe-2">
+                    <td className="w-full max-w-0 py-1.5 pe-2">
                       <Link to={`/accounts/${row.id}`} className="flex min-w-0 items-center gap-1.5 hover:underline">
                         <AccountIcon account={look.get(row.id) ?? { type: row.type }} size="xs" />
                         <span className="truncate">{row.display_name || row.name}</span>
@@ -65,9 +65,9 @@ export function AccountBalancesWidget({ month, currency }: { month: string; curr
                         )}
                       </Link>
                     </td>
-                    <td className={cn('py-1.5 text-end', signedClass(row.confirmed))}>{f.money(row.confirmed, row.currency)}</td>
+                    <td className={cn('whitespace-nowrap py-1.5 ps-3 text-end', signedClass(row.confirmed))}>{f.money(row.confirmed, row.currency)}</td>
                     {d.has_projection && (
-                      <td className={cn('py-1.5 text-end font-medium', signedClass(row.projected))}>{f.money(row.projected, row.currency)}</td>
+                      <td className={cn('whitespace-nowrap py-1.5 ps-3 text-end font-medium', signedClass(row.projected))}>{f.money(row.projected, row.currency)}</td>
                     )}
                   </tr>
                 ))}

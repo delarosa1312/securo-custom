@@ -32,9 +32,9 @@ export interface ColumnDef {
 // list in registry order; visible columns render in the order the user has
 // chosen (persisted in localStorage), which defaults to registry order.
 export const COLUMN_REGISTRY: ColumnDef[] = [
-  { id: 'date',        labelKey: 'transactions.colDate',        defaultVisible: true,  sortable: true,  defaultWidth: 110, align: 'left' },
-  { id: 'description', labelKey: 'transactions.colDescription', alwaysOn: true, defaultVisible: true, sortable: true, defaultWidth: 320, align: 'left' },
-  { id: 'category',    labelKey: 'transactions.colCategory',    defaultVisible: true,  sortable: true,  defaultWidth: 180, align: 'left' },
+  { id: 'date',        labelKey: 'transactions.colDate',        defaultVisible: true,  sortable: true,  defaultWidth: 105, align: 'left' },
+  { id: 'description', labelKey: 'transactions.colDescription', alwaysOn: true, defaultVisible: true, sortable: true, defaultWidth: 200, align: 'left' },
+  { id: 'category',    labelKey: 'transactions.colCategory',    defaultVisible: true,  sortable: true,  defaultWidth: 140, align: 'left' },
   { id: 'account',     labelKey: 'transactions.colAccount',     defaultVisible: true,  sortable: true,  defaultWidth: 160, align: 'left' },
   { id: 'payee',       labelKey: 'transactions.colPayee',       defaultVisible: false, sortable: true,  defaultWidth: 160, align: 'left' },
   { id: 'notes',       labelKey: 'transactions.colNotes',       defaultVisible: false, sortable: false, defaultWidth: 220, align: 'left' },
@@ -42,7 +42,7 @@ export const COLUMN_REGISTRY: ColumnDef[] = [
   { id: 'attachments', labelKey: 'transactions.colAttachments', defaultVisible: false, sortable: false, defaultWidth: 70,  align: 'right' },
   { id: 'type',        labelKey: 'transactions.colType',        defaultVisible: false, sortable: true,  defaultWidth: 100, align: 'left' },
   { id: 'status',      labelKey: 'transactions.colStatus',      defaultVisible: false, sortable: true,  defaultWidth: 100, align: 'left' },
-  { id: 'amount',      labelKey: 'transactions.colAmount',      alwaysOn: true, defaultVisible: true, sortable: true, defaultWidth: 160, align: 'right' },
+  { id: 'amount',      labelKey: 'transactions.colAmount',      alwaysOn: true, defaultVisible: true, sortable: true, defaultWidth: 140, align: 'right' },
 ]
 
 const COL_BY_ID: Record<ColumnId, ColumnDef> = Object.fromEntries(
@@ -117,6 +117,8 @@ export interface TransactionsGridState {
   resetColumns: () => void
   widthOf: (id: ColumnId) => number
   setWidth: (id: ColumnId, width: number) => void
+  /** A default that depends on the data (fork #145: the account column fits the names); a width the user dragged wins. */
+  setDefaultWidth: (id: ColumnId, width: number | null) => void
   sortBy: ColumnId | null
   sortDir: SortDir
   toggleSort: (id: ColumnId) => void
@@ -127,6 +129,7 @@ export interface TransactionsGridState {
 export function useTransactionsGridState(): TransactionsGridState {
   const [order, setOrder] = useState<ColumnId[]>(() => loadOrder())
   const [widths, setWidths] = useState<Partial<Record<ColumnId, number>>>(() => loadWidths())
+  const [dataDefaults, setDataDefaults] = useState<Partial<Record<ColumnId, number>>>({})
   const [sort, setSort] = useState<{ by: ColumnId | null; dir: SortDir }>(() => loadSort())
 
   useEffect(() => {
@@ -164,7 +167,16 @@ export function useTransactionsGridState(): TransactionsGridState {
     setWidths({})
   }, [])
 
-  const widthOf = useCallback((id: ColumnId) => widths[id] ?? COL_BY_ID[id]?.defaultWidth ?? 120, [widths])
+  const widthOf = useCallback((id: ColumnId) => widths[id] ?? dataDefaults[id] ?? COL_BY_ID[id]?.defaultWidth ?? 120, [widths, dataDefaults])
+  const setDefaultWidth = useCallback((id: ColumnId, width: number | null) => {
+    setDataDefaults(prev => {
+      if ((prev[id] ?? null) === width) return prev
+      const next = { ...prev }
+      if (width === null) delete next[id]
+      else next[id] = width
+      return next
+    })
+  }, [])
   const setWidth = useCallback((id: ColumnId, width: number) => {
     const clamped = Math.max(60, Math.min(800, Math.round(width)))
     setWidths(prev => ({ ...prev, [id]: clamped }))
@@ -197,6 +209,7 @@ export function useTransactionsGridState(): TransactionsGridState {
     resetColumns,
     widthOf,
     setWidth,
+    setDefaultWidth,
     sortBy: sort.by,
     sortDir: sort.dir,
     toggleSort,

@@ -580,8 +580,13 @@
       "some": "{{count}} de {{total}} contas"
     }
   },
+  "pageWidth": {
+    "useFull": "Usar a largura total da janela",
+    "useBox": "Usar a largura padrão da página"
+  },
   "ledger": {
     "context": {
+      "resize": "Arraste para ajustar a largura do painel. Clique duas vezes para restaurar.",
       "total": "Total",
       "results": "Resultados",
       "income": "Receitas",

@@ -580,8 +580,13 @@
       "some": "{{count}} of {{total}} accounts"
     }
   },
+  "pageWidth": {
+    "useFull": "Use the full window width",
+    "useBox": "Use the standard page width"
+  },
   "ledger": {
     "context": {
+      "resize": "Drag to resize the panel. Double click to reset.",
       "total": "Total",
       "results": "Results",
       "income": "Income",
