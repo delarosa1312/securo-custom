@@ -291,6 +291,7 @@ async def _create_successor(
         end_date=data.end_date,
         auto_generate=data.auto_generate,
         is_provision=data.is_provision,  # #99
+        provision_include_group=rec.provision_include_group,  # #121: the new part keeps the scope
         is_active=active,
         next_occurrence=data.start_date,
         predecessor_id=rec.id,

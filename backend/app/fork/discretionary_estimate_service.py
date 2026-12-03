@@ -115,9 +115,9 @@ async def load_settings(session: AsyncSession, workspace_id: uuid.UUID) -> Setti
             )
         )
     ).scalars().all())
-    provisions = {category_id for category_id in (
+    found = (
         await session.execute(
-            select(RecurringTransaction.category_id).where(
+            select(RecurringTransaction.category_id, RecurringTransaction.provision_include_group).where(
                 RecurringTransaction.workspace_id == workspace_id,
                 RecurringTransaction.is_provision.is_(True),
                 RecurringTransaction.is_active.is_(True),
@@ -132,7 +132,18 @@ async def load_settings(session: AsyncSession, workspace_id: uuid.UUID) -> Setti
                 or_(RecurringTransaction.end_date.is_(None), RecurringTransaction.end_date >= app_today().replace(day=1)),
             )
         )
-    ).scalars().all() if category_id is not None}
+    ).all()
+    provisions = {category_id for category_id, _ in found if category_id is not None}
+    group_wide = {category_id for category_id, include_group in found if category_id is not None and include_group}
+    if group_wide:
+        from app.models.category import Category
+
+        # #121: a group provision covers every category of its group: the estimate leaves them all out.
+        groups = select(Category.group_id).where(Category.id.in_(group_wide), Category.group_id.is_not(None))
+        provisions |= set((
+            await session.execute(select(Category.id).where(Category.group_id.in_(groups)))
+        ).scalars().all())
+        provisions |= group_wide
     settings = Settings(
         excluded_category_ids=categories, excluded_transaction_ids=transactions, provision_category_ids=provisions,
     )

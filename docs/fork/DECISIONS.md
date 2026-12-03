@@ -982,6 +982,42 @@ Decision:
 Consequence: merging keeps transactions, rules, schedules, budgets, exclusions and provisions; nothing is deleted
 unless asked. No migration. Screens on the Categories page, reusing its dialogs and `CategorySelect`: an "Unused" toggle beside the expand/collapse control, a merge button in each row (dialog: pick the destination, see what moves and any blocker, choose hide or delete, default hide), and a "Normalize tags" button in the header (dialog: preview of the transactions and tags, then Apply for exactly those). REST and MCP are complete.
 
+## D-042 Installment settlement, stopped detected payments and provision group scope (2026-12-03, #121)
+
+Real migration data showed three limits: an early payoff leaves a "remaining" that a parcel's number invents, a wrong
+inferred future payment cannot be stopped without turning detection off, and a provision on a parent category ignores
+its children.
+
+- **Purchase total**: the remaining of a recognized purchase is the total the user gave less the payments recorded,
+  never negative (160 with 40, 40 and 80 leaves 0; 80 with 20 and 60 leaves 0). Without one nothing changes: a marker
+  alone is all there is and no payment is made up from it. When a payment after the first is not near the regular
+  amount the preview only offers `suggested_total` (count x regular amount); it is stored only when the user passes it
+  as `purchase_total` (`recognized_installment_series.known_total`, f009). Nothing is inferred and no row is touched.
+- **Cross-account**: a combination may take candidates of different accounts with `cross_account=true`; every row
+  keeps its account. The preview lists those offers separately (`combine_with[].cross_account`).
+- **Settlement**: `settled_at` on the recognition record (f009) marks a purchase paid off. The forecast then projects
+  no more of its detected parcels and `explain` lists it under `commitments.stopped` with the reason `settled`. A
+  purchase also counts as paid off for the forecast when its posted payments reach the total the user gave.
+- **Stale pending parcels**: pending parcels still to come (the existing "still to come" rule: pending, after today,
+  not marked paid) of a settled or paid-up purchase are flagged, never inferred from a marker. They are cancelled
+  only with the exact ids the user confirmed, through the existing cancellation (so its protections apply); posted
+  parcels are never touched. They are not hidden from the forecast before then: they are rows, so the user decides.
+- **Stop projecting this**: `suppressed_detected_patterns` (f009) holds (pattern key, direction). The forecast skips
+  that pattern (and, as for any detected pattern, its history stays out of the burn); `explain` reports it as
+  `stopped`. History, transactions and the other patterns are unchanged. REST: `/api/installments/suppressed-patterns`.
+- **Provision scope** (f010): `provision_include_group` is nullable; null or false is today's exact category. True
+  counts every category of the provision's category's group (a category without a group stays exact). A group
+  provision and a provision of one category inside the group never count the same money twice: the inner provisions
+  count what they have left, the group counts what the whole group has left less what they count (Leisure 300,
+  Entertainment 100, 40 spent in Entertainment: 200 + 60). The estimate leaves out every category of a group provision,
+  as it does for an exact one. Refunds, pending rows and the floor at zero are as for an exact provision.
+- Every action has REST and MCP (`propose_settle_installments`, `propose_stop_detected_payment`, and the new fields
+  of `propose_recognize_installments` and the recurring tools); writes need `apply=true` from an external token.
+
+Consequence: a recognized purchase can end where the user knows it ended, and the forecast stops asking for money that
+is no longer owed, with every step visible in a preview and reversible (unsettle, resume, group scope off).
+
+
 ## D-040 Account selection in the page and one financial context (2026-12-03, #118)
 
 - **Inline selector**: the same selection and the same saved scopes as D-035, drawn in the page (a checkbox per account,

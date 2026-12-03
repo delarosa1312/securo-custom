@@ -6,7 +6,9 @@ import { useWorkspace } from '@/contexts/workspace-context'
 
 import '@/fork/i18n'
 
-import { applyRecognition, undoRecognition, useRecognition, useRecognitionWrite } from './api'
+import {
+  applyRecognition, cancelStale, settleSeries, undoRecognition, unsettleSeries, useRecognition, useRecognitionWrite, useSettlement,
+} from './api'
 import { CandidateCard } from './candidate-card'
 import { refusalCode } from './format'
 import { RecognizedList } from './recognized-list'
@@ -18,9 +20,13 @@ export function RecognitionDialog({ open, onOpenChange }: { open: boolean; onOpe
   const { t } = useTranslation()
   const { canWrite } = useWorkspace()
   const preview = useRecognition(open)
+  const settlement = useSettlement(open)
+  const settle = useRecognitionWrite(settleSeries)
+  const unsettle = useRecognitionWrite(unsettleSeries)
+  const cancel = useRecognitionWrite(cancelStale)
   const apply = useRecognitionWrite(applyRecognition)
   const undo = useRecognitionWrite(undoRecognition)
-  const busy = apply.isPending || undo.isPending
+  const busy = apply.isPending || undo.isPending || settle.isPending || unsettle.isPending || cancel.isPending
   const data = preview.data
 
   const refused = (error: unknown) => {
@@ -55,8 +61,8 @@ export function RecognitionDialog({ open, onOpenChange }: { open: boolean; onOpe
                     asOf={data.as_of}
                     canWrite={canWrite}
                     busy={busy}
-                    onApply={(ids, total, combine) => apply.mutate({ ids, total, combine }, {
-                      onSuccess: () => toast.success(t(combine ? `${KEY}.combined` : `${KEY}.applied`)),
+                    onApply={(options) => apply.mutate(options, {
+                      onSuccess: () => toast.success(t(options.combine ? `${KEY}.combined` : `${KEY}.applied`)),
                       onError: refused,
                     })}
                   />
@@ -67,8 +73,21 @@ export function RecognitionDialog({ open, onOpenChange }: { open: boolean; onOpe
               series={data.recognized}
               canWrite={canWrite}
               busy={busy}
+              settlement={settlement.data ?? []}
               onUndo={(id) => undo.mutate(id, {
                 onSuccess: () => toast.success(t(`${KEY}.undone`)),
+                onError: refused,
+              })}
+              onSettle={(seriesId, purchaseTotal) => settle.mutate({ seriesId, purchaseTotal }, {
+                onSuccess: () => toast.success(t(`${KEY}.settled`)),
+                onError: refused,
+              })}
+              onUnsettle={(seriesId) => unsettle.mutate(seriesId, {
+                onSuccess: () => toast.success(t(`${KEY}.unsettled`)),
+                onError: refused,
+              })}
+              onCancelStale={(seriesId, ids) => cancel.mutate({ seriesId, ids }, {
+                onSuccess: () => toast.success(t(`${KEY}.staleCancelled`)),
                 onError: refused,
               })}
             />

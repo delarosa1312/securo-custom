@@ -114,6 +114,14 @@ issue #10, F-007). Example throughout: "Synthetic Laptop", 10 monthly parcels of
   once one is applied, the other is refused. An assistant uses `propose_recognize_installments`: the same list,
   then one purchase at a time with its `transaction_ids` and `estimated_total`, `combine: true` with a candidate's
   `combine_with` ids, or `undo_series_id`.
+- **Paid off early, settled, stopped (#121)**: a recognized purchase can carry the total you give ("Purchase total"): the
+  remaining is that total less the payments recorded, never below zero (160 paid as 40, 40 and 80 leaves 0). The list
+  only offers the total it suggests when a payment is larger than the others; it never applies it. Parts paid from
+  another account combine with "Combine across accounts" and keep their own account. "Mark as settled" stops the
+  forecast projecting more parcels of the purchase; pending future parcels of a settled or paid-up purchase are listed
+  and are cancelled only when you confirm them, posted ones never. A detected payment that is wrong can be stopped on
+  its own ("Stop projecting this"), without turning detection off. Assistants: `propose_settle_installments`,
+  `propose_stop_detected_payment`, and `purchase_total` and `cross_account` on `propose_recognize_installments`.
 - Parcels from a bank connection (Pluggy) carry the bank's number, count, total and purchase date but no series
   id, so the screens edit and delete them one at a time (over REST `apply_to` still finds the siblings by account,
   purchase date and count; a delete with a scope finds nothing still to come, since a synchronized row arrives marked paid, so it is refused and removes nothing). Their amount and date belong to the bank. Upstream issue #633 tracks the screen side.

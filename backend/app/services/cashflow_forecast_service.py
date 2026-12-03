@@ -320,6 +320,8 @@ async def generate_cashflow_forecast(
     # Fork #84: a detected installment purchase projects only the parcels it has left.
     parcels = await fork_commitments.ParcelsLeft.read(session, workspace_id, detected_res.items, today)
     for item in detected_res.items if include_detected else ():  # fork #84
+        if parcels.is_stopped(item):  # fork #121
+            continue
         if parcels.left(item) == 0:  # fork #84
             continue
         if any(_matches_manual_rule(item, rule) for rule in manual_rules):
@@ -413,6 +415,7 @@ async def generate_cashflow_forecast(
 
     # 5. Day-by-day simulation loop
     explanation = fork_commitments.Explanation(explain, include_detected)
+    explanation.stopped = list(parcels.stopped.values()) if include_detected else []  # fork #121
     daily_points: list[DailyForecastPoint] = []
     current_balance = starting_liquid_balance
     lowest_balance = starting_liquid_balance

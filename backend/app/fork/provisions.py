@@ -5,6 +5,13 @@ A provision ("Leisure 300 a month") is never written as a row. Each occurrence c
 pending expense rows less refunds (credits) in that category, floored at zero (Q9, Q21), on every account of
 the workspace, by the row's own date. Every projection asks ``ProvisionLedger.count`` for the amount and the
 day an occurrence counts on, so all views give the same figure.
+
+Scope (#121, f010): a provision counts its exact category by default. With ``provision_include_group`` true it counts
+every category of its category's group (Leisure 300 with Entertainment 100 spent, Entertainment in the Leisure
+group, leaves 200). A category without a group falls back to the exact category. A group provision and a provision
+of one category inside that group never count the same money twice: the inner ones count what they have left, and the
+group counts what the whole group has left less what the inner ones already count, so together they never exceed
+the group's allowance less its spending (Leisure 300, Entertainment 100, 40 spent in Entertainment: 200 + 60).
 """
 from __future__ import annotations
 
@@ -63,6 +70,12 @@ async def check_category(session: AsyncSession, is_provision: bool, category_id:
         raise ValueError(NEEDS_ONE_EXPENSE_CATEGORY)
 
 
+def scope_of(rule: Any, group_of: dict[uuid.UUID, Optional[uuid.UUID]]) -> Optional[uuid.UUID]:
+    if getattr(rule, "provision_include_group", None) and group_of.get(rule.category_id) is not None:
+        return group_of[rule.category_id]
+    return rule.category_id
+
+
 def month_start(day: date) -> date:
     return day.replace(day=1)
 
@@ -110,7 +123,9 @@ class ProvisionLedger:
     provision occurrence of the workspace in those months has left once the month's spending is shared out."""
 
     today: date
-    spent: dict[tuple[uuid.UUID, date, str], Decimal] = field(default_factory=dict)
+    spent: dict[tuple[Optional[uuid.UUID], date, str], Decimal] = field(default_factory=dict)
+    # category id -> its group id (#121), for the categories the provisions and their groups read.
+    group_of: dict[uuid.UUID, Optional[uuid.UUID]] = field(default_factory=dict)
     # Spending in a currency with no rate on its day: left out of ``used``, reported here.
     unconverted_currencies: set[str] = field(default_factory=set)
     # (rule id, nominal date) -> what is left, after the provisions of the same category, month and currency
@@ -120,10 +135,15 @@ class ProvisionLedger:
     # skips the same occurrences, whatever window it read its own set over.
     handled: set[tuple[Any, date]] = field(default_factory=set)
 
+    def scope(self, rule: Any) -> Optional[uuid.UUID]:
+        """What the provision reads spending from: its category, or its category's group when it asks for it and
+        the category has one (#121)."""
+        return scope_of(rule, self.group_of)
+
     def used(self, rule: Any, nominal: date) -> Decimal:
         if rule.category_id is None:
             return ZERO
-        return max(self.spent.get((rule.category_id, month_start(nominal), rule.currency), ZERO), ZERO)
+        return max(self.spent.get((self.scope(rule), month_start(nominal), rule.currency), ZERO), ZERO)
 
     def count(self, rule: Any, nominal: date, effective: Optional[date] = None) -> Optional[ProvisionCount]:
         """None for a schedule that is not a provision (the caller counts it as before)."""
@@ -152,22 +172,53 @@ def _first_month(today: date) -> date:
 
 
 def _share_out(ledger: ProvisionLedger, provisions: Iterable[Any], first: date, last: date) -> None:
-    """Two provisions of one category share its month's spending once: outings 300 and cinema 100 with 120
-    spent leave 180 and 100, never 180 and 0 or 180 and 280 twice over."""
+    """Two provisions of one scope share its month's spending once: outings 300 and cinema 100 with 120 spent leave
+    180 and 100, never 180 and 0 or 180 and 280 twice over. A group provision (#121) also leaves out what the
+    provisions of single categories inside its group already count."""
     from app.fork.recurring_lifecycle import nominal_dates
 
-    groups: dict[tuple[uuid.UUID, date, str], list[tuple[date, str, Any]]] = {}
+    groups: dict[tuple[Optional[uuid.UUID], date, str], list[tuple[date, str, Any]]] = {}
     for rule in provisions:
         for nominal in nominal_dates(rule, first, last):
-            groups.setdefault((rule.category_id, month_start(nominal), rule.currency), []).append(
+            groups.setdefault((ledger.scope(rule), month_start(nominal), rule.currency), []).append(
                 (nominal, str(rule.id), rule)
             )
-    for key, occurrences in groups.items():
+    # Single-category provisions first, so a group provision can see what they count.
+    inner_left: dict[tuple[uuid.UUID, date, str], Decimal] = {}
+    for key, occurrences in sorted(groups.items(), key=lambda item: ledger.scope(item[1][0][2]) != item[1][0][2].category_id):
+        wide = any(ledger.scope(rule) != rule.category_id for _, _, rule in occurrences)
         left_to_take = max(ledger.spent.get(key, ZERO), ZERO)
+        if wide:
+            left_to_take += _inner(ledger, key, inner_left)
         for nominal, _, rule in sorted(occurrences, key=lambda item: (item[0], item[1])):
             amount = abs(Decimal(str(rule.amount)))
             ledger.pooled[(rule.id, nominal)] = remaining(amount, left_to_take)
             left_to_take = max(left_to_take - amount, ZERO)
+            if not wide:
+                inner_left[(rule.category_id, month_start(nominal), rule.currency)] = (
+                    inner_left.get((rule.category_id, month_start(nominal), rule.currency), ZERO)
+                    + ledger.pooled[(rule.id, nominal)]
+                )
+
+
+def _inner(ledger: ProvisionLedger, key: tuple[Optional[uuid.UUID], date, str], inner_left: dict) -> Decimal:
+    """What the single-category provisions inside the group ``key`` count that month, in its currency."""
+    group, month, currency = key
+    return sum(
+        (left for (category, when, cur), left in inner_left.items()
+         if when == month and cur == currency and ledger.group_of.get(category) == group),
+        ZERO,
+    )
+
+
+async def _groups(session: AsyncSession, categories: Collection[Any]) -> dict[uuid.UUID, Optional[uuid.UUID]]:
+    """category id -> group id (None: no group) for these categories (#121)."""
+    from app.models.category import Category
+
+    if not categories:
+        return {}
+    found = await session.execute(select(Category.id, Category.group_id).where(Category.id.in_(list(categories))))
+    return {category_id: group_id for category_id, group_id in found.all()}
 
 
 async def load(
@@ -193,6 +244,14 @@ async def load(
         return ledger
     categories = {rule.category_id for rule in given}
     from app.fork.projection_consistency import on_open_account
+    from app.models.category import Category
+
+    # #121: the groups of these categories; a provision of any category of such a group shares the scope with them.
+    group_of = await _groups(session, categories)
+    in_groups = [gid for gid in set(group_of.values()) if gid is not None]
+    scoped = RecurringTransaction.category_id.in_(list(categories))
+    if in_groups:
+        scoped = scoped | RecurringTransaction.category_id.in_(select(Category.id).where(Category.group_id.in_(in_groups)))
 
     # A provision on a closed account counts nowhere, so it takes no share of the category's spending.
     others = (await session.execute(on_open_account(
@@ -201,13 +260,26 @@ async def load(
             RecurringTransaction.is_provision.is_(True),
             RecurringTransaction.is_active.is_(True),
             RecurringTransaction.deleted_at.is_(None),
-            RecurringTransaction.category_id.in_(list(categories)),
+            scoped,
         )
     ))).scalars().all()
     provisions = {rule.id: rule for rule in [*others, *given]}.values()
-    wanted: dict[Any, set[str]] = {}  # category id -> currencies of its provisions
+    ledger.group_of = await _groups(session, {rule.category_id for rule in provisions})
+    wanted: dict[Any, set[str]] = {}  # scope (category or group id) -> currencies of its provisions
     for rule in provisions:
-        wanted.setdefault(rule.category_id, set()).add(rule.currency)
+        wanted.setdefault(ledger.scope(rule), set()).add(rule.currency)
+    # Spending is read in the categories of each scope: the category itself, or every category of its group.
+    in_scope: dict[uuid.UUID, set[uuid.UUID]] = {}  # category id -> scopes it counts toward
+    for scope in wanted:
+        if scope in ledger.group_of:
+            in_scope.setdefault(scope, set()).add(scope)
+    group_scopes = {scope for scope in wanted if scope not in ledger.group_of}
+    if group_scopes:
+        for category_id, group_id in (await session.execute(
+            select(Category.id, Category.group_id).where(Category.group_id.in_(list(group_scopes)))
+        )).all():
+            in_scope.setdefault(category_id, set()).add(group_id)
+
     first = _first_month(today)
     last = _next_month(_next_month(max(end, today)))  # dated() reads one month past the range
     category = line_category_id()
@@ -226,7 +298,7 @@ async def load(
             Transaction.source != "opening_balance",
             Transaction.date >= first,
             Transaction.date < last,
-            category.in_(list(wanted)),
+            category.in_(list(in_scope)),
             counts_as_pnl(category),
         # Grouped by day, not month: the same SQL on SQLite and PostgreSQL; months are formed below.
         ).group_by(category, Transaction.date, Transaction.type, Transaction.currency)
@@ -234,7 +306,7 @@ async def load(
     rates: dict[tuple[str, str, date], Optional[Decimal]] = {}
     for category_id, on, tx_type, currency, total in rows:
         amount = Decimal(str(total or 0))
-        for rule_currency in wanted.get(category_id, ()):
+        for scope, rule_currency in [(sc, cur) for sc in in_scope.get(category_id, ()) for cur in wanted.get(sc, ())]:
             converted: Optional[Decimal] = amount
             if currency != rule_currency:
                 day = min(on, today)
@@ -247,7 +319,7 @@ async def load(
                     ledger.unconverted_currencies.add(currency)
                     continue
                 converted = (amount * rate).quantize(CENT)
-            key = (category_id, month_start(on), rule_currency)
+            key = (scope, month_start(on), rule_currency)
             signed = -converted if tx_type == "credit" else converted
             ledger.spent[key] = ledger.spent.get(key, ZERO) + signed
     from app.services.dashboard_service import _materialized_recurring_occurrences
