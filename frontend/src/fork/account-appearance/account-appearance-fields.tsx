@@ -20,10 +20,13 @@ export interface AccountAppearance {
  */
 export function AccountAppearanceFields({
   type,
+  logoUrl,
   value,
   onChange,
 }: {
   type: string
+  /** A bank logo wins everywhere, so the preview shows it and says so. */
+  logoUrl?: string | null
   value: AccountAppearance
   onChange: (next: AccountAppearance) => void
 }) {
@@ -46,7 +49,7 @@ export function AccountAppearanceFields({
         )}
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <AccountIcon account={{ type, icon: value.icon, color: value.color }} size="lg" />
+        <AccountIcon account={{ type, institution_logo_url: logoUrl, icon: value.icon, color: value.color }} size="lg" />
         <div role="radiogroup" aria-label={t('fork.accountAppearance.color')} className="flex flex-wrap gap-1.5">
           {ACCOUNT_COLORS.map(({ hex, name }) => {
             const selected = value.color?.toUpperCase() === hex
@@ -70,6 +73,7 @@ export function AccountAppearanceFields({
           })}
         </div>
       </div>
+      {logoUrl && <p className="text-xs text-muted-foreground">{t('fork.accountAppearance.logoWins')}</p>}
       <button
         type="button"
         className="text-xs font-medium text-primary hover:underline"

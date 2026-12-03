@@ -1283,7 +1283,7 @@ export function AccountDialog({
               </div>
             </div>
           )}
-          <AccountAppearanceFields type={type} value={appearance} onChange={setAppearance} />
+          <AccountAppearanceFields type={type} logoUrl={account?.institution_logo_url} value={appearance} onChange={setAppearance} />
           {account && hasAvailableSetting(type) && (
             <AvailableBalanceSwitch checked={includeInAvailable} onCheckedChange={setIncludeInAvailable} />
           )}

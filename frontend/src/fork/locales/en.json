@@ -503,6 +503,15 @@
     "color": "Colour",
     "useDefault": "Use the default",
     "chooseIcon": "Choose an icon",
+    "logoWins": "The bank logo is shown instead while this account has one.",
+    "proposal": {
+      "title": "Account icon and colour",
+      "summary": "{{name}}: {{changes}}",
+      "icon": "icon {{icon}}",
+      "noIcon": "no icon",
+      "color": "colour {{color}}",
+      "noColor": "no colour"
+    },
     "hideIcons": "Hide icons",
     "colors": {
       "teal": "Teal", "indigo": "Indigo", "violet": "Violet", "rose": "Rose",

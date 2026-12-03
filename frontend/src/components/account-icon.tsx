@@ -4,6 +4,7 @@ import { getAccountTypeConfig } from '@/lib/account-type-config'
 import { cn } from '@/lib/utils'
 import { CategoryIcon } from '@/components/category-icon'
 import { DEFAULT_ACCOUNT_COLOR } from '@/fork/account-appearance/palette'
+import { ownLook } from '@/fork/account-appearance/own-look'
 
 const SIZES = {
   xs: { tile: 'w-5 h-5', icon: 11 },
@@ -11,8 +12,6 @@ const SIZES = {
   md: { tile: 'w-8 h-8', icon: 14 },
   lg: { tile: 'w-10 h-10', icon: 18 },
 } as const
-
-const OWN_SIZE = { xs: 'xs', sm: 'sm', md: 'md', lg: 'lg' } as const
 
 /**
  * Renders the institution logo for an account when one is available, then
@@ -36,15 +35,9 @@ export function AccountIcon({
   const { tile, icon } = SIZES[size]
 
   // Fork #119: a bank logo still wins; otherwise the account's own look; old accounts have neither.
-  if (!showImage && (account.icon || account.color)) {
-    return (
-      <CategoryIcon
-        icon={account.icon || cfgIconName(account.type)}
-        color={account.color || DEFAULT_ACCOUNT_COLOR}
-        size={OWN_SIZE[size]}
-        className={cn(SIZES[size].tile, className)}
-      />
-    )
+  const own = showImage ? null : ownLook(account)
+  if (own) {
+    return <CategoryIcon icon={own.icon} color={own.color ?? DEFAULT_ACCOUNT_COLOR} size={size} className={cn(tile, className)} />
   }
 
   return (
@@ -69,11 +62,6 @@ export function AccountIcon({
     </div>
   )
 }
-
-const TYPE_ICON_NAME: Record<string, string> = {
-  checking: 'building-2', savings: 'piggy-bank', credit_card: 'credit-card', loan: 'landmark', investment: 'trending-up', wallet: 'wallet',
-}
-const cfgIconName = (type: string) => TYPE_ICON_NAME[type] ?? 'building-2'
 
 /**
  * Institution logo for a bank connection header. Falls back to a generic

@@ -48,3 +48,13 @@ describe('AccountAppearanceFields', () => {
   })
 })
 
+
+describe('own look', () => {
+  it('never looks an inherited property up as an icon', async () => {
+    const { ownLook } = await import('./own-look')
+    expect(ownLook({ type: 'checking', icon: 'constructor', color: null })).toEqual({ icon: 'building-2', color: null })
+    expect(ownLook({ type: 'savings', icon: 'toString', color: '#0F766E' })).toEqual({ icon: 'piggy-bank', color: '#0F766E' })
+    expect(ownLook({ type: 'checking', icon: 'wallet', color: null })).toEqual({ icon: 'wallet', color: null })
+    expect(ownLook({ type: 'checking', icon: null, color: null })).toBeNull()
+  })
+})

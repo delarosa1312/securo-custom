@@ -173,7 +173,7 @@ async def propose_set_account_available(
     description=_PROPOSAL_PREFACE
     + (
         "Build a preview for an account's icon and colour (how it looks next to its name in the app). "
-        "icon is an icon name such as piggy-bank or one emoji; color is #RRGGBB; an empty string clears "
+        "icon is a name from the app's category icon catalogue (for example piggy-bank, wallet, landmark; an unknown name draws the account type's icon) or one emoji; color is #RRGGBB; an empty string clears "
         "one, and leaving one out keeps it. Balances and history are never touched. Works for manual and "
         "bank-connected accounts. Call list_accounts first to find the account_id."
     ),

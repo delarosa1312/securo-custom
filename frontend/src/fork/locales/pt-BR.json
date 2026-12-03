@@ -503,6 +503,15 @@
     "color": "Cor",
     "useDefault": "Usar o padrão",
     "chooseIcon": "Escolher um ícone",
+    "logoWins": "O logotipo do banco aparece no lugar enquanto a conta tiver um.",
+    "proposal": {
+      "title": "Ícone e cor da conta",
+      "summary": "{{name}}: {{changes}}",
+      "icon": "ícone {{icon}}",
+      "noIcon": "sem ícone",
+      "color": "cor {{color}}",
+      "noColor": "sem cor"
+    },
     "hideIcons": "Ocultar ícones",
     "colors": {
       "teal": "Verde-azulado", "indigo": "Índigo", "violet": "Violeta", "rose": "Rosa",
