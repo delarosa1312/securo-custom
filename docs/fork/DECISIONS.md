@@ -762,7 +762,10 @@ Decision:
   share its month's spending once, in date order (outings 300 and cinema 100 with 120 spent leave 180 and 100), in
   every view, also one filtered to the account of only one of them. One fork module computes it
   (`app/fork/provisions.py`): `load` reads the spending and the category's provisions once per view, `count` and
-  `dated` give each view the amount and the day.
+  `dated` give each view the amount and the day. Every projection reads it: the shared rows
+  (`_get_recurring_projections`: card, chart, Cash Flow, P&L, budgets), the Upcoming list, the calendar and the
+  predictive forecast; #95's gate `overdue_counts` answers False for a provision. Lists show "Provision, X used"
+  beside the description (`provision_used` on the projected row and the calendar item, localized on screen).
 - **Days**: an occurrence after today counts on its date. One dated today or earlier counts what its month has left
   from tomorrow, while that month still has a day after today; a month that has ended counts nothing. A provision is
   never overdue (it is not in the overdue list: there is nothing to record), so Q52 does not apply to it. With
