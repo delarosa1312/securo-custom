@@ -20,6 +20,7 @@ import type { LedgerAction } from './actions'
 import { LedgerRowMenu } from './ledger-actions'
 import { useLedgerActions, type PageHandlers } from './use-ledger-actions'
 import { LedgerSummary } from './ledger-summary'
+import { AccountMark } from '@/fork/account-appearance/account-mark' // fork #119
 import type { LedgerOptions, LedgerParams, LedgerResponse, LedgerRow } from './types'
 
 const PAGE = 200
@@ -181,7 +182,7 @@ function LedgerTable({ data, rows, canWrite, onAction }: {
               <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
                 <span className="tabular-nums">{showDate(row.date, dateLocale)}</span>
                 {row.due_date && <span className="text-amber-700 dark:text-amber-400">{t('fork.ledger.due', { date: showDate(row.due_date, dateLocale) })}</span>}
-                {row.account_name && <span className="truncate">{row.account_name}</span>}
+                {row.account_name && <span className="flex min-w-0 items-center gap-1"><AccountMark accountId={row.account_id} /><span className="truncate">{row.account_name}</span></span>}
                 <RowBadges row={row} />
               </p>
             </div>
@@ -230,7 +231,7 @@ function LedgerTable({ data, rows, canWrite, onAction }: {
               <span className={cn('block truncate', row.state === 'skipped' && 'line-through')}>{row.kind === 'adjustment' ? t('fork.ledger.adjustment') : describe(row)}</span>
               <span className="mt-0.5 flex flex-wrap gap-1"><RowBadges row={row} /></span>
             </td>
-            <td className="max-w-40 truncate px-3 py-2">{row.account_name ?? ''}</td>
+            <td className="max-w-40 px-3 py-2"><span className="flex min-w-0 items-center gap-1.5"><AccountMark accountId={row.account_id} /><span className="truncate">{row.account_name ?? ''}</span></span></td>
             <td className="max-w-40 truncate px-3 py-2">{row.category_name ?? ''}</td>
             <td className={cn('whitespace-nowrap px-3 py-2 text-right tabular-nums', row.type === 'credit' && !row.counterpart && 'text-emerald-600 dark:text-emerald-400')}>
               {money(row.type === 'credit' ? row.amount : `-${row.amount}`, true, row.currency)}

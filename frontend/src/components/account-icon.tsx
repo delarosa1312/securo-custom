@@ -2,6 +2,9 @@ import { useState } from 'react'
 import { Building2 } from 'lucide-react'
 import { getAccountTypeConfig } from '@/lib/account-type-config'
 import { cn } from '@/lib/utils'
+import { CategoryIcon } from '@/components/category-icon'
+import { DEFAULT_ACCOUNT_COLOR } from '@/fork/account-appearance/palette'
+import { ownLook } from '@/fork/account-appearance/own-look'
 
 const SIZES = {
   xs: { tile: 'w-5 h-5', icon: 11 },
@@ -11,8 +14,8 @@ const SIZES = {
 } as const
 
 /**
- * Renders the institution logo for an account when one is available, falling
- * back to the colored account-type icon. The image's `onError` swaps to the
+ * Renders the institution logo for an account when one is available, then
+ * its own icon and colour (fork #119), then the colored account-type icon. The image's `onError` swaps to the
  * type icon so a broken/blocked logo URL never leaves an empty tile.
  */
 export function AccountIcon({
@@ -20,7 +23,7 @@ export function AccountIcon({
   size = 'md',
   className,
 }: {
-  account: { type: string; institution_logo_url?: string | null }
+  account: { type: string; institution_logo_url?: string | null; icon?: string | null; color?: string | null }
   size?: keyof typeof SIZES
   className?: string
 }) {
@@ -30,6 +33,12 @@ export function AccountIcon({
   const logo = account.institution_logo_url
   const showImage = !!logo && !errored
   const { tile, icon } = SIZES[size]
+
+  // Fork #119: a bank logo still wins; otherwise the account's own look; old accounts have neither.
+  const own = showImage ? null : ownLook(account)
+  if (own) {
+    return <CategoryIcon icon={own.icon} color={own.color ?? DEFAULT_ACCOUNT_COLOR} size={size} className={cn(tile, className)} />
+  }
 
   return (
     <div

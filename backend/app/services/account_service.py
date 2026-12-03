@@ -516,6 +516,8 @@ def serialize_account(
         "closed_at": acc.closed_at,
         # Fork F-001. None on an account built in memory and not yet flushed.
         "include_in_available": acc.include_in_available is not False,
+        "icon": acc.icon,  # fork #119
+        "color": acc.color,
         "credit_limit": float(acc.credit_limit) if acc.credit_limit is not None else None,
         "statement_close_day": acc.statement_close_day,
         "payment_due_day": acc.payment_due_day,
@@ -617,6 +619,8 @@ async def create_account(
         type=data.type,
         balance=data.balance,
         currency=data.currency,
+        icon=data.icon,  # fork #119
+        color=data.color,
         secured_asset_id=data.secured_asset_id,
         credit_limit=data.credit_limit if is_cc else None,
         statement_close_day=data.statement_close_day if is_cc else None,
@@ -726,7 +730,7 @@ async def update_account(
             *LOAN_TERM_FIELDS,
         }
         # Fork F-001: the available-balance setting is a household choice, not provider data.
-        disallowed = set(update_data.keys()) - editable_fields - {"include_in_available"}
+        disallowed = set(update_data.keys()) - editable_fields - {"include_in_available", "icon", "color"}  # #119
         if disallowed:
             raise ValueError("Cannot edit bank-connected accounts")
         old_type = account.type

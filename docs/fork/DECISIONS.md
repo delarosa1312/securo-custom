@@ -981,3 +981,40 @@ Decision:
 
 Consequence: merging keeps transactions, rules, schedules, budgets, exclusions and provisions; nothing is deleted
 unless asked. No migration. Screens on the Categories page, reusing its dialogs and `CategorySelect`: an "Unused" toggle beside the expand/collapse control, a merge button in each row (dialog: pick the destination, see what moves and any blocker, choose hide or delete, default hide), and a "Normalize tags" button in the header (dialog: preview of the transactions and tags, then Apply for exactly those). REST and MCP are complete.
+
+## D-040 Account selection in the page and one financial context (2026-12-03, #118)
+
+- **Inline selector**: the same selection and the same saved scopes as D-035, drawn in the page (a checkbox per account,
+  unticked accounts stay listed, All / Available / None, Collections as presets, balances beside each account: confirmed
+  and projected at the end of the range). The popover stays the default for widgets; Transactions (List and Ledger) and
+  Cash Flow use `variant="inline"`. The Dashboard balances widget keeps its popover until lane C adopts the variant.
+- **One sentence**: "Showing X (source)", the source being this view's selection, the view's selection inside or instead
+  of the Collection chosen at the top, or an account filter from the link or filter bar.
+- **Context panel**: a collapsible section above List and Calendar fed by `GET /api/transactions/ledger` with `limit=1`,
+  the same server figures as Ledger mode (the Ledger keeps its own always-open summary). It asks only while open, never
+  sends the page's visibility filters, and says so: balances follow the accounts and the period, not the filters. Open or
+  closed is remembered on the device.
+- **Scopes**: Ledger keeps its own scope (`ledger`, default available) and List its own (`transactions`, default all):
+  merging them would change what people already see, so it is left as is. The Calendar stays one account (the filter
+  bar), since its day balances are per account; its panel follows the page's filter or the Collection.
+- **Cash Flow**: the report endpoints already take account ids (also with estimate and budgets), so the tab got its own
+  saved scope (`reports:cash-flow`); other report tabs keep the Collection.
+- **Last mode**: `securo.transactions.view` in localStorage (device-local, like the page size); a link's `view` wins.
+- **Reconciliation**: `test_cross_view_reconciliation.py`: ledger closing = month flow = calendar = Cash Flow report
+  for the same scope and month on every F-006 component (the Cash Flow bill-date rows excepted as in
+  PROJECTIONS.md). Viewing writes nothing (`test_viewing_future_months_writes_nothing`, REST GET).
+
+### #119: account appearance (same D-040)
+
+- **Columns, not a side table**: nullable `accounts.icon` (50) and `accounts.color` (7), migration f008, additive and
+  reversible; nothing is backfilled, so every existing account looks as before and no balance is touched.
+- **Fallback chain**: institution logo (an existing request), then the account's own icon and colour, then the type
+  default. A colour without an icon draws the type icon on that colour; an icon without a colour uses slate.
+- **Values**: an icon is a catalogue name or one emoji; a colour is `#RRGGBB` (stored upper-case); an empty value clears.
+  The form offers eight colours, each at 4.5:1 or better against the white icon (tested).
+- **Bank-connected accounts** may be decorated too (like `include_in_available`: a household choice, not provider data);
+  their name, balance and history stay locked.
+- **MCP**: `propose_set_account_appearance` (preview, then `apply`, external callers only); `list_accounts` returns both.
+  Creating a manual account with a look is two steps (create, then set) so the create tool stays upstream's.
+- **Not colour alone**: ledger rows already carry an icon and a word for overdue, pending, projected, skipped and
+  transfers, and amounts a sign. Dashboard widgets are lane C's.
