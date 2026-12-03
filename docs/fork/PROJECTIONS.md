@@ -278,6 +278,42 @@ rows: `row_moves`, `recurring_items` and `recurring_moves`, `claims`. Days befor
 rebuilt by the caller (`fx_projection_hooks.calendar_past`), as the calendar does. `test_projected_seed.py` holds
 seed(day after) = calendar(day) for every harness component.
 
+## Dashboard control center (#98, D-037)
+
+Four reads for any account selection and month, REST under `/api/dashboard` and MCP with the same figures:
+
+- **Account balances** (`account-balances`, `get_account_balances`): confirmed (at the card's cutoff) and projected
+  (month end) per account, and totals by group (available, reserved, other). With no account filter the asset
+  values join both totals as their own figure (`assets`), as on the card. Totals equal the dashboard card.
+- **Bills to pay and receive** (`upcoming`, `get_upcoming`): each item with its date, bucket (overdue, today,
+  tomorrow, next 7 days, later) and whether it counts. For the current month:
+
+      confirmed + receivables - payables + exchange rate adjustment = projected
+
+  with overdue occurrences counted where the shared gate counts them (#95: listed either way, `counts` false
+  on a bank-connected account).
+  A transfer leg is internal only when its other leg is listed too (a leg whose other leg has posted is in or
+  out); two internal legs in different currencies leave their rate difference in the exchange rate adjustment.
+  Known limit: a split recurring template with a part in an ignored category is listed whole.
+- **Month flow** (`month-flow`, `get_month_flow`): the calendar's daily balance on movement dates, and
+
+      opening + income - expenses + transfers in - transfers out + other movements
+          + exchange rate adjustment = closing
+
+  Other movements are rows kept out of P&L and opening balances. A transfer between two selected accounts is
+  internal: listed, in neither figure, even when its legs post on different days of the month (a leg whose other
+  leg falls in another month is in or out). A split row's transfer-like part is a transfer in or out. An overdue
+  pending row moves the balance tomorrow, so it is an income or expense of the day after today, not of its own
+  date, and so is an overdue occurrence the shared gate counts (#95; one it does not count is in no figure); a connected account's past placeholder moves nothing and is in no figure.
+- **Income and expenses by category** (`categories`, `get_category_breakdown`): a category's credits net against its
+  debits. Uncategorized money in and out are not netted. Known limit: rows shared with a group count whole here,
+  where Spending by category counts the user's share.
+
+The **Exchange Rate Adjustment** is the gap between a foreign row's saved conversion and its amount at today's rate
+(#20). The Cash Flow summary shows it too (`fxAdjustment`, only when not zero). Code: `app/fork/account_projection.py`,
+`upcoming_items.py`, `month_flow.py`, `category_breakdown.py`; tests `test_dashboard_views.py` (Scenario A) and
+`test_dashboard_reconciliation.py` (every harness component, all accounts and checking, cash and accrual).
+
 ## Tests
 
 - `backend/tests/fork/test_projection_reconciliation.py`: one synthetic base plus one component at a time; every

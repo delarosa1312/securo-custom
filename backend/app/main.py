@@ -19,6 +19,7 @@ from app.fork.api.transaction_create_checked import router as fork_transaction_c
 from app.fork.api.transaction_delete import router as fork_transaction_delete_router
 from app.fork.api.installment_recognition import router as fork_installment_recognition_router  # fork #28
 from app.fork.api.installment_payoff import router as fork_installment_payoff_router
+from app.fork.api.dashboard_views import router as fork_dashboard_views_router  # fork #98
 from app.api.budgets import router as budgets_router
 from app.api.backups import router as backups_router
 from app.api.goals import router as goals_router
@@ -275,6 +276,7 @@ app.include_router(fork_recurring_transfers_router)
 app.include_router(fork_recurring_lifecycle_router)  # fork F-005: before recurring_router (/overdue)
 app.include_router(fork_forecast_settings_router)  # fork F-003
 app.include_router(fork_fx_projection_router)  # fork #20
+app.include_router(fork_dashboard_views_router)  # fork #98
 app.include_router(recurring_router)
 app.include_router(forecast_router)
 app.include_router(budgets_router)

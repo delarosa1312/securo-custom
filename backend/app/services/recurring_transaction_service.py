@@ -12,6 +12,7 @@ from sqlalchemy.orm import selectinload
 from app.core.app_clock import app_today, get_workspace_timezone, today_in
 from app.fork import recurring_generation as fork_generation
 from app.fork import recurring_lifecycle as fork_lifecycle
+from app.fork import recurring_interval as fork_interval
 from app.fork import provisions as fork_provisions
 from app.fork import recurring_part_guard as fork_part_guard
 from app.fork import recurring_series_activity as fork_series_activity
@@ -197,6 +198,7 @@ async def create_recurring_transaction(
         next_occ = _advance_date(
             data.start_date, data.frequency,
             intended_day=data.day_of_month or data.start_date.day,
+            interval=data.interval,  # fork #88
         )
     # The same check the uq_recurring_tx constraint makes, done first so the
     # caller gets a readable message instead of an IntegrityError.
@@ -218,6 +220,7 @@ async def create_recurring_transaction(
         currency=data.currency,
         type=data.type,
         frequency=data.frequency,
+        interval=data.interval,  # fork #88
         weekend_adjustment=data.weekend_adjustment,
         day_of_month=data.day_of_month,
         start_date=data.start_date,
@@ -327,6 +330,8 @@ async def update_recurring_transaction(
         for key in _SCHEDULE_FIELDS
     )
     previous_next_occurrence = recurring.next_occurrence
+    interval_moved = update_data.get("interval", recurring.interval) != recurring.interval  # fork #88
+    old_rule = fork_interval.rule_of(recurring)  # fork #88
 
     if unsplitting:
         await category_line_service.replace_template_lines(session, recurring, lines_payload)
@@ -355,8 +360,15 @@ async def update_recurring_transaction(
             recurring.start_date,
             recurring.frequency,
             intended_day=recurring.day_of_month or recurring.start_date.day,
-            floor=previous_next_occurrence,
+            floor=fork_interval.pointer_floor(  # fork #88
+                previous_next_occurrence, app_today(), old_rule, fork_interval.rule_of(recurring)
+            ) if interval_moved else previous_next_occurrence,
+            interval=recurring.interval,  # fork #88
         )
+        if interval_moved:  # fork #88: a date the lower floor reaches may already be recorded or skipped
+            from app.fork.recurring_lifecycle import advance_past_handled
+
+            await advance_past_handled(session, recurring)
     fork_provisions.after_update(recurring, was_provision)  # fork #99: after the move, which keeps the old pointer
 
     if (recurring.amount, recurring.currency) != (old_amount, old_currency):
@@ -400,6 +412,7 @@ def _advance_months(current: date, months: int, intended_day: int) -> date:
 
 def _advance_date(
     current: date, frequency: str, intended_day: Optional[int] = None,
+    interval: int = 1,  # fork #88
 ) -> date:
     """Advance a date by the given frequency.
 
@@ -408,6 +421,8 @@ def _advance_date(
     so short months clamp, but subsequent occurrences recover to the intended
     day when it exists again. Falls back to ``current.day`` when not provided.
     """
+    if interval > 1:  # fork #88: every N periods
+        return fork_interval.repeat(_advance_date, current, frequency, intended_day, interval)
     if frequency == "weekly":
         return current + timedelta(weeks=1)
     if frequency == "biweekly":
@@ -431,11 +446,12 @@ def _advance_date(
 
 # Fields the occurrence schedule is derived from; changing any of them moves
 # the next_occurrence pointer.
-_SCHEDULE_FIELDS = ("start_date", "day_of_month", "frequency")
+_SCHEDULE_FIELDS = ("start_date", "day_of_month", "frequency", "interval")  # fork #88: interval
 
 
 def _first_occurrence_on_or_after(
     start: date, frequency: str, intended_day: Optional[int], floor: date,
+    interval: int = 1,  # fork #88
 ) -> date:
     """Return the first occurrence of the schedule on or after ``floor``.
 
@@ -447,7 +463,7 @@ def _first_occurrence_on_or_after(
     """
     current = start
     while current < floor:
-        current = _advance_date(current, frequency, intended_day=intended_day)
+        current = _advance_date(current, frequency, intended_day=intended_day, interval=interval)
     return current
 
 
@@ -471,6 +487,7 @@ def get_occurrences_in_range(
     range_start: date, range_end: date,
     intended_day: Optional[int] = None,
     weekend_adjustment: str = "none",
+    interval: int = 1,  # fork #88
 ) -> list[date]:
     """Compute effective occurrence dates within ``[range_start, range_end)``.
 
@@ -491,7 +508,7 @@ def get_occurrences_in_range(
     while current < nominal_range_start:
         if end_date and current > end_date:
             return occurrences
-        current = _advance_date(current, frequency, intended_day=day)
+        current = _advance_date(current, frequency, intended_day=day, interval=interval)
     # A step advances the schedule by at least a week, so the window cannot
     # hold more occurrences than it has days: the budget is an upper bound on
     # the loop itself and never cuts a date inside the range.
@@ -502,7 +519,7 @@ def get_occurrences_in_range(
         effective_date = adjust_weekend_date(current, weekend_adjustment)
         if range_start <= effective_date < range_end:
             occurrences.append(effective_date)
-        current = _advance_date(current, frequency, intended_day=day)
+        current = _advance_date(current, frequency, intended_day=day, interval=interval)
         steps_left -= 1
         if steps_left <= 0:
             break
@@ -581,6 +598,7 @@ async def _charged_occurrences(
             range_end=walk_end,
             intended_day=rec.day_of_month or rec.start_date.day,
             weekend_adjustment=rec.weekend_adjustment,
+            interval=rec.interval,  # fork #88
         )):
             in_reach = [
                 day for day in pending
@@ -653,6 +671,7 @@ async def get_month_summary(
             range_end=month_end,
             intended_day=rec.day_of_month or rec.start_date.day,
             weekend_adjustment=rec.weekend_adjustment,
+            interval=rec.interval,  # fork #88
         )
         if not rec.is_active:
             occurrences = [day for day in occurrences if day in charged[rec.id]]
@@ -920,6 +939,7 @@ async def generate_pending(
             recurring.next_occurrence = _advance_date(
                 recurring.next_occurrence, recurring.frequency,
                 intended_day=recurring.day_of_month or recurring.start_date.day,
+                interval=recurring.interval,  # fork #88
             )
 
             # Check again if past end_date after advancing

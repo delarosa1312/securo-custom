@@ -57,6 +57,8 @@ import { TransferRoute } from '@/fork/recurring-transfers/transfer-route'
 import { RowMenu, SeriesSince, StatusTabs } from '@/fork/recurring-lifecycle/list-parts'
 import { useRecurringTabs } from '@/fork/recurring-lifecycle/tabs'
 import { useLifecycleActions } from '@/fork/recurring-lifecycle/lifecycle-actions'
+import { IntervalField } from '@/fork/recurring-interval/interval-field'  // fork #88
+import { frequencyText } from '@/fork/recurring-interval/interval'  // fork #88
 import { OverdueSection } from '@/fork/recurring-lifecycle/overdue-section'
 import type { LifecycleRecurring } from '@/fork/recurring-lifecycle/edit-scope'
 import { refusedEditMessage } from '@/fork/recurring-lifecycle/refused-edit'
@@ -349,7 +351,7 @@ function RecurringTab() {
                   </td>
                   <td className="py-3 hidden md:table-cell">
                     <span className="text-xs bg-muted text-muted-foreground px-2 py-0.5 rounded-full font-medium">
-                      {frequencyLabel(rt.frequency)}
+                      {frequencyText(t, rt.frequency, rt.interval, frequencyLabel(rt.frequency))}
                     </span>
                   </td>
                   <td className="py-3 text-xs text-muted-foreground tabular-nums hidden md:table-cell">
@@ -441,7 +443,7 @@ function RecurringTab() {
                     `${historySeries.type === 'credit' ? '+' : '−'}${formatCurrency(historySeries.amount, historySeries.currency, locale)}`
                   )}
                   {' · '}
-                  {frequencyLabel(historySeries.frequency)}
+                  {frequencyText(t, historySeries.frequency, historySeries.interval, frequencyLabel(historySeries.frequency))}
                 </p>
               </div>
               {priceHistoryFailed ? (
@@ -620,6 +622,7 @@ function RecurringFormFields({
   )
   const parsedReceived = parseAmountInput(receivedAmount, displayLocale)
   const [frequency, setFrequency] = useState(recurring?.frequency ?? initial?.frequency ?? 'monthly')
+  const [repeatEvery, setRepeatEvery] = useState(recurring?.interval ?? 1)  // fork #88
   const [weekendAdjustment, setWeekendAdjustment] = useState<RecurringTransaction['weekend_adjustment']>(
     recurring?.weekend_adjustment ?? initial?.weekend_adjustment ?? 'none'
   )
@@ -688,6 +691,7 @@ function RecurringFormFields({
           currency: effectiveCurrency,
           type: type === TRANSFER_TYPE ? 'debit' : type,
           frequency,
+          interval: repeatEvery,  // fork #88
           weekend_adjustment: weekendAdjustment,
           day_of_month: dayOfMonth ? parseInt(dayOfMonth) : null,
           start_date: startDate,
@@ -778,6 +782,7 @@ function RecurringFormFields({
           </div>
         )}
       </div>
+      <IntervalField frequency={frequency} value={repeatEvery} onChange={setRepeatEvery} />{/* fork #88 */}
       <div className="space-y-2">
         <Label>{t('recurring.weekendAdjustment')}</Label>
         <select

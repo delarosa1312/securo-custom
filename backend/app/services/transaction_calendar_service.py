@@ -564,6 +564,7 @@ def _count_occurrences_before(
         range_end=range_end,
         intended_day=recurring.day_of_month or recurring.start_date.day,
         weekend_adjustment=recurring.weekend_adjustment,
+        interval=recurring.interval,  # fork #88
     )
     # fork F-006: skip; fork #95: ``counts``, the overdue gate
     return sum(1 for occurrence in occurrences if occurrence not in skip and (counts is None or counts(occurrence)))
@@ -628,6 +629,7 @@ async def _project_recurring_items(
             range_end=end,
             intended_day=rec.day_of_month or rec.start_date.day,
             weekend_adjustment=rec.weekend_adjustment,
+            interval=rec.interval,  # fork #88
         )
         category = rec.category
         account = rec.account

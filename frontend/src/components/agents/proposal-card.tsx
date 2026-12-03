@@ -28,6 +28,7 @@ import { TransactionDeleteList } from '@/fork/transaction-delete/preview-list'
 import { createChecked } from '@/fork/repeat-guard/create-checked'
 import { RecordedList } from '@/fork/repeat-guard/recorded-list'
 import { useRepeatGuard } from '@/fork/repeat-guard/use-repeat-guard'
+import { frequencyText } from '@/fork/recurring-interval/interval'  // fork #88
 
 interface Props {
   toolCallId: string
@@ -297,7 +298,7 @@ function renderSummary(
       return t('agents.proposal.summary.createRecurring', {
         description: String(p.description ?? '?'),
         amount: fmt(p.amount, p.currency),
-        frequency: String(p.frequency ?? '?'),
+        frequency: frequencyText(t, String(p.frequency ?? ''), p.interval as number | undefined, String(p.frequency ?? '?')),  // fork #88
         day: p.day_of_month ? `${p.day_of_month}` : '?',
         account: String((p.account_name as string) ?? '?'),
       }) + splitSummary(p as Record<string, unknown>, fmt)
@@ -592,6 +593,7 @@ async function applyProposal(data: ProposalData, acknowledged: string[] = []): P
         type: (p.type as string) || undefined,
         frequency: (p.frequency as string) || undefined,
         day_of_month: (p.day_of_month as number) ?? undefined,
+        interval: (p.interval as number) ?? undefined,  // fork #88
         start_date: (p.start_date as string) || undefined,
         end_date: (p.end_date as string) || undefined,
         account_id: (p.account_id as string) || undefined,

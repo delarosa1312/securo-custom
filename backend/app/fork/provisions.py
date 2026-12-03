@@ -356,6 +356,7 @@ def restart_after(rule: Any, today: date) -> None:
     rule.next_occurrence = _first_occurrence_on_or_after(
         rule.start_date, rule.frequency, rule.day_of_month or rule.start_date.day,
         max(today + timedelta(days=1), rule.next_occurrence),
+        interval=getattr(rule, "interval", 1) or 1,  # #88
     )
 
 
