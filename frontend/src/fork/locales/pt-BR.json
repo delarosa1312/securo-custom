@@ -765,5 +765,14 @@
         "rolling": "Próximos 30 dias"
       }
     }
+  },
+  "transactionEntry": {
+    "create": "Adicionar transação",
+    "menu": "Mais formas de adicionar",
+    "kind": {
+      "expense": "Despesa",
+      "income": "Receita",
+      "transfer": "Transferência"
+    }
   }
 }

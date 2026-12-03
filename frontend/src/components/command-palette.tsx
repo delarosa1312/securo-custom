@@ -37,6 +37,7 @@ import {
 
 import { search as searchApi, type SearchHit, type SearchHitType } from '@/lib/api'
 import { cn, normalizeText } from '@/lib/utils'
+import { requestCreateTransaction } from '@/fork/transaction-entry/create-events'
 import { transactionDescription } from '@/lib/transaction-description'
 
 // ---------------------------------------------------------------------------
@@ -76,7 +77,7 @@ const QUICK_ACTIONS: StaticItem[] = [
     id: 'action-new-transaction',
     labelKey: 'cmdk.actions.newTransaction',
     icon: Plus,
-    onSelect: (nav) => nav('/transactions?new=1'),
+    onSelect: () => requestCreateTransaction('expense'), // fork #116
     keywords: ['new', 'add', 'create', 'nova', 'adicionar'],
   },
   {

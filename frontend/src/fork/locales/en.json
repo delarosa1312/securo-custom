@@ -765,5 +765,14 @@
         "rolling": "Next 30 days"
       }
     }
+  },
+  "transactionEntry": {
+    "create": "Add transaction",
+    "menu": "More ways to add",
+    "kind": {
+      "expense": "Expense",
+      "income": "Income",
+      "transfer": "Transfer"
+    }
   }
 }
