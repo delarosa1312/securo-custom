@@ -835,6 +835,36 @@
       "expense": "Despesa",
       "income": "Receita",
       "transfer": "Transferência"
+    },
+    "more": "Mais",
+    "moreSet": "{{count}} preenchido(s)",
+    "repeat": "Repetir",
+    "repeatHint": "Provisões são criadas na página Recorrentes.",
+    "repeatMode": {
+      "once": "Uma vez",
+      "every": "A cada N períodos",
+      "installments": "Parcelas"
+    },
+    "saveAndAnother": "Salvar e criar outra",
+    "statusHint": "Efetivada conta agora; pendente aguarda a data. Data futura começa como pendente.",
+    "attachments": "Anexos",
+    "discardTitle": "Descartar alterações?",
+    "discardBody": "Esta transação tem alterações não salvas.",
+    "discard": "Descartar",
+    "keepEditing": "Continuar editando",
+    "fields": {
+      "title": "Campos exibidos",
+      "hint": "Escolha onde cada campo opcional aparece. Um campo que já tem valor sempre é exibido.",
+      "payee": "Beneficiário",
+      "notes": "Notas e tags",
+      "attachments": "Anexos",
+      "splits": "Divisões e grupos",
+      "accounting": "Opções contábeis",
+      "mode": {
+        "always": "Sempre visível",
+        "collapsed": "Em Mais",
+        "hidden": "Oculto"
+      }
     }
   }
 }

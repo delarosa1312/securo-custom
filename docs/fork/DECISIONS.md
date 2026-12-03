@@ -1047,3 +1047,13 @@ list showed recurring occurrences only), over today plus 30 days read from this 
 Also in D-041: the budget beside expenses is offered only while the widget shows every account (the budget plan is not
 per account); the first mode change on a never-customised dashboard saves the default arrangement as the person's own
 (the same as moving any widget); "See all" is shown for one side over a month only.
+Decision (#117): the one dialog gets Expense, Income and Transfer tabs (the Transfer tab is the transfer form hosted in the
+same shell and saved by `createTransfer`; the amount, description and date carry across a tab switch). The primary
+fields are amount, date, description, account and category; everything else is under "More" or, by the user's
+`transaction_fields` preference (always, collapsed, hidden, kept in the free-form `user.preferences`, no migration),
+in the form. A field that holds a value is never hidden, and hidden fields stay mounted, so an edit sends them
+unchanged. A new transaction takes its account's currency until a currency is chosen on purpose; an existing row
+keeps its own. The posted/pending status is a footer switch (a date after today starts pending until it is used);
+reconciled, scheduled and projected stay derived. One Repeat control: Once, Every N periods (the #88 interval) or
+Installments; provisions stay on the Recurring page. Closing with changes asks first, and an amount error shows
+after the field is left, not while typing.
