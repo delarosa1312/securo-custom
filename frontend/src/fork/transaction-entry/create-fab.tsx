@@ -6,6 +6,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { KIND_ICON, KIND_TEXT_CLASS } from '@/fork/readability/kind-style' // fork #146
 import type { CreateKind } from './create-events'
 
 const KINDS: CreateKind[] = ['expense', 'income', 'transfer']
@@ -46,11 +47,15 @@ export function CreateFab({ onCreate }: { onCreate: (kind: CreateKind) => void }
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" side="top" className="min-w-40">
-          {KINDS.map(kind => (
-            <DropdownMenuItem key={kind} onSelect={() => onCreate(kind)} data-testid={`create-fab-${kind}`}>
+          {KINDS.map(kind => {
+            const Icon = KIND_ICON[kind]
+            return (
+            <DropdownMenuItem key={kind} onSelect={() => onCreate(kind)} data-testid={`create-fab-${kind}`} className={`font-medium ${KIND_TEXT_CLASS[kind]}`}>
+              <Icon size={16} className="text-current" />
               {t(`fork.transactionEntry.kind.${kind}`)}
             </DropdownMenuItem>
-          ))}
+            )
+          })}
         </DropdownMenuContent>
       </DropdownMenu>
     </div>

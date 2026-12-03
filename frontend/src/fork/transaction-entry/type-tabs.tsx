@@ -1,3 +1,4 @@
+import { KIND_TEXT_CLASS } from '@/fork/readability/kind-style' // fork #146
 import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib/utils'
 import type { CreateKind } from './create-events'
@@ -37,7 +38,7 @@ export function TypeTabs({
           }}
           className={cn(
             'flex-1 rounded-md px-3 py-1.5 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50',
-            value === kind ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground',
+            value === kind ? `bg-background shadow-sm ${KIND_TEXT_CLASS[kind]}` : 'text-muted-foreground hover:text-foreground',
           )}
         >
           {t(`fork.transactionEntry.kind.${kind}`)}
