@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { RotateCcw } from 'lucide-react'
 
+import { AccountIcon } from '@/components/account-icon'
 import { Button } from '@/components/ui/button'
 import { useCollectionFilter } from '@/contexts/collection-filter-context'
 import { useDisplayLocale } from '@/hooks/use-display-locale'
@@ -88,6 +89,7 @@ export function InlineScope({
                   disabled={disabled}
                   onChange={() => scope.toggle(account.id)}
                 />
+                <AccountIcon account={account} size="xs" />
                 <span className="max-w-40 truncate">{getAccountName(account)}</span>
                 {balance && (
                   <span className="tabular-nums text-muted-foreground">
