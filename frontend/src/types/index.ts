@@ -1351,6 +1351,8 @@ export interface RecurringTransaction {
   currency: string
   type: 'debit' | 'credit'
   frequency: 'monthly' | 'quarterly' | 'semiannual' | 'weekly' | 'biweekly' | 'yearly'
+  /** Fork #88: every N frequency units (1 when absent). */
+  interval?: number
   weekend_adjustment: 'none' | 'previous_friday' | 'next_monday'
   day_of_month: number | null
   start_date: string

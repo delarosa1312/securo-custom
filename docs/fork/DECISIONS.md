@@ -485,6 +485,7 @@ action now does both in one database transaction, with a preview first:
 
 Consequence: no posted parcel and no parcel on a bill already is removed by a payoff, and history is never
 rewritten.
+
 ## D-026 Imported installments: recognized from their markers, preview first, applied one purchase at a time (2026-12-02, #28)
 
 Rows from a file import or the migration keep their parcel only in the text ("PARC 03/10", a note
@@ -550,9 +551,12 @@ commitment from an inference. Example (synthetic): checking 1,000, 4 x 100 paid 
 - **Detected patterns stay in by default** (upstream; coordinator decision B2). `include_detected=false` leaves them
   out and nothing else changes.
 - **`explain=true`** adds a source to each event (`event_sources` beside `events`; `detected_installment` for a
-  parcel inferred from history) and totals per source (the burn as `estimate`). Without either parameter the body is upstream's. The overdue unrecorded occurrences (count,
-  amounts, oldest date; reported, never counted, Q12) join it in a follow-up on this issue through #85's
-  `overdue_occurrences.summarize_listed`, so the Cash Flow and the forecast report them with one helper.
+  parcel inferred from history) and totals per source (the burn as `estimate`). Without either parameter the body is upstream's. With it, `commitments.overdue` reports the
+  overdue unrecorded occurrences (count, outflow, inflow, transfer, oldest date; None when there are none) on the
+  accounts the forecast follows, through #85's `overdue_occurrences.summarize`, so the Cash Flow and the forecast
+  report them with one helper. Reported, never counted (Q12). Difference kept: the helper does not apply the
+  forecast's own rule filters (a card credit, an ignored category), so such an occurrence is reported although its
+  later occurrences would not count; the field is informational.
 - **Horizon up to 730 days** (24 months) in REST and MCP, and in the predictive explanation of the estimate.
 - **A standalone transfer between two included accounts** whose legs cancel on the same day adds nothing to gross
   inflow and outflow, as a recurring transfer between them already did. Its legs still stand for a detected
@@ -578,6 +582,55 @@ across today, saved conversions of foreign rows). The response also gets ISO `st
 and the overdue schedule occurrences as a count and amount only (finding F, Q12 stands: numbers unchanged).
 
 Consequence: with no overdue pending row the summary is upstream's four figures; `meta` always has the new keys.
+
+## D-031 Recognized installments before their first release: dates tell purchases apart, Combine, undo trace, a clearing rollback (2026-12-02, #86)
+
+A synthetic review of #28 (D-026) before release v0.23.0-custom.3 found a repeated purchase stranded, credits proposed
+as purchases, no way to join a purchase split by one irregular amount, no trace of an undo and a rollback that left
+recognized rows behind. Matheus's #28 rules stand (preview first, never duplicate, never rewrite history, one
+confirmation per series); the coordinator decided to build Combine (wave 4).
+
+- **Same number, other dates, other purchase**: a parcel number a recognized series already holds counts as a repeat
+  only when the two rows are within 20 days (the duplicate rule's window); more than 20 days apart it is another
+  purchase of the same store, listed and applied on its own (a re-export shifted by 21 days or more is therefore not
+  caught: the cadence rule needs about a month per number, and the window had to fit inside it). A run joins a recognized series only when it holds none
+  of its numbers and every parcel, in number order, stays 20 to 40 days per number after the one before. The twin
+  flag (one file imported twice) needs the same number, amount and a date within 20 days. A = 1 to 4 of 6 at 45.00
+  from March, B = 1 to 2 of 6 at 45.00 from May: two series of 6, 270.00 each, in either order; a true twin is still
+  refused once its pair is applied.
+- **Debits only**: a credit that names a parcel is a refund, not a purchase, and is never proposed, and a credit that
+  carries parcel fields (a bank's refund) never refuses a debit parcel as its duplicate. A refund is a plain credit
+  (D-020).
+- **Combine**: two or more candidates of one purchase key (account, text, count, type, currency) with different
+  parcel numbers, in cadence, none refused and none joining a recognized series, become one new series; the total is
+  measured from all their rows, and the parcels not recorded are estimated at the regular amount (the last amount of
+  the part with the most parcels), never at a fee or a payoff lump: 1 to 3 at 100.00 with 4/10 at 700.00 combine to
+  1,000.00 recorded plus 6 x 100.00 = 1,600.00 (at the lump it would be 5,200.00). Whether a lump settled the rest
+  is not in the export; the confirmation shows the total and the guide says to check it. Overlapping numbers, another
+  key, a part out of cadence or a part of a candidate refuse with nothing written (409 `not_combinable`, or `changed`
+  for a partial set). The preview lists each candidate's `combine_with` (the other part and the purchase as one
+  series); the card offers "Combine" with a second confirmation; REST `combine: true` on apply; MCP
+  `propose_recognize_installments` with `combine`; a combination is applied only with the total the user saw
+  (`estimated_total` required). When every candidate that pairs with one also fits together, the card offers them all
+  in one Combine, so no part is left to apply alone as a second purchase. Combine joins candidates only, never a
+  series already recognized: a purchase recognized one statement at a time whose next part differs in amount is
+  undone first, then combined (the guide says so). Rejected:
+  widening the amount tolerance for a first or last parcel (a payoff lump still splits) and documenting overlapping
+  totals (two series claiming one count).
+- **Undo keeps its trace**: Undo clears the four fields as before and sets `undone_at` on the record instead of
+  deleting it; only records without `undone_at` count as recognized. Re-applying makes a new record. Undo takes the
+  account lock as apply does, so it and a join of the next statement take turns. Undo is refused (409
+  `not_undoable`, no Undo on the screen) once a payoff ended the purchase early (a row's count no longer the
+  export's): the rows would come back without what the payoff settled, and the payoff could not be repeated.
+- **Rollback**: `f005`'s downgrade first clears the four fields on the rows of every series still recognized, then
+  drops the table. Without it those rows would read as ordinary series after `alembic downgrade fork@f004` (upstream's
+  resync would shrink their count and total) and after a later upgrade they could neither be undone nor proposed.
+  Cleared, they are candidates again; re-applying is one confirmation per purchase. A purchase paid off after
+  recognition comes back with the export's figures, not the payoff's: rollback is the emergency path, and the release
+  record says so.
+
+`f005` was never released, so it was edited in place (the `undone_at` column and the clearing downgrade); a database
+that ran the #28 version of f005 (a local or test stack only) needs `downgrade fork@f004` and `upgrade heads` once.
 
 ## D-032 MCP covers the everyday writes REST has: pending create, one-off transfer, `auto_generate` (2026-12-02, #87)
 
@@ -643,6 +696,74 @@ Options weighed: pausing only the earlier part through a second request from the
 still leave it running), a "paused" column per series (a migration for state the parts already hold), deleting the
 later parts on End (a deletion of a schedule the user did not ask for). Existing series paused before this keep their
 rows as they are: nothing is repaired automatically; such a series now reads Active and Pause stops every part.
+
+## D-033 (#88) A recurring schedule repeats every N periods (2026-12-02, #88)
+
+Context: a licence renewed every two years, a review every three months or a fee every 18 months could only be
+kept as a yearly, monthly or quarterly rule that projected and generated occurrences that never come. Upstream has
+no interval.
+
+Decision:
+- **Column**: `interval` on `recurring_transactions` (fork migration `f006`), whole number from 1 to 24, default 1.
+  Rules saved before the migration read 1 and keep their schedule. REST and MCP refuse 0, 25 and an explicit null.
+- **Stepping**: the next date repeats upstream's one-period step N times, so month-end clamping (31 to 30 and back)
+  and 29 February keep upstream's rules. Generation, the recurring list, the calendar, Upcoming, the dashboard, the
+  month summary, matching, F-005 occurrences and both Cash Flow modes step the same way.
+- **Predictive forecast**: a span with a detector cadence maps to it (every 2 weeks: biweekly; every 3 months:
+  quarterly; every 6 months: semiannual; every 12 months: yearly). A longer span has none, so no detected item is
+  taken as that rule's twin.
+- **Editing**: the interval is a value of the schedule, like the frequency. A change of interval asks "from when?"
+  as any other value change (F-005); the new part starts on the first date of the new spacing counted from the
+  part's own start (every 2 years from 2024 changed to every 3 from mid-2024 continues in 2027). "Correct the whole
+  series" and a plain edit recompute the next occurrence from the start date.
+- **Pointer after a change**: a smaller interval can put a date before the old next occurrence (every 3 years to
+  every year). The next occurrence is then searched from the earlier of the old one and tomorrow, never before kept
+  history and never inside the period of the old rule's last date before its pointer (that date is covered, even
+  when a bank charge matched it early and left no occurrence row), and moves past dates already recorded or
+  skipped; past dates the new rule has are not made overdue. The
+  same holds for a change of frequency or day from a date or for the whole series (F-005 code), where a date could
+  be lost the same way; upstream's plain edit of frequency or day keeps its own rule.
+- **Occurrences list**: without a range it reaches at least the next occurrence, so a date two years ahead can be
+  skipped or recorded early; a part change line reads "every 2 years".
+- **Screen**: "Repeat every [N] years" under the frequency (unit follows the frequency, en and pt-BR); the list and
+  the price history read "Every 2 years" when N is more than 1 and upstream's label otherwise.
+- **MCP**: `interval` on the create and update tools for plain and transfer schedules and on change from a date,
+  shown in the preview; upstream's list already reports it. The in-app card applies the interval it previewed and
+  says "Every 2 years".
+
+Consequence: one rule projects and generates exactly the occurrences that happen; nothing stored before changes.
+
+## D-035 Each view picks its own accounts, kept with the layouts (2026-12-02, #96)
+
+Context: the owner switches accounts on and off in each balance view many times a day (what-if views). Upstream's
+only scope is one global Collection that narrows every widget at once; the Transactions page has a URL account
+filter. Requirements S1 to S5; Q53 says the selection lives server-side with the widget layout, no migration.
+
+Decision:
+- **Storage**: one more surface `account_scopes` in `ui_layouts` (same routes, same per user and workspace row),
+  items `{id: <view id>, scope: {mode, account_ids?}}`. Not on the dashboard's own items: saving a selection would
+  turn the default arrangement into a custom one, and "Reset layout" would wipe selections. Nothing saved reads
+  exactly as upstream (`account_scopes` is left out).
+- **Modes**: `all` (the active Collection's accounts, or every account: upstream's behaviour), `available` (F-001's
+  accounts, within the active Collection, following the setting live), `custom` (exactly the ticked accounts; the
+  global Collection does not narrow it, as the Transactions page's own filter already wins over it). A Collection is a
+  preset: its accounts are copied into a custom list, the Collection is never written.
+- **None** never reaches the API (the client turns `[]` into all): the hook gives `queryIds` (never empty) and
+  `isNone`; a view fetches nothing and says so.
+- **Defaults**: the existing Balance flow and Spending by category keep `all`, so a screen nobody touched shows
+  upstream's numbers (fork rule 3); the new cash flow and ledger views (#97, #98) default to `available`.
+- **Transactions page**: the URL account filter still wins (drill-down links); without it the saved scope applies in
+  place of the Collection, in the list view only (the calendar has no selector and keeps upstream's scope, so its
+  export does too). Choosing in the selector clears the URL account filter. With no account chosen, Export refuses
+  instead of exporting everything.
+- **Saving** sends the whole list of views, built when the change is made, and only after the saved list was read;
+  choosing a view's own default saves nothing.
+- **Rollback**: upstream's `GET /api/ui/layouts` parses every row with `extra="forbid"`, so before running an image
+  without this hook run `DELETE FROM ui_layouts WHERE surface = 'account_scopes'`.
+- No MCP tool: a view preference, not data an assistant reads; the REST routes are upstream's layout routes.
+
+Consequence: every view's what-if selection survives reloads and devices, and the available-balance setting and
+Collections stay as they were.
 
 ## D-037 Dashboard control center: one projection, read per account and per day (2026-12-02, #98)
 

@@ -3,6 +3,7 @@ import { recurring } from '@/lib/api'
 import type { ProposalData } from '@/lib/agent-proposals'
 import { applyTransferConversion } from './api'
 import type { RecurringTransferKind } from './kinds'
+import { frequencyText } from '@/fork/recurring-interval/interval'
 
 // Fork F-004: the in-app cards for the recurring transfer proposal tools.
 
@@ -45,7 +46,7 @@ export function recurringTransferSummary(
       amount: fmt(proposed.amount, proposed.currency),
       from: account(proposed.from_account_name),
       to: account(proposed.to_account_name),
-      frequency: frequency(proposed.frequency, t),
+      frequency: frequencyText(t, String(proposed.frequency ?? ''), proposed.interval as number | undefined, frequency(proposed.frequency, t)),
     }) + received
   }
   if (kind === 'update_recurring_transfer') {
@@ -94,6 +95,7 @@ export async function applyRecurringTransfer(kind: RecurringTransferKind, data: 
       frequency: proposed.frequency as never,
       weekend_adjustment: (proposed.weekend_adjustment as never) || 'none',
       day_of_month: (proposed.day_of_month as number | null) ?? null,
+      interval: (proposed.interval as number | undefined) ?? 1,
       start_date: proposed.start_date as string,
       end_date: (proposed.end_date as string | null) ?? null,
       account_id: proposed.from_account_id as string,
