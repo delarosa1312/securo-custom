@@ -50,3 +50,14 @@ async def test_paying_off_a_recognized_series_keeps_the_parcels_never_imported(s
         (4, Decimal("45.00"), 5, Decimal("260.00")),
         (5, Decimal("80.00"), 5, Decimal("260.00")),
     ]
+    # Review #86 R3: an undo now would bring the rows back without what the payoff settled, and the payoff could not be
+    # done again (5/10 is posted), so Undo is refused and the list says why.
+    series_id = applied["series_id"]
+    listed = (await recognition.preview(session, ws_id))["recognized"]
+    assert [(s["series_id"], s["can_undo"]) for s in listed] == [(series_id, False)]
+    import uuid as _uuid
+
+    with pytest.raises(recognition.RecognitionRefused) as refused:
+        await recognition.undo(session, ws_id, _uuid.UUID(series_id))
+    assert refused.value.code == "not_undoable"
+    assert await recognition.keeps_own_figures(session, ws_id, _uuid.UUID(series_id))

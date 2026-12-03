@@ -550,9 +550,12 @@ commitment from an inference. Example (synthetic): checking 1,000, 4 x 100 paid 
 - **Detected patterns stay in by default** (upstream; coordinator decision B2). `include_detected=false` leaves them
   out and nothing else changes.
 - **`explain=true`** adds a source to each event (`event_sources` beside `events`; `detected_installment` for a
-  parcel inferred from history) and totals per source (the burn as `estimate`). Without either parameter the body is upstream's. The overdue unrecorded occurrences (count,
-  amounts, oldest date; reported, never counted, Q12) join it in a follow-up on this issue through #85's
-  `overdue_occurrences.summarize_listed`, so the Cash Flow and the forecast report them with one helper.
+  parcel inferred from history) and totals per source (the burn as `estimate`). Without either parameter the body is upstream's. With it, `commitments.overdue` reports the
+  overdue unrecorded occurrences (count, outflow, inflow, transfer, oldest date; None when there are none) on the
+  accounts the forecast follows, through #85's `overdue_occurrences.summarize`, so the Cash Flow and the forecast
+  report them with one helper. Reported, never counted (Q12). Difference kept: the helper does not apply the
+  forecast's own rule filters (a card credit, an ignored category), so such an occurrence is reported although its
+  later occurrences would not count; the field is informational.
 - **Horizon up to 730 days** (24 months) in REST and MCP, and in the predictive explanation of the estimate.
 - **A standalone transfer between two included accounts** whose legs cancel on the same day adds nothing to gross
   inflow and outflow, as a recurring transfer between them already did. Its legs still stand for a detected
@@ -578,6 +581,55 @@ across today, saved conversions of foreign rows). The response also gets ISO `st
 and the overdue schedule occurrences as a count and amount only (finding F, Q12 stands: numbers unchanged).
 
 Consequence: with no overdue pending row the summary is upstream's four figures; `meta` always has the new keys.
+
+## D-031 Recognized installments before their first release: dates tell purchases apart, Combine, undo trace, a clearing rollback (2026-12-02, #86)
+
+A synthetic review of #28 (D-026) before release v0.23.0-custom.3 found a repeated purchase stranded, credits proposed
+as purchases, no way to join a purchase split by one irregular amount, no trace of an undo and a rollback that left
+recognized rows behind. Matheus's #28 rules stand (preview first, never duplicate, never rewrite history, one
+confirmation per series); the coordinator decided to build Combine (wave 4).
+
+- **Same number, other dates, other purchase**: a parcel number a recognized series already holds counts as a repeat
+  only when the two rows are within 20 days (the duplicate rule's window); more than 20 days apart it is another
+  purchase of the same store, listed and applied on its own (a re-export shifted by 21 days or more is therefore not
+  caught: the cadence rule needs about a month per number, and the window had to fit inside it). A run joins a recognized series only when it holds none
+  of its numbers and every parcel, in number order, stays 20 to 40 days per number after the one before. The twin
+  flag (one file imported twice) needs the same number, amount and a date within 20 days. A = 1 to 4 of 6 at 45.00
+  from March, B = 1 to 2 of 6 at 45.00 from May: two series of 6, 270.00 each, in either order; a true twin is still
+  refused once its pair is applied.
+- **Debits only**: a credit that names a parcel is a refund, not a purchase, and is never proposed, and a credit that
+  carries parcel fields (a bank's refund) never refuses a debit parcel as its duplicate. A refund is a plain credit
+  (D-020).
+- **Combine**: two or more candidates of one purchase key (account, text, count, type, currency) with different
+  parcel numbers, in cadence, none refused and none joining a recognized series, become one new series; the total is
+  measured from all their rows, and the parcels not recorded are estimated at the regular amount (the last amount of
+  the part with the most parcels), never at a fee or a payoff lump: 1 to 3 at 100.00 with 4/10 at 700.00 combine to
+  1,000.00 recorded plus 6 x 100.00 = 1,600.00 (at the lump it would be 5,200.00). Whether a lump settled the rest
+  is not in the export; the confirmation shows the total and the guide says to check it. Overlapping numbers, another
+  key, a part out of cadence or a part of a candidate refuse with nothing written (409 `not_combinable`, or `changed`
+  for a partial set). The preview lists each candidate's `combine_with` (the other part and the purchase as one
+  series); the card offers "Combine" with a second confirmation; REST `combine: true` on apply; MCP
+  `propose_recognize_installments` with `combine`; a combination is applied only with the total the user saw
+  (`estimated_total` required). When every candidate that pairs with one also fits together, the card offers them all
+  in one Combine, so no part is left to apply alone as a second purchase. Combine joins candidates only, never a
+  series already recognized: a purchase recognized one statement at a time whose next part differs in amount is
+  undone first, then combined (the guide says so). Rejected:
+  widening the amount tolerance for a first or last parcel (a payoff lump still splits) and documenting overlapping
+  totals (two series claiming one count).
+- **Undo keeps its trace**: Undo clears the four fields as before and sets `undone_at` on the record instead of
+  deleting it; only records without `undone_at` count as recognized. Re-applying makes a new record. Undo takes the
+  account lock as apply does, so it and a join of the next statement take turns. Undo is refused (409
+  `not_undoable`, no Undo on the screen) once a payoff ended the purchase early (a row's count no longer the
+  export's): the rows would come back without what the payoff settled, and the payoff could not be repeated.
+- **Rollback**: `f005`'s downgrade first clears the four fields on the rows of every series still recognized, then
+  drops the table. Without it those rows would read as ordinary series after `alembic downgrade fork@f004` (upstream's
+  resync would shrink their count and total) and after a later upgrade they could neither be undone nor proposed.
+  Cleared, they are candidates again; re-applying is one confirmation per purchase. A purchase paid off after
+  recognition comes back with the export's figures, not the payoff's: rollback is the emergency path, and the release
+  record says so.
+
+`f005` was never released, so it was edited in place (the `undone_at` column and the clearing downgrade); a database
+that ran the #28 version of f005 (a local or test stack only) needs `downgrade fork@f004` and `upgrade heads` once.
 
 ## D-032 MCP covers the everyday writes REST has: pending create, one-off transfer, `auto_generate` (2026-12-02, #87)
 
@@ -609,6 +661,40 @@ Decision:
 
 Consequence: an assistant records a bill due later, a transfer and a schedule that waits for the real charge in one
 confirmed call each, with the same results as the screen and REST.
+
+## D-033 A series changed from a date pauses, resumes and ends as one (2026-12-02, #70)
+
+F-005 (D-015) splits a series into parts; #58 refuses the activity and end date of an earlier part, so the row
+menu's Pause (upstream's `PATCH is_active` on the current part) left the earlier part generating and projecting
+while the series read "paused". Coordinator decision for the Personal Workflow Acceptance milestone: build
+whole-series pause and resume, and End before the change date.
+
+- **The series runs while any part runs.** Pause of the current part pauses every part, in upstream's update and
+  commit (one fork hook after the #58 guard). Resume reactivates each part, the current one included, only while it
+  has an occurrence left (`end_date` empty or the pointer at or before it), so a part generation finished, or an End
+  cancelled, stays inactive and bank matching never expects it; no state column. Occurrences that fell while paused
+  are generated on resume, as upstream's resume of a plain series does. Only a change of the series' activity acts
+  (the edit form sends it back with every save). REST, the row menu and MCP behave alike; the MCP update, transfer
+  update, cancel and end previews list the parts in `series_parts`. The earlier part on its own stays refused (#58).
+  A series never split takes upstream's path unchanged.
+- **End** on a date inside an earlier part (refused before as `END_BEFORE_PART`) ends that part on that date (never
+  later than it already ended: the date may fall in a gap before a later part's start) and every later part on that
+  date; a later part then has an end before its start, so it keeps no occurrence and is inactive. Its scheduled
+  rows after the date are offered for deletion like the rest; posted rows stay. Only a date before the first part's
+  start is refused. The End dialog accepts dates from the series' first start, still opens on the current part's
+  start or today (its default never cancels a change to come), and names the first values a date cancels.
+- **The list row** of a split series stays its current part (every action goes there) but reads as the series:
+  Active while any part runs, the earliest next occurrence of a running part, and after an End before a change date
+  the values of the part that still runs. Edit opens the stored current part with the series' activity (the form
+  sends it back on every save). After an End before a change, Edit still opens the current part, whose values no
+  longer run (a known limit: the running part's values are corrected before ending).
+- **Not done:** an End cannot be undone on a split series (the earlier part's shortened end is refused by #58, as an
+  End of a plain series is undone only by editing its end date); "change from a date" recreates the later values.
+
+Options weighed: pausing only the earlier part through a second request from the screen (MCP and REST clients would
+still leave it running), a "paused" column per series (a migration for state the parts already hold), deleting the
+later parts on End (a deletion of a schedule the user did not ask for). Existing series paused before this keep their
+rows as they are: nothing is repaired automatically; such a series now reads Active and Pause stops every part.
 
 ## D-036 Transactions ledger: the calendar's balances as a list that adds up (2026-12-02, #97)
 
