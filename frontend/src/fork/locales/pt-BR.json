@@ -507,6 +507,120 @@
       "some": "{{count}} de {{total}} contas"
     }
   },
+  "ledger": {
+    "summary": {
+      "title": "Resumo",
+      "confirmed": "Confirmado",
+      "projected": "Previsto",
+      "account": "Conta",
+      "invoices": "Faturas (ainda sem conta)",
+      "figure": "Item",
+      "none": "Nenhum"
+    },
+    "figures": {
+      "opening": "Saldo anterior",
+      "income": "Receitas",
+      "expense": "Despesas",
+      "transfers_in": "Transferências recebidas",
+      "transfers_out": "Transferências enviadas",
+      "transfers_internal": "Transferências entre contas selecionadas",
+      "other": "Fora dos relatórios",
+      "adjustment": "Ajuste de câmbio e do banco",
+      "net": "Resultado",
+      "closing": "Saldo final"
+    },
+    "columns": {
+      "date": "Data",
+      "description": "Descrição",
+      "account": "Conta",
+      "category": "Categoria",
+      "amount": "Valor",
+      "balance": "Saldo",
+      "actions": "Ações"
+    },
+    "opening": "Saldo anterior em {{date}} (dia anterior)",
+    "due": "vence {{date}}",
+    "adjustment": "Ajuste de câmbio e do banco",
+    "adjustmentHelp": "A parte do saldo deste dia que nenhuma linha explica: dinheiro em outra moeda avaliado pela cotação do dia, ou o saldo informado pelo banco.",
+    "empty": "Nada neste período para estas contas.",
+    "more": "Mostrar mais",
+    "hiddenNote_one": "{{count}} linha oculta pelos filtros; os saldos ainda a contam",
+    "hiddenNote_other": "{{count}} linhas ocultas pelos filtros; os saldos ainda as contam",
+    "refundOf": "Estorno: {{description}}",
+    "unskipped": "Ocorrência de volta à programação",
+    "badges": {
+      "overdue": "Atrasada, conta a partir de amanhã",
+      "countsFrom": "Atrasada, conta a partir de {{date}}",
+      "notCounted": "Atrasado, não contado: o saldo do banco pode já incluí-lo",
+      "pending": "Pendente",
+      "projected": "Programada",
+      "skipped": "Pulada",
+      "invoice": "Esperada",
+      "adjustment": "Ajuste",
+      "recurring": "Recorrente",
+      "transfer_in": "De {{account}}",
+      "transfer_out": "Para {{account}}",
+      "transfer_internal": "Entre selecionadas: {{account}}"
+    },
+    "options": {
+      "show": "Mostrar",
+      "shows": {
+        "all": "Todas as linhas",
+        "confirmed": "Confirmadas",
+        "pending": "Pendentes",
+        "projected": "Programadas",
+        "overdue": "Atrasadas"
+      },
+      "recurring": "Recorrentes",
+      "recurringValues": {
+        "any": "Recorrentes: todas",
+        "yes": "Só recorrentes",
+        "no": "Não recorrentes"
+      },
+      "installments": "Parcelas",
+      "installmentValues": {
+        "any": "Parcelas: todas",
+        "yes": "Só parcelas",
+        "no": "Sem parcelas"
+      },
+      "transfers": "Transferências",
+      "transferValues": {
+        "any": "Transferências: todas",
+        "in": "Recebidas",
+        "out": "Enviadas",
+        "internal": "Entre selecionadas"
+      }
+    },
+    "menu": {
+      "label": "Ações para {{description}}",
+      "confirm": "Confirmar...",
+      "open": "Abrir",
+      "installments": "Parcelas...",
+      "refund": "Registrar estorno",
+      "counterpart": "Abrir o outro lado",
+      "delete": "Excluir...",
+      "record": "Registrar...",
+      "link": "Vincular a uma transação...",
+      "skip": "Pular",
+      "unskip": "Desfazer pular",
+      "changeFrom": "Alterar a partir daqui...",
+      "end": "Encerrar..."
+    },
+    "confirm": {
+      "title": "Confirmar transação",
+      "body": "{{description}}, {{amount}}, passa a confirmada no dia em que foi paga.",
+      "expected": "Esperada em",
+      "paidOn": "Paga em",
+      "submit": "Confirmar",
+      "done": "Transação confirmada"
+    },
+    "delete": {
+      "title": "Excluir transação?",
+      "body": "{{description}} em {{date}}, {{amount}}. O histórico confirmado das outras linhas fica como está.",
+      "submit": "Excluir"
+    },
+    "view": "Extrato"
+  },
   "dashboardViews": {
     "thisMonth": "Este mês",
     "datesLine": "Confirmado {{confirmed}}, previsto até {{projected}}",
