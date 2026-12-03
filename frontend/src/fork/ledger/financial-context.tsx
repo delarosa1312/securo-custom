@@ -1,35 +1,46 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, ChevronRight } from 'lucide-react'
+import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 
+import { AccountIcon } from '@/components/account-icon'
 import { Skeleton } from '@/components/ui/skeleton'
 import { AccountScopeEmpty, AccountScopeSelector, showsScopeEmpty, type AccountScope } from '@/fork/account-scope'
 import { EffectiveScopeLine } from '@/fork/account-scope/effective-scope-line'
+import { useDisplayLocale } from '@/hooks/use-display-locale'
+import { useIsMobile } from '@/hooks/use-mobile'
+import { usePrivacyMode } from '@/hooks/use-privacy-mode'
+import { accounts as accountsApi } from '@/lib/api'
+import { getAccountName, sortAccountsByDisplayName } from '@/lib/account-utils'
 import { extractApiError } from '@/lib/api-errors'
+import { formatCurrency, ltrAmount } from '@/lib/format'
 import { monthRange } from '@/lib/month-utils'
+import { cn } from '@/lib/utils'
+import type { Account } from '@/types'
 
 import { ledgerApi } from './api'
-import { scopeBalances } from './scope-balances'
-import { LedgerSummary } from './ledger-summary'
+import type { LedgerFigures, LedgerResponse } from './types'
 
 const OPEN_KEY = 'securo.transactions.contextOpen'
 
-function readOpen(): boolean {
+/** Stored choice wins; otherwise open on wide screens and folded on a phone. */
+function readOpen(isMobile: boolean): boolean {
   try {
-    return localStorage.getItem(OPEN_KEY) === '1'
+    const stored = localStorage.getItem(OPEN_KEY)
+    if (stored !== null) return stored === '1'
   } catch {
-    return false
+    /* not remembered */
   }
+  return !isMobile
 }
 
 /**
- * Fork #118: the account selection, the sentence saying what it covers, and the collapsible financial context
- * above Transactions' List and Calendar. The figures are `GET /api/transactions/ledger` with no rows (limit 1):
- * the same server calculation as the Ledger mode, nothing is added up here. It asks only while the panel is open.
- * The page's visibility filters are not sent: balances never depend on them.
+ * Fork #118, #142: the account table and the results of the selection, beside the list on wide screens (stacked
+ * above it on a phone, folded by default). Figures are `GET /api/transactions/ledger` with no rows (limit 1), the
+ * same server calculation as the Ledger mode; nothing is added up here, the Total row is the response's closing
+ * figures. It asks only while open and never sends the page's visibility filters: balances do not depend on them.
  */
-export function TransactionsScopeBar({
+export function TransactionsContextPanel({
   scope,
   explicitIds,
   collectionIds,
@@ -39,7 +50,6 @@ export function TransactionsScopeBar({
   onScopeChange,
   selectable,
 }: {
-  /** The saved selection this mode uses; its selector is shown when `selectable`. */
   scope: AccountScope
   /** The page's own account filter (link or filter bar); it wins over the saved selection. */
   explicitIds: string[]
@@ -52,7 +62,8 @@ export function TransactionsScopeBar({
   selectable: boolean
 }) {
   const { t } = useTranslation()
-  const [open, setOpen] = useState(readOpen)
+  const isMobile = useIsMobile()
+  const [open, setOpen] = useState(() => readOpen(isMobile))
   useEffect(() => {
     try {
       localStorage.setItem(OPEN_KEY, open ? '1' : '0')
@@ -72,40 +83,188 @@ export function TransactionsScopeBar({
     queryFn: () => ledgerApi.get({ from: range.from, to: range.to, account_ids: ids.length ? ids : undefined, limit: 1 }),
     enabled: open && ready && !none,
   })
+  const Toggle = open ? PanelLeftClose : PanelLeftOpen
 
   return (
-    <div className="mb-3 grid gap-2" data-testid="transactions-scope-bar">
-      {selectable && (
-        <AccountScopeSelector scope={scope} variant="inline" balances={scopeBalances(query.data)} onChange={onScopeChange} />
-      )}
-      {selectable && <EffectiveScopeLine scope={scope} urlAccountCount={explicitIds.length} />}
-      {selectable && explicitIds.length === 0 && showsScopeEmpty(scope) && <AccountScopeEmpty scope={scope} className="py-3" />}
-      <section aria-label={t('fork.ledger.context.title')} data-testid="financial-context">
+    <aside
+      className={cn('mb-3 min-w-0 lg:sticky lg:top-4 lg:mb-0 lg:self-start', open && 'lg:w-72')}
+      data-testid="transactions-context-panel"
+      aria-label={t('fork.ledger.context.title')}
+    >
+      <section data-testid="financial-context">
         <button
           type="button"
-          className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+          className="flex w-full items-center gap-1.5 rounded-lg border bg-card px-3 py-2 text-xs font-medium text-muted-foreground hover:text-foreground"
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
           data-testid="financial-context-toggle"
         >
-          {open ? <ChevronDown className="size-3.5" aria-hidden /> : <ChevronRight className="size-3.5" aria-hidden />}
-          {t('fork.ledger.context.title')}
+          <Toggle className="size-3.5 shrink-0" aria-hidden />
+          <span className={cn('truncate', !open && 'lg:sr-only')}>{t('fork.ledger.context.title')}</span>
         </button>
-        {open && !none && (
-          <div className="mt-2">
-            {query.data ? (
-              <>
-                <LedgerSummary data={query.data} />
-                <p className="mt-1 text-[11px] text-muted-foreground">{t('fork.ledger.context.legend')}</p>
-              </>
-            ) : query.isError ? (
-              <p className="text-sm text-destructive" role="alert">{extractApiError(query.error, t('common.error'))}</p>
+        {open && (
+          <div className="mt-2 grid gap-3 rounded-xl border bg-card p-3 text-card-foreground">
+            {selectable ? (
+              <AccountScopeSelector
+                scope={scope}
+                variant="inline"
+                onChange={onScopeChange}
+                renderAccounts={(listed) => (
+                  <AccountsTable listed={listed} data={query.data} scope={scope} loading={query.isPending && !none && ready} />
+                )}
+              />
             ) : (
-              <Skeleton className="h-40 w-full rounded-xl" />
+              <AccountsTable listed={null} data={query.data} scope={scope} loading={query.isPending && !none && ready} />
             )}
+            {selectable && <EffectiveScopeLine scope={scope} urlAccountCount={explicitIds.length} />}
+            {selectable && explicitIds.length === 0 && showsScopeEmpty(scope) && <AccountScopeEmpty scope={scope} className="py-3" />}
+            {query.isError && <p className="text-sm text-destructive" role="alert">{extractApiError(query.error, t('common.error'))}</p>}
+            {query.data && <Results data={query.data} />}
+            <p className="text-[11px] text-muted-foreground">{t('fork.ledger.context.legend')}</p>
           </div>
         )}
       </section>
+    </aside>
+  )
+}
+
+function useMoney(currency: string) {
+  const locale = useDisplayLocale()
+  const { mask } = usePrivacyMode()
+  return (value: string | number, signed = true) => {
+    const n = Number(value)
+    const text = formatCurrency(signed ? n : Math.abs(n), currency, locale)
+    return mask(ltrAmount(signed && n > 0 ? `+${text}` : text))
+  }
+}
+
+/** Every open account once, ticked or not, with the confirmed and projected figures the server gave for the ticked ones. */
+function AccountsTable({
+  listed,
+  data,
+  scope,
+  loading,
+}: {
+  /** null = read-only (the Calendar's account comes from its filter). */
+  listed: Account[] | null
+  data: LedgerResponse | undefined
+  scope: AccountScope
+  loading: boolean
+}) {
+  const { t } = useTranslation()
+  const { data: all } = useQuery({ queryKey: ['accounts'], queryFn: () => accountsApi.list(), enabled: listed === null })
+  const rows = listed ?? sortAccountsByDisplayName((all ?? []).filter((a) => !a.is_closed))
+  const money = useMoney(data?.currency ?? 'USD')
+  const figures = new Map((data?.accounts ?? []).map((a) => [a.account_id, a]))
+  const selected = scope.accountIds ? new Set(scope.accountIds) : null
+  if (loading && !data) return <Skeleton className="h-32 w-full rounded-lg" />
+  return (
+    <table className="w-full text-xs" data-testid="context-accounts">
+      <thead>
+        <tr className="text-muted-foreground">
+          <th className="py-1 text-left font-normal"><span className="sr-only">{t('fork.ledger.summary.account')}</span></th>
+          <th className="py-1 text-right font-normal">{t('fork.ledger.summary.confirmed')}</th>
+          <th className="py-1 text-right font-normal">{t('fork.ledger.summary.projected')}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((account) => {
+          const checked = selected ? selected.has(account.id) : true
+          const row = figures.get(account.id)
+          return (
+            <tr key={account.id} className={cn(!checked && 'text-muted-foreground')} data-testid="context-account-row">
+              <td className="w-1/2 max-w-0 py-1 pr-2">
+                <label className={cn('flex min-w-0 items-center gap-1.5', listed && 'cursor-pointer')}>
+                  {listed && (
+                    <input
+                      type="checkbox"
+                      className="size-3.5 shrink-0 accent-primary"
+                      checked={checked}
+                      disabled={!scope.ready || !scope.canSave}
+                      onChange={() => scope.toggle(account.id)}
+                    />
+                  )}
+                  <AccountIcon account={account} size="xs" />
+                  <span className="truncate">{getAccountName(account)}</span>
+                </label>
+              </td>
+              <td className="py-1 text-right tabular-nums">{row ? money(row.confirmed) : ''}</td>
+              <td className="py-1 text-right tabular-nums">{row ? money(row.closing_projected) : ''}</td>
+            </tr>
+          )
+        })}
+      </tbody>
+      {data && (
+        <tfoot>
+          <tr className="border-t font-semibold" data-testid="context-total">
+            <td className="py-1.5">{t('fork.ledger.context.total')}</td>
+            <td className="py-1.5 text-right tabular-nums">{money(data.confirmed.closing)}</td>
+            <td className="py-1.5 text-right tabular-nums">{money(data.projected.closing)}</td>
+          </tr>
+        </tfoot>
+      )}
+    </table>
+  )
+}
+
+const RESULT_LINES: { key: keyof LedgerFigures; label: string; strong?: boolean; group?: 'income' | 'expense' }[] = [
+  { key: 'income', label: 'received', group: 'income' },
+  { key: 'transfers_in', label: 'transfersIn', group: 'income' },
+  { key: 'expense', label: 'paid', group: 'expense' },
+  { key: 'transfers_out', label: 'transfersOut', group: 'expense' },
+  { key: 'net', label: 'result', strong: true },
+]
+const DETAIL_LINES: { key: keyof LedgerFigures; label: string }[] = [
+  { key: 'opening', label: 'opening' },
+  { key: 'transfers_internal', label: 'internal' },
+  { key: 'other', label: 'other' },
+  { key: 'adjustment', label: 'adjustment' },
+  { key: 'closing', label: 'closing' },
+]
+
+/** Income, Expenses and Result of the period; opening, internal moves and the rest sit behind Details. */
+function Results({ data }: { data: LedgerResponse }) {
+  const { t } = useTranslation()
+  const [details, setDetails] = useState(false)
+  const money = useMoney(data.currency)
+  const line = (key: keyof LedgerFigures, label: string, strong?: boolean, signed = false) => (
+    <tr key={key} className={cn(strong && 'border-t font-semibold')} data-testid={`ledger-figure-${key}`}>
+      <td className={cn('py-1 pr-2', !strong && 'ps-3')}>{t(`fork.ledger.context.${label}`)}</td>
+      <td className="py-1 text-right tabular-nums">{money(data.confirmed[key], signed || key === 'net')}</td>
+      <td className="py-1 text-right tabular-nums">{money(data.projected[key], signed || key === 'net')}</td>
+    </tr>
+  )
+  const detailVisible = DETAIL_LINES.filter(
+    (l) => ['opening', 'closing'].includes(l.key) || Number(data.confirmed[l.key]) !== 0 || Number(data.projected[l.key]) !== 0,
+  )
+  return (
+    <div data-testid="context-results">
+      <table className="w-full text-xs">
+        <thead>
+          <tr className="text-muted-foreground">
+            <th className="py-1 text-left font-normal">{t('fork.ledger.context.results')}</th>
+            <th className="py-1 text-right font-normal">{t('fork.ledger.summary.confirmed')}</th>
+            <th className="py-1 text-right font-normal">{t('fork.ledger.summary.projected')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td colSpan={3} className="pt-1 font-medium">{t('fork.ledger.context.income')}</td></tr>
+          {RESULT_LINES.filter((l) => l.group === 'income').map((l) => line(l.key, l.label))}
+          <tr><td colSpan={3} className="pt-1 font-medium">{t('fork.ledger.context.expenses')}</td></tr>
+          {RESULT_LINES.filter((l) => l.group === 'expense').map((l) => line(l.key, l.label))}
+          {line('net', 'result', true)}
+          {details && detailVisible.map((l) => line(l.key, l.label, false, true))}
+        </tbody>
+      </table>
+      <button
+        type="button"
+        className="mt-1 text-xs font-medium text-primary hover:underline"
+        aria-expanded={details}
+        onClick={() => setDetails((v) => !v)}
+        data-testid="context-details-toggle"
+      >
+        {t(details ? 'fork.ledger.context.hideDetails' : 'fork.ledger.context.details')}
+      </button>
     </div>
   )
 }

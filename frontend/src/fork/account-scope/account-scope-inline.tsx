@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { RotateCcw } from 'lucide-react'
 
@@ -24,11 +25,14 @@ export function InlineScope({
   listed,
   balances,
   className,
+  renderAccounts,
 }: {
   scope: AccountScope
   listed: Account[]
   balances?: Record<string, ScopeBalance>
   className?: string
+  /** Fork #142: draws the accounts itself (a table) in place of the chips; shortcuts and Collections stay. */
+  renderAccounts?: (listed: Account[]) => ReactNode
 }) {
   const { t } = useTranslation()
   const locale = useDisplayLocale()
@@ -69,7 +73,7 @@ export function InlineScope({
           </Button>
         )}
       </div>
-      <ul aria-label={t('fork.accountScope.accounts')} className="flex flex-wrap gap-1.5">
+      {renderAccounts ? renderAccounts(listed) : <ul aria-label={t('fork.accountScope.accounts')} className="flex flex-wrap gap-1.5">
         {listed.map((account) => {
           const balance = balances?.[account.id]
           const checked = selected ? selected.has(account.id) : true
@@ -106,7 +110,7 @@ export function InlineScope({
           )
         })}
         {listed.length === 0 && <li className="text-xs text-muted-foreground">{t('fork.accountScope.noAccounts')}</li>}
-      </ul>
+      </ul>}
     </div>
   )
 }
