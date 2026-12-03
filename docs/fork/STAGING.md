@@ -4,13 +4,13 @@ The production candidate passes every check below on Coolify staging before Math
 data only: the two workspaces `fork/stack/staging_seed.py` creates. Coolify steps come from `DEPLOY.md`; production
 is never touched from here, and nothing in this file deploys it.
 
-Candidate: `v0.23.0-custom.3` (record: `releases/v0.23.0-custom.3.md`, which names the source commit; heads `135`
-and `f007`). The figures below were taken on 2026-12-03 on the local stack built from `main` at `ba99bb3f` (the
-seed, then every check through the REST API and MCP), and the upgrade on the rehearsal from the published
-`v0.23.0-custom.2` images (`fork/deploy/rehearse.sh`, `DEPLOY.md` > Rehearsal).
+Candidate: `v0.23.0-custom.4` (record: `releases/v0.23.0-custom.4.md`, which names the source commit; heads `135`
+and `f010`). The figures of checks 3 to 21 were taken on 2026-12-03 on the local stack built from `main` at
+`ba99bb3f` (the seed, then every check through the REST API and MCP) and do not change in `.4`. Checks 22 to 28 are
+written by behavior: the seed gives their records, and each says what to read in the running app.
 
-Production's start: `v0.23.0-custom.2`, database rows `135` and `f004`. Checks 16 and 17 are written for that
-start. The full read-only production check (`DEPLOY.md`, Coolify) must still confirm the rows `135` and `f004` and
+Production's start: `v0.23.0-custom.3`, database rows `135` and `f007`. Checks 16 and 17 are written for that
+start. The full read-only production check (`DEPLOY.md`, Coolify) must still confirm the rows `135` and `f007` and
 a user count above 0 before the production deploy; any other result there stops the deploy and comes back here.
 
 ## How the figures work
@@ -50,7 +50,7 @@ The seed prints the counts and the attachment's SHA-256:
 
 ## 0. Staging Service and the seed
 
-1. Staging Service as in `DEPLOY.md` > Staging, with `SECURO_CUSTOM_TAG=v0.23.0-custom.3`. Deploy.
+1. Staging Service as in `DEPLOY.md` > Staging, with `SECURO_CUSTOM_TAG=v0.23.0-custom.4`. Deploy.
 2. Open the staging address: the setup screen asks for the first account. Use a synthetic one:
    `staging@example.com`, a password of your own (never a real one of yours), currency USD, language English.
    Leave two-factor sign-in off for this account: the seed cannot answer it.
@@ -81,7 +81,7 @@ Staging from step 0 is a fresh install: new volumes, migrate on an empty databas
    docker exec "$(c db)" psql -U postgres -d securo -Atc 'select version_num from alembic_version order by 1'
    ```
 
-   Expected: two rows, `135` and `f007` (the candidate's heads; the release record confirms them).
+   Expected: two rows, `135` and `f010` (the candidate's heads; the release record confirms them).
 3. The sidebar shows the candidate version. Signing out and in again works.
 
 ## 2. Every backend service on the same image
@@ -98,7 +98,7 @@ done
 ```
 
 Expected: the five services show one `id=`; their digest is the backend digest in the release record
-(`releases/v0.23.0-custom.3.md`); `version=v0.23.0-custom.3`. `frontend` shows the frontend digest of the record.
+(`releases/v0.23.0-custom.4.md`); `version=v0.23.0-custom.4`. `frontend` shows the frontend digest of the record.
 No automatic deploy: the staging Service's Webhooks / auto deploy stay off, and production is not deployed by any
 step here.
 
@@ -288,8 +288,8 @@ On the staging server, the `DEPLOY.md` Backups block with `U=<staging service uu
    Staging Checking.
 2. `DEPLOY.md` > Rollback B, parts 1 to 3, with the same `U` and `F`; each prints its `PART n OK`. Then Redeploy
    the same tag (Rollback B's "previous images" are the same images here).
-3. Expected: the marker is gone; every figure of checks 4 to 14 and 18 to 21 reads as it did at the backup; the
-   receipt's SHA-256 unchanged; the alembic rows `135` and `f007`.
+3. Expected: the marker is gone; every figure of checks 4 to 14 and 18 to 28 reads as it did at the backup; the
+   receipt's SHA-256 unchanged; the alembic rows `135` and `f010`.
 4. Drop the side database afterwards. A wrong `U` here could reach production's `securo_before_rollback` (it
    exists there after a production Rollback B, kept until that rollback is settled), so the block first checks
    that the live database is staging's, the one holding the `Synthetic Staging` workspace:
@@ -305,13 +305,13 @@ On the staging server, the `DEPLOY.md` Backups block with `U=<staging service uu
 
 ## 16. Upgrade from the release production runs
 
-Start: `v0.23.0-custom.2`, database rows `135` and `f004`, as production (rehearsed locally with
+Start: `v0.23.0-custom.3`, database rows `135` and `f007`, as production (rehearsed locally with
 `fork/deploy/rehearse.sh`, `DEPLOY.md` > Rehearsal).
 
 1. A second staging Service (or the first after deleting its volumes): `DEPLOY.md` > Staging with
-   `SECURO_CUSTOM_TAG=v0.23.0-custom.2`, new secrets, nothing copied from production. Deploy. Setup screen:
+   `SECURO_CUSTOM_TAG=v0.23.0-custom.3`, new secrets, nothing copied from production. Deploy. Setup screen:
    `staging@example.com` as in check 0.
-2. Seed on custom.2, both phases (it has every route the seed uses, so the fork's data crosses the upgrade too):
+2. Seed on custom.3, both phases (it has every route the seed uses, so the fork's data crosses the upgrade too):
 
    ```bash
    python3 fork/stack/staging_seed.py --base-url https://<staging domain> --email staging@example.com --phase base
@@ -321,27 +321,26 @@ Start: `v0.23.0-custom.2`, database rows `135` and `f004`, as production (rehear
    Expected: as check 0, but `recurring schedules: 6` from the first run and `recurring schedules: 2` from the
    second.
 3. Note in `Synthetic Staging`: Net worth $20,400.00; dashboard for `M+1`: income 4,000.00, expenses 1,690.00,
-   projected balance 22,710.00 (custom.2 does not count overdue occurrences); Recurring > Overdue lists the two
-   Staging Utility occurrences.
+   projected balance 22,550.00; Recurring > Overdue lists the two Staging Utility occurrences. Open Accounts: no
+   account has an icon or color yet.
 4. Switch the Service to the candidate as production will be: `DEPLOY.md` > Production deploy, steps 4 and 5 (the
-   compose already names the fork's images; only `SECURO_CUSTOM_TAG=v0.23.0-custom.3` changes). `migrate` logs
-   three `Running upgrade` lines, `f004 -> f005`, `f005 -> f006` and `f006 -> f007`, and exits 0.
-5. Expected: Net worth, income and expenses unchanged; projected balance for `M+1` 22,550.00, 160.00 lower: the two
-   overdue Staging Utility occurrences now count tomorrow (check 18). Alembic rows `135` and `f007`. The way back to
-   custom.2 is `DEPLOY.md` > Rollback A (`alembic downgrade fork@f004`, then the custom.2 images; keeps data
-   entered since) or Rollback B (the dump).
-6. Then checks 4 to 15 and 18 to 21 read as written.
+   compose already names the fork's images; only `SECURO_CUSTOM_TAG=v0.23.0-custom.4` changes). `migrate` logs
+   three `Running upgrade` lines, `f007 -> f008`, `f008 -> f009` and `f009 -> f010`, and exits 0.
+5. Expected: every figure of step 3 unchanged (no projection rule changed in `.4`); Accounts look as before;
+   alembic rows `135` and `f010`. The way back to custom.3 is `DEPLOY.md` > Rollback A (`alembic downgrade
+   fork@f007`, then the custom.3 images; keeps data entered since) or Rollback B (the dump).
+6. Then checks 4 to 15 and 18 to 28 read as written.
 
 ## 17. An existing database copy
 
-Start: `v0.23.0-custom.2`, database rows `135` and `f004`, database name `securo` (the production check confirms
+Start: `v0.23.0-custom.3`, database rows `135` and `f007`, database name `securo` (the production check confirms
 the rows and the name before this runs; if `securo` does not exist there, use the `POSTGRES_DB` name it reports).
 
 This runs the real upgrade on a copy of production's database, on staging. The copy holds Matheus's real data: it
 stays on his server, the staging Service gets no public domain while it holds it, and it is deleted the same day.
 
 1. The production backup (`DEPLOY.md` > Backups, read-only for production) gives `$F.dump`.
-2. A staging Service on `v0.23.0-custom.2` as in check 16 step 1, no domain. Deploy, and do not open its setup
+2. A staging Service on `v0.23.0-custom.3` as in check 16 step 1, no domain. Deploy, and do not open its setup
    screen: its database must stay without users until the copy replaces it. Then, in `~/securo-backups` on the
    server, this block stops everything but `db` and `redis` and restores the dump into it. It first refuses any
    database that has users, so a production UUID pasted by mistake drops nothing:
@@ -380,9 +379,9 @@ stays on his server, the staging Service gets no public domain while it holds it
    ```
 
 4. Switch to the candidate as check 16 step 4. `migrate` exits 0 with the three lines check 16 step 4 lists
-   (`f004` to `f007`).
-5. Expected: before the upgrade the rows are `135` and `f004`; after it, step 3 prints the same counts and the
-   same two hashes and the rows `135` and `f007`. A failure here is what production's Rollback A or B would have
+   (`f007` to `f010`).
+5. Expected: before the upgrade the rows are `135` and `f007`; after it, step 3 prints the same counts and the
+   same two hashes and the rows `135` and `f010`. A failure here is what production's Rollback A or B would have
    to undo.
 6. Delete the copy Service with its volumes (Coolify > the Service > Delete, volumes ticked). Nothing else of it
    is kept.
@@ -478,6 +477,106 @@ on Staging Checking, Generate automatically off:
    3 x 120.00, the licence in `M+1`, `M+3` and `M+5`).
 5. The provision is never a row: the ledger's menu on it offers only Change from here and End.
 6. Delete both schedules. Cash Flow back to 38,350.00.
+
+## 22. Global create button and the transaction dialog
+
+Workspace `Synthetic Staging`, any page (Dashboard, Accounts, Reports, Transactions).
+
+1. A round button sits at the bottom end of every page, with an arrow beside it. Click the main part: the quick-add
+   dialog opens as an expense. Escape closes it without asking when nothing was typed.
+2. Arrow > Income: the same dialog on the Income tab. Arrow > Transfer: the Transfer tab. The command palette's
+   "New transaction" and the sidebar "+" open the same dialog.
+3. Expense: amount 4.50, description `Staging coffee`, account Staging Checking. The currency follows the account
+   (USD). In `Synthetic Staging Live`, choosing Live Euro switches it to EUR.
+4. More: payee, notes, tags, splits, accounting options and one Repeat control (Once, Every N periods,
+   Installments) are inside it. Footer: the posted or pending switch (a date after today starts pending), the
+   paperclip for attachments, "Save and create another" (the dialog stays, empty).
+5. Type something, press Escape: a confirmation asks before the data is lost.
+6. Save: Staging Checking falls by 4.50 (8,695.50). Delete the row afterwards (8,700.00).
+
+## 23. Inline account selection and the Transactions context panel
+
+Workspace `Synthetic Staging`. Transactions > List.
+
+1. The accounts of this view show as checkboxes with All, Available and None, each with its confirmed and projected
+   balance; unticked accounts stay listed. One sentence says what the view covers and why.
+2. Untick Staging Card: the sentence and the panel change, no other screen's selection does (Dashboard widgets and
+   the Collections keep their own).
+3. Open the context panel above the list: opening, income, expenses, transfers from and to outside the selection,
+   net and closing balance. Filters (search, category) never change these figures.
+4. Switch to Calendar, then to Ledger and back to List; leave the page and return: the last mode is remembered. A
+   link with `view=` in it wins over the remembered one.
+5. Reports > Cash Flow shows the same inline selector; ticking fewer accounts changes the figures.
+
+## 24. Account icon and color
+
+Workspace `Synthetic Staging`. Needs `f008`.
+
+1. Accounts > edit Staging Savings > pick an icon and one of the eight colors > Save. The account shows the tile
+   on the Accounts page, the sidebar, the account selector and the ledger rows; its balance is unchanged
+   (10,000.00).
+2. Edit it again > "Use the default": the type icon is back and both fields are empty.
+3. MCP: `list_accounts` returns the icon and color; `propose_set_account_appearance` previews first, writes
+   nothing, and applies only after confirmation. A color outside the eight is refused.
+4. A bank-connected account (none in the seed) keeps its logo over any own look.
+
+## 25. Installments: settle, early payoff, stopped payment
+
+Workspace `Synthetic Staging`, with the Staging Laptop purchase (6 parcels of 100.00, pending). Needs `f009`. Run
+after check 10 or use a copy of the data; this check changes the parcels.
+
+1. Recognize the purchase if it is not yet (one confirmation), with the purchase total 600.00 given by you. Pay
+   `1/6` and `2/6` (mark them paid).
+2. Settle early: pay off the rest as one payment, for example 150.00 posted. Expected: the purchase reads settled
+   with its date; the pending parcels are flagged as stale and nothing is cancelled until you confirm the list; the
+   posted rows are untouched.
+3. Confirm the stale parcels: they are cancelled and leave the projection (Dashboard to-pay for the months they
+   were in goes down by the 100.00 of each). The forecast `explain` lists the purchase under stopped commitments.
+4. A larger payment than the regular amount never changes the total by itself; the app only suggests a total.
+5. Stop a detected payment: Recurring > detected patterns > stop (or MCP `propose_stop_detected_payment`). It no
+   longer appears as a suggestion; no screen lists the stopped ones yet.
+6. MCP `propose_settle_installments` previews first and writes nothing before confirmation.
+
+## 26. Provision group scope
+
+Workspace `Synthetic Staging`, after check 21 steps 1 to 3 (the Staging Groceries allowance). Needs `f010`.
+
+1. Edit the allowance: switch on "include the whole group" (the Groceries category group). With no group set, it
+   falls back to the exact category and nothing changes.
+2. Put a posted expense in a child category of Groceries in `M+1` (a category created for this check, parent
+   Groceries): To pay for `M+1` shows less left on the allowance by that amount. Before, with the switch off,
+   only Groceries itself reduced it.
+3. Switch it off again: the remainder returns to the exact-category figure. Delete the extra row and category.
+
+## 27. Dashboard widget modes and the saved layout
+
+Workspace `Synthetic Staging`, Dashboard.
+
+1. Month results has Table, Summary and Chart modes; By category has side, bars and donut, confirmed or projected;
+   To pay has To pay, To receive or Both and a window of Month or Next 30 days. Switch each; reload: the mode is
+   kept. The Month result, Spending breakdown and Upcoming widgets no longer exist separately.
+2. A dashboard saved before the release (check 16's start) loads with the merged widgets in the same places, with
+   no duplicates, and nothing is written until you change something. The account selection of each widget stays.
+3. The first mode change on a never-customized dashboard saves the arrangement as custom, like moving a widget.
+4. At phone width (375 px) no widget overflows sideways.
+
+## 28. Categories: unused, merge, imported tags, MCP
+
+Workspace `Synthetic Staging`. Categories page. Create two categories for this check, `Staging Old` and
+`Staging New`, and one expense in `Staging Old` with the notes `Tags (Meu Dinheiro): ["name one"]`.
+
+1. The Unused toggle lists categories with no transaction, schedule, budget or rule: a category you add and leave
+   empty shows, `Staging Old` (it has the expense) does not.
+2. Merge `Staging Old` into `Staging New`: the preview says what moves (the expense, any provision, forecast
+   exclusion). Choose hide (the default) and confirm: the expense now has `Staging New`; `Staging Old` is hidden
+   and can be shown again from its row.
+3. A provision (check 21's allowance) cannot be merged into a transfer or ignored category, and a category a
+   provision counts cannot be made one: both refuse with a message.
+4. Normalize tags: the preview lists the expense; apply: its notes keep the original line and gain `#name-one`.
+   Run it again: nothing left to do.
+5. MCP: `list_category_usage`, `propose_merge_categories` (preview writes nothing), `list_tags`,
+   `propose_migrate_imported_tags` (preview; `apply=true` only with a write token).
+6. Delete both categories and the expense afterwards.
 
 ## After the checks
 

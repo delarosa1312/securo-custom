@@ -153,6 +153,13 @@ ending already counted those rows; `.3` shows them apart). Rollback A (`downgrad
 Rollback B (restore the pre-deploy dump, then `.2`): every table, REST figure and the attachment equal to `.2`.
 The read-only list in Rollback A ran on the `.3` schema. Log: the release pull request.
 
+The `v0.23.0-custom.4` record (upgrade from `v0.23.0-custom.3`; heads `135` and `f010`): `migrate` logs three
+`Running upgrade` lines, `f007 -> f008` (account icon and color), `f008 -> f009` (installment settlement:
+`settled_at` and `known_total` on `recognized_installment_series`, the table `suppressed_detected_patterns`) and
+`f009 -> f010` (`provision_include_group` on `recurring_transactions`). All additive and nullable, no data
+rewritten, none commits on its own. Rollback A: `alembic downgrade fork@f007`, then the `v0.23.0-custom.3` images.
+Rollback B: the pre-deploy dump. The rehearsal of this release is recorded in its release pull request, not here.
+
 ## Coolify
 
 Production today (Matheus, 2026-11-26): a Coolify Service with a pasted compose ("Edit Compose File"), on Coolify's
@@ -205,6 +212,7 @@ How to read it:
 | --- | --- | --- |
 | one row `131`, every backend service `version=0.22.0`, same `id=` | stock v0.22.0, as the first custom release expects | go on with the steps below |
 | the rows are the heads of the custom release every backend service runs (`version=v0.22.0-custom.4` and `f004`; a `v0.23.0` release: `135` and its fork head) | production on that custom release | go on with the next release's upgrade |
+| rows `135` and `f007`, every backend service `version=v0.23.0-custom.3`, same `id=` | production on `v0.23.0-custom.3` | go on with the `v0.23.0-custom.4` upgrade (`migrate` runs `f007 -> f008 -> f009 -> f010`) |
 | one row `135`, `version=0.23.0` | stock v0.23.0 | wait for a `v0.23.0-custom.<n>` release; a `v0.22.0` custom image refuses this database (`Can't locate revision identified by '135'`, rehearsed) |
 | the row is the head of `version=`, but neither of the above | another stock version | stop and ask: no custom release has that base |
 | the row does not match `version=` (for example `135` with `0.22.0` images) | the database was migrated by a newer image than the one running now | stop and ask; do not deploy anything |
@@ -333,7 +341,7 @@ How a run behaves (rehearsed in #40 on synthetic data, released images): `backen
 `transaction_per_migration`, so `alembic upgrade heads` is one transaction for the whole run, upstream's line and
 ours together. A failure anywhere rolls all of it back. A migration that commits on its own (`autocommit_block`,
 `CREATE INDEX CONCURRENTLY`) is the one exception: everything before it stays. No upstream migration up to
-v0.23.0 and no fork migration up to `f007` does that; a release record says so if one ever does. A failed or
+v0.23.0 and no fork migration up to `f010` does that; a release record says so if one ever does. A failed or
 stopped `migrate` still leaves the app down: Compose replaced the containers when the deploy started, and the new
 ones wait for `migrate`.
 
@@ -416,6 +424,36 @@ and frequency, from the switched-off schedule's next date: a debit on the source
 destination, both in a category with "Treat as transfer" switched on (Categories, edit), so stock's reports
 count them neither as spending nor as income. The two rows stock writes each month are not linked as one
 transfer; balances stay right. Or enter each month's transfer by hand as a transfer, which links the pair.
+
+Back to an earlier custom release (from `v0.23.0-custom.4` to `.3`: `alembic downgrade fork@f007`; from
+`v0.23.0-custom.3` to `.2`: `alembic downgrade fork@f004`), what goes with `f008` to `f010`:
+
+- `f010`, the provision group scope: a provision with "include the group" on counts the exact category only again,
+  so its projected remainder grows by what the group's other categories spent.
+- `f009`, installment settlement: a settled purchase loses its settled state and known total, so parcels the
+  previous release infers for it may return; every stopped detected payment (suppressed pattern) comes back as a
+  suggestion.
+- `f008`, account icon and color: dropped, cosmetic; accounts show the type default again.
+
+Before step 1, with `v0.23.0-custom.4` still running, list them (read-only):
+
+```bash
+docker exec "$(s db)" psql -U postgres -d securo -Atc "
+select 'group provision', r.description, r.frequency::text from recurring_transactions r
+  where r.is_provision and r.provision_include_group and r.deleted_at is null
+union all select 'settled purchase', count(*)::text, '' from recognized_installment_series
+  where settled_at is not null
+union all select 'stopped payment', p.normalized_key, p.direction from suppressed_detected_patterns p
+union all select 'account look', a.name, coalesce(a.icon, '') || ' ' || coalesce(a.color, '') from accounts a
+  where a.icon is not null or a.color is not null
+order by 1, 2"
+```
+
+In the app first: for each `group provision`, note its amount and category group; after the return, adjust the
+amount for what its group would have counted, or pause it. For each `settled purchase`, note it: after the return,
+cancel the parcels the previous release infers (Transactions, the purchase, delete the pending ones). For each
+`stopped payment`, dismiss the suggestion again after the return. `account look` needs nothing. Nothing listed:
+nothing to do.
 
 Back to an earlier custom release (from `v0.23.0-custom.3` to `.2`: `alembic downgrade fork@f004`), what goes
 with `f005` to `f007`:
