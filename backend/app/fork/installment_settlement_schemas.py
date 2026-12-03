@@ -9,7 +9,12 @@ from pydantic import BaseModel, Field
 
 class SettleRequest(BaseModel):
     # The purchase total the user gave; the remaining is that total less the payments recorded.
-    purchase_total: Optional[Decimal] = Field(default=None, ge=0)
+    purchase_total: Optional[Decimal] = Field(default=None, gt=0)
+
+
+class UnsettleRequest(BaseModel):
+    # Also forget the purchase total given: without it the forecast no longer treats the purchase as paid up.
+    clear_total: bool = False
 
 
 class CancelStaleRequest(BaseModel):

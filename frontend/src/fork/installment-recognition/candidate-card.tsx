@@ -179,7 +179,7 @@ export function CandidateCard({
               autoFocus
               onClick={() => onApply({
                 ids: combining.apply_body.transaction_ids, total: combining.estimated_total, combine: true,
-                crossAccount: Boolean(combining.cross_account), purchaseTotal: purchaseTotal || undefined,
+                crossAccount: Boolean(combining.cross_account), purchaseTotal: Number(purchaseTotal) > 0 ? purchaseTotal : undefined,
               })}
               disabled={busy}
             >
@@ -204,7 +204,7 @@ export function CandidateCard({
             <Button
               size="sm"
               autoFocus
-              onClick={() => onApply({ ids, total: c.estimated_total, combine: false, purchaseTotal: purchaseTotal || undefined })}
+              onClick={() => onApply({ ids, total: c.estimated_total, combine: false, purchaseTotal: Number(purchaseTotal) > 0 ? purchaseTotal : undefined })}
               disabled={busy}
             >
               {t(`${KEY}.confirmApply`)}

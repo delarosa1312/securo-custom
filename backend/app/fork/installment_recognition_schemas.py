@@ -20,7 +20,7 @@ class ApplyRecognition(BaseModel):
     # #121: the rows may be paid from different accounts (each keeps its own); only with `combine`.
     cross_account: bool = False
     # #121: the purchase total the user gave; the remaining is measured against it.
-    purchase_total: Optional[Decimal] = Field(default=None, ge=0)
+    purchase_total: Optional[Decimal] = Field(default=None, gt=0)
 
 
 class RecognizedParcelRead(BaseModel):

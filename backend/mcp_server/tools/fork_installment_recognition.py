@@ -46,7 +46,7 @@ _ID = {"type": "string", "format": "uuid"}
             "estimated_total": {"type": "number"},
             "combine": {"type": "boolean"},
             "cross_account": {"type": "boolean"},
-            "purchase_total": {"type": "number", "minimum": 0},
+            "purchase_total": {"type": "number", "exclusiveMinimum": 0},
             "undo_series_id": _ID,
             "apply": _APPLY_FIELD,
         },
@@ -68,6 +68,8 @@ async def propose_recognize_installments(
     apply: bool = False,
 ) -> dict[str, Any]:
     ws_id = await resolve_workspace_id(session, ctx)
+    if purchase_total is not None and purchase_total <= 0:
+        return {"error": "The purchase total must be above zero", "error_code": "invalid"}
     total = None if purchase_total is None else Decimal(str(purchase_total)).quantize(Decimal("0.01"))
     found = _plain(await recognition.preview(session, ws_id))
     if transaction_ids is not None and undo_series_id is not None:

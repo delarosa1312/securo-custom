@@ -293,3 +293,49 @@ async def test_mcp_settle_and_stop_preview_then_apply(session, test_user, test_w
     assert applied["suppressed"] is True
     assert (await stop(session=session, ctx=external))["stopped"][0]["normalized_key"] == "synthetic gym"
     assert RecognizedInstallmentSeries is not None
+
+
+@pytest.mark.asyncio
+async def test_the_next_statement_of_a_cross_account_purchase_joins_its_series(session, test_user, test_workspace):
+    ws_id = test_workspace.id
+    first = await card(session, test_user, test_workspace)
+    second = await card(session, test_user, test_workspace, "Synthetic Other Card")
+    for n, acc in ((1, first), (2, first), (3, second)):
+        await imported(session, test_user, test_workspace, acc, f"{STORE} PARC {n:02d}/6", "40.00", _month(date(2025, 3, 8), n - 1))
+    await session.commit()
+    found = (await recognition.preview(session, ws_id))["candidates"]
+    cross = next(o for c in found for o in c["combine_with"] if o["cross_account"])
+    done = await recognition.apply(session, ws_id, [uuid.UUID(i) for i in cross["apply_body"]["transaction_ids"]],
+                                   cross["estimated_total"], combine=True, cross_account=True)
+    await imported(session, test_user, test_workspace, second, f"{STORE} PARC 04/6", "40.00", _month(date(2025, 3, 8), 3))
+    await session.commit()
+    (next_one,) = (await recognition.preview(session, ws_id))["candidates"]
+    assert next_one["extends_series_id"] == done["series_id"]
+
+
+@pytest.mark.asyncio
+async def test_a_zero_total_is_refused_and_a_total_can_be_cleared(session, test_user, test_workspace):
+    ws_id = test_workspace.id
+    acc = await card(session, test_user, test_workspace)
+    _, series = await _recognized(session, test_user, test_workspace, acc, ["posted", "posted", "pending", "pending"])
+    with pytest.raises(settlement.SettlementRefused):
+        await settlement.settle(session, ws_id, series, D("0"))
+    await settlement.settle(session, ws_id, series, D("100.00"))
+    assert (await settlement.unsettle(session, ws_id, series))["reason"] == "paid_to_total"  # the total still holds
+    cleared = await settlement.unsettle(session, ws_id, series, clear_total=True)
+    assert (cleared["reason"], cleared["known_total"]) == (None, None)
+
+
+@pytest.mark.asyncio
+async def test_remaining_parcels_round_up_and_an_mcp_combine_applies_the_figure_it_previewed(session, test_user, test_workspace):
+    acc = await card(session, test_user, test_workspace)
+    rows = await _purchase(session, test_user, test_workspace, acc, ["100.00", "100.00", "350.00"], 10)
+    row_ids = [r.id for r in rows]
+    ws_id = test_workspace.id
+    found = (await recognition.preview(session, ws_id))["candidates"]
+    offer = next(c for c in found if c["parcel_amount"] == D("100.00"))["combine_with"][0]
+    shown = await recognition.combination(session, ws_id, row_ids, purchase_total=D("1000.00"))
+    assert (shown["remaining_amount"], shown["remaining_count"]) == (D("450.00"), 5)  # 4.5 parcels left: 5
+    # The figure the MCP preview showed (with the total) is accepted, as is the list's (without it).
+    done = await recognition.apply(session, ws_id, row_ids, shown["estimated_total"], combine=True, purchase_total=D("1000.00"))
+    assert done["remaining_count"] == 5 and offer["estimated_total"] != shown["estimated_total"]

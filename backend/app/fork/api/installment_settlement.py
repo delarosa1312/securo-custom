@@ -18,6 +18,7 @@ from app.fork.installment_settlement_schemas import (
     SettlementRead,
     SuppressedRead,
     SuppressRequest,
+    UnsettleRequest,
 )
 
 router = APIRouter(prefix="/api/installments", tags=["transactions"])
@@ -56,11 +57,12 @@ async def settle(
 @router.post("/recognition/{series_id}/unsettle", response_model=SettlementRead)
 async def unsettle(
     series_id: uuid.UUID,
+    data: UnsettleRequest | None = None,
     ctx: WorkspaceContext = Depends(current_writable_workspace),
     session: AsyncSession = Depends(get_async_session),
 ):
     try:
-        return await settlement.unsettle(session, ctx.workspace.id, series_id)
+        return await settlement.unsettle(session, ctx.workspace.id, series_id, bool(data and data.clear_total))
     except settlement.SettlementRefused as exc:
         raise _http(exc)
 

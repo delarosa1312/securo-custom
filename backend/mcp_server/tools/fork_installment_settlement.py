@@ -32,7 +32,7 @@ def _refused(exc: settlement.SettlementRefused, **extra: Any) -> dict[str, Any]:
         "each with its stale pending parcels (pending, dated after today, not marked paid). With series_id and no "
         "action it previews that purchase. action=settle marks it paid off (optional purchase_total, the total the "
         "user gave: the remaining is that total less the payments recorded, so 160 with payments 40, 40 and 80 leaves "
-        "0) and the forecast then projects no more parcels of it; action=unsettle reverts that; action=cancel_stale "
+        "0) and the forecast then projects no more parcels of it; action=unsettle reverts that (clear_total=true also forgets the total given); action=cancel_stale "
         "deletes exactly the stale pending parcels in transaction_ids (the preview's cancel_body) and never a posted "
         "one. A parcel marker alone never settles or cancels anything. Only the recognition record changes on settle."
     ),
@@ -41,7 +41,8 @@ def _refused(exc: settlement.SettlementRefused, **extra: Any) -> dict[str, Any]:
         "properties": {
             "series_id": _ID,
             "action": {"type": "string", "enum": ["settle", "unsettle", "cancel_stale"]},
-            "purchase_total": {"type": "number", "minimum": 0},
+            "purchase_total": {"type": "number", "exclusiveMinimum": 0},
+            "clear_total": {"type": "boolean"},
             "transaction_ids": {"type": "array", "items": _ID, "minItems": 1},
             "apply": _APPLY_FIELD,
         },
@@ -57,6 +58,7 @@ async def propose_settle_installments(
     series_id: str | None = None,
     action: str | None = None,
     purchase_total: float | None = None,
+    clear_total: bool = False,
     transaction_ids: list[str] | None = None,
     apply: bool = False,
 ) -> dict[str, Any]:
@@ -74,12 +76,14 @@ async def propose_settle_installments(
         return {"series": view}
     if not _can_apply(ctx, apply is True):
         return {"preview": view, "action": action}
+    if purchase_total is not None and purchase_total <= 0:
+        return {"preview": view, "error": "The purchase total must be above zero", "error_code": "invalid"}
     total = None if purchase_total is None else Decimal(str(purchase_total)).quantize(Decimal("0.01"))
     try:
         if action == "settle":
             return _plain(await settlement.settle(session, ws_id, sid, total))
         if action == "unsettle":
-            return _plain(await settlement.unsettle(session, ws_id, sid))
+            return _plain(await settlement.unsettle(session, ws_id, sid, clear_total))
         ids = [_uuid(value) for value in transaction_ids or []]
         if not ids or None in ids:
             return {"preview": view, "error": settlement.NOT_STALE, "error_code": "changed"}

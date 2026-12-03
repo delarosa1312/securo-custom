@@ -1276,7 +1276,7 @@ async def propose_create_recurring_transaction(
         },
         "apply_endpoint": "POST /api/recurring-transactions",
         **await provision_preview(session, ws_id, SimpleNamespace(  # fork #99
-            id=None, is_provision=bool(is_provision), category_id=cat.id if cat else None,
+            id=None, is_provision=bool(is_provision), provision_include_group=provision_include_group, category_id=cat.id if cat else None,
             amount=Decimal(str(amount)), currency=resolved_currency, frequency=frequency, interval=int(interval),
             day_of_month=int(day_of_month) if day_of_month else None, start_date=target_start,
             end_date=target_end, weekend_adjustment=weekend_adjustment,
@@ -1433,6 +1433,7 @@ async def propose_update_recurring_transaction(
         return {"error": refused}
     after = SimpleNamespace(  # fork #99: the schedule as the changes leave it
         id=rt.id, is_provision=changes.get("is_provision", rt.is_provision),
+        provision_include_group=changes.get("provision_include_group", rt.provision_include_group),  # fork #121
         category_id=parse_uuid(changes["category_id"]) if "category_id" in changes else rt.category_id,
         amount=Decimal(str(changes.get("amount", rt.amount))), currency=rt.currency,
         frequency=changes.get("frequency", rt.frequency),

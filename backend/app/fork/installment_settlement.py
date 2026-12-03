@@ -18,6 +18,7 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.app_clock import app_today
@@ -118,6 +119,8 @@ async def settle(
     session: AsyncSession, workspace_id: uuid.UUID, series_id: uuid.UUID, purchase_total: Decimal | None = None
 ) -> dict[str, Any]:
     """Mark the series settled (and store the total given). Only the series record changes."""
+    if purchase_total is not None and purchase_total <= 0:
+        raise SettlementRefused("The purchase total must be above zero", "invalid")
     try:
         record = await _record(session, workspace_id, series_id, lock=True)
         if record.settled_at is not None and purchase_total is None:
@@ -134,12 +137,16 @@ async def settle(
     return {**_view(record, await _parcels(session, workspace_id, series_id)), "applied": True}
 
 
-async def unsettle(session: AsyncSession, workspace_id: uuid.UUID, series_id: uuid.UUID) -> dict[str, Any]:
+async def unsettle(
+    session: AsyncSession, workspace_id: uuid.UUID, series_id: uuid.UUID, clear_total: bool = False
+) -> dict[str, Any]:
     try:
         record = await _record(session, workspace_id, series_id, lock=True)
-        if record.settled_at is None:
+        if record.settled_at is None and not (clear_total and record.known_total is not None):
             raise SettlementRefused(NOT_SETTLED, "not_settled")
         record.settled_at = None
+        if clear_total:
+            record.known_total = None
         await session.commit()
     except ValueError:
         await session.rollback()
@@ -228,7 +235,10 @@ async def suppress(session: AsyncSession, workspace_id: uuid.UUID, key: str, dir
         raise SettlementRefused("A pattern key and a direction (inflow or outflow) are required", "invalid")
     if (key, direction) not in await suppressed_keys(session, workspace_id):
         session.add(SuppressedDetectedPattern(workspace_id=workspace_id, normalized_key=key, direction=direction))
-        await session.commit()
+        try:
+            await session.commit()
+        except IntegrityError:  # a double submit: the other one stored it
+            await session.rollback()
     return {"normalized_key": key, "direction": direction, "suppressed": True}
 
 

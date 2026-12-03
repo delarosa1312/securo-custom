@@ -83,7 +83,7 @@ export function SettlementPanel({
               size="sm"
               autoFocus
               disabled={busy}
-              onClick={() => { onSettle(series.series_id, total || undefined); setSettling(false) }}
+              onClick={() => { onSettle(series.series_id, Number(total) > 0 ? total : undefined); setSettling(false) }}
             >
               {t(`${KEY}.settleButton`)}
             </Button>

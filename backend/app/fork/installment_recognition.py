@@ -21,7 +21,7 @@ import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
-from decimal import Decimal
+from decimal import ROUND_CEILING, Decimal
 from typing import Any
 
 from sqlalchemy import or_, select
@@ -94,6 +94,7 @@ class _Series:
     key: Key | None
     known_total: Decimal | None = None
     settled_at: Any = None
+    cross_account: bool = False  # #121: its parcels were paid from more than one account
 
 
 @dataclass
@@ -210,7 +211,10 @@ async def _series(session: AsyncSession, workspace_id: uuid.UUID) -> list[_Serie
             if found is not None and row.total_installments == found.count:
                 key = (row.account_id, found.base, found.count, row.type, row.currency)
                 break
-        out.append(_Series(record.series_id, record.created_at, parcels, key, record.known_total, record.settled_at))
+        out.append(_Series(
+            record.series_id, record.created_at, parcels, key, record.known_total, record.settled_at,
+            len({row.account_id for row in parcels}) > 1,
+        ))
     return out
 
 
@@ -238,7 +242,8 @@ def _continues(run: _Run, recognized: list[_Series]) -> tuple[_Series | None, li
     series holds counts as a repeat only when the two rows are close in date; a month or more apart it is another
     purchase of the same store (#86), which neither joins the series nor is refused."""
     for series in recognized:
-        if series.key != run.key or not series.rows or not _close(run.rows[0].amount, series.rows[-1].amount):
+        same = series.key[1:] == run.key[1:] if series.cross_account and series.key else series.key == run.key
+        if not same or not series.rows or not _close(run.rows[0].amount, series.rows[-1].amount):
             continue
         held = {row.installment_number: row for row in series.rows}
         shared = [(row, found) for row, found in zip(run.rows, run.found) if found.number in held]
@@ -345,12 +350,16 @@ def _add_months(day: date, months: int) -> date:
     return date(year, month, min(day.day, last))
 
 
-def _regular(run: _Run) -> Decimal:
+def _regular_amount(amounts: list[Decimal]) -> Decimal:
     """The amount most parcels have (the smallest on a tie): the purchase's own parcel, not a payoff lump."""
     counts: dict[Decimal, int] = {}
-    for row in run.rows:
-        counts[row.amount] = counts.get(row.amount, 0) + 1
+    for amount in amounts:
+        counts[amount] = counts.get(amount, 0) + 1
     return min(counts, key=lambda amount: (-counts[amount], amount))
+
+
+def _regular(run: _Run) -> Decimal:
+    return _regular_amount([row.amount for row in run.rows])
 
 
 def suggested_total(run: _Run) -> Decimal | None:
@@ -378,7 +387,7 @@ def figures(run: _Run, known_total: Decimal | None = None) -> dict[str, Any]:
     total, is_estimate = recorded + at * len(not_recorded), bool(not_recorded)
     if known_total is not None:
         remaining_amount = max(known_total - recorded, Decimal("0"))
-        remaining_count = min(after_last, int(-(-remaining_amount // at))) if at else 0
+        remaining_count = min(after_last, int((remaining_amount / at).to_integral_value(ROUND_CEILING))) if at else 0
         total, is_estimate = max(known_total, recorded), False
     return {
         "total_installments": run.count,
@@ -504,7 +513,8 @@ def _recognized(series: list[_Series], accounts: dict[uuid.UUID, str]) -> list[d
         remaining_amount = last.amount * remaining
         if s.known_total is not None:
             remaining_amount = max(s.known_total - recorded, Decimal("0"))
-            remaining = min(remaining, int(-(-remaining_amount // last.amount)) if last.amount else 0)
+            regular = _regular_amount([row.amount for row in s.rows])
+            remaining = min(remaining, int((remaining_amount / regular).to_integral_value(ROUND_CEILING)) if regular else 0)
         if s.settled_at is not None:
             remaining, remaining_amount = 0, Decimal("0")
         out.append({
@@ -608,11 +618,14 @@ async def apply(
         accounts = await _account_names(session, {row.account_id for row in candidate.run.rows})
         result = _describe(candidate, accounts)
         total = result["estimated_total"]
-        if expected_total is not None and total != expected_total:
-            raise RecognitionRefused(CHANGED)
         if purchase_total is not None:
-            result = _describe(candidate, accounts, known_total=purchase_total)
-            total = result["estimated_total"]
+            with_total = _describe(candidate, accounts, known_total=purchase_total)
+            # The user may have seen the figure with the total typed (MCP preview) or without it (the list).
+            if expected_total is not None and expected_total not in (total, with_total["estimated_total"]):
+                raise RecognitionRefused(CHANGED)
+            result, total = with_total, with_total["estimated_total"]
+        elif expected_total is not None and total != expected_total:
+            raise RecognitionRefused(CHANGED)
         run, extends = candidate.run, candidate.extends
         series_id = extends.series_id if extends else uuid.uuid4()
         for row, found in zip(run.rows, run.found):
