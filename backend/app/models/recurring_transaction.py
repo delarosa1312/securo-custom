@@ -43,6 +43,7 @@ class RecurringTransaction(Base):
             "weekend_adjustment IN ('none', 'previous_friday', 'next_monday')",
             name="ck_recurring_transactions_weekend_adjustment",
         ),
+        CheckConstraint('"interval" BETWEEN 1 AND 24', name="ck_recurring_transactions_interval"),  # fork #88
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -82,6 +83,8 @@ class RecurringTransaction(Base):
         String(20), default="none", server_default="none"
     )
     day_of_month: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # Fork #88 (migration f006): every N frequency units; 1 is upstream's schedule.
+    interval: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
     start_date: Mapped[date] = mapped_column(Date)
     end_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)

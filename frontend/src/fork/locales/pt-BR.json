@@ -460,6 +460,25 @@
     "combined": "Parcelas juntadas em uma compra",
     "notCombinable": "Estas linhas não podem mais ser juntadas em uma compra. A lista já está atualizada."
   },
+  "recurringInterval": {
+    "label": "Repetir a cada",
+    "every": "A cada {{count}} {{unit}}",
+    "everyInline": "a cada {{count}} {{unit}}",
+    "unit": {
+      "week_one": "semana",
+      "week_other": "semanas",
+      "twoWeeks_one": "quinzena",
+      "twoWeeks_other": "quinzenas",
+      "month_one": "mês",
+      "month_other": "meses",
+      "quarter_one": "trimestre",
+      "quarter_other": "trimestres",
+      "halfYear_one": "semestre",
+      "halfYear_other": "semestres",
+      "year_one": "ano",
+      "year_other": "anos"
+    }
+  },
   "accountScope": {
     "title": "Contas nesta visão",
     "hint": "Só esta visão muda. A configuração de saldo disponível e as Coleções continuam como estão.",
