@@ -5,6 +5,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.fork.account_appearance import AccountColor, AccountIconName  # fork #119
 from app.core.currency import parse_supported_currency
 
 LoanKind = Literal["mortgage", "auto", "personal", "student", "other"]
@@ -44,6 +45,8 @@ class AccountCreate(BaseModel):
     loan_term_months: Optional[int] = Field(default=None, ge=1, le=600)
     loan_first_payment_date: Optional[date] = None
     loan_amortization: Optional[LoanAmortization] = None
+    icon: AccountIconName = None  # fork #119
+    color: AccountColor = None
 
     @field_validator("currency", mode="before")
     @classmethod
@@ -76,6 +79,8 @@ class AccountUpdate(BaseModel):
     loan_amortization: Optional[LoanAmortization] = None
     # Fork F-001: checking, savings and wallet only (app/fork/available_balance.py).
     include_in_available: Optional[bool] = None
+    icon: AccountIconName = None  # fork #119: null or empty clears
+    color: AccountColor = None
 
 
 class AccountReservedBalanceRead(BaseModel):
@@ -147,6 +152,8 @@ class AccountRead(AccountBase):
     closed_at: Optional[datetime] = None
     # Fork F-001.
     include_in_available: bool = True
+    icon: Optional[str] = None  # fork #119
+    color: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
 

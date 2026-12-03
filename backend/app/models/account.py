@@ -79,6 +79,9 @@ class Account(Base):
     closed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     # Fork F-001 (app/fork/available_balance.py): off leaves the account out of available money only.
     include_in_available: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    # Fork #119: optional appearance, both null on every existing account (app/fork/account_appearance.py).
+    icon: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    color: Mapped[Optional[str]] = mapped_column(String(7), nullable=True)
 
     connection: Mapped[Optional["BankConnection"]] = relationship(back_populates="accounts")
     institution: Mapped[Optional["Institution"]] = relationship(
