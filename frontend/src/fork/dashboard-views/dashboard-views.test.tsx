@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
   txGet: vi.fn(),
   scope: { ids: undefined as string[] | undefined, none: false, views: [] as string[] },
 }))
-vi.mock('@/lib/api', () => ({ default: { get: mocks.get }, transactions: { get: mocks.txGet } }))
+vi.mock('@/lib/api', () => ({ default: { get: mocks.get }, transactions: { get: mocks.txGet }, accounts: { list: async () => [] }, budgets: { comparison: async () => [] } }))
 vi.mock('@/hooks/use-display-locale', () => ({ useDisplayLocale: () => 'en-US', useDateLocale: () => 'en-US' }))
 vi.mock('@/hooks/use-privacy-mode', () => ({ usePrivacyMode: () => ({ mask: (v: string) => v }) }))
 vi.mock('@/fork/account-scope', () => ({

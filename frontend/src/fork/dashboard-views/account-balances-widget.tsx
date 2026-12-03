@@ -4,6 +4,8 @@ import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { AlertCircle } from 'lucide-react'
 
+import { accounts as accountsApi } from '@/lib/api'
+import { AccountIcon } from '@/components/account-icon'
 import { cn } from '@/lib/utils'
 import { AccountScopeSelector } from '@/fork/account-scope'
 import { dashboardViews, type AccountBalances } from './api'
@@ -19,6 +21,9 @@ export function AccountBalancesWidget({ month, currency }: { month: string; curr
     queryFn: () => dashboardViews.accountBalances(selection),
     enabled,
   })
+  // The accounts' own look (logo, icon, colour) for the avatars; the list is cached by the selector too.
+  const { data: accountList } = useQuery({ queryKey: ['accounts'], queryFn: () => accountsApi.list() })
+  const look = new Map((accountList ?? []).map((a) => [a.id, a]))
   const f = useFormat(query.data?.currency ?? currency)
   const data = query.data
   const subtitle = data && t('fork.dashboardViews.datesLine', {
@@ -51,6 +56,7 @@ export function AccountBalancesWidget({ month, currency }: { month: string; curr
                   <tr key={row.id}>
                     <td className="max-w-0 py-1.5 pe-2">
                       <Link to={`/accounts/${row.id}`} className="flex min-w-0 items-center gap-1.5 hover:underline">
+                        <AccountIcon account={look.get(row.id) ?? { type: row.type }} size="xs" />
                         <span className="truncate">{row.display_name || row.name}</span>
                         {row.group === 'reserved' && (
                           <span className="shrink-0 rounded bg-muted px-1 text-[10px] text-muted-foreground">
