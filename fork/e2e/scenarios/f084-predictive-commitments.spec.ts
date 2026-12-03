@@ -31,7 +31,10 @@ const named = (f: Forecast, name: string) =>
 test('#84 predictive forecast: installments, include_detected, sources, 730 days', async () => {
   test.setTimeout(120_000)
   const token = await restToken()
-  const month = iso(new Date()).slice(0, 7)
+  // The seed workspace's currency: the detector leaves out rows it cannot convert, and the stack stores no rates.
+  const CURRENCY = 'USD'
+  // Keyed by currency too, so a stack holding an earlier BRL setup of this month sets up again.
+  const month = `${iso(new Date()).slice(0, 7)} ${CURRENCY}`
   const ACCOUNT = `Synthetic F-084 Checking ${month}`
   const PARCEL = `Synthetic F-084 Parcel ${month}`
   const IMPORTED = `Synthetic F-084 Imported ${month}`
@@ -45,35 +48,35 @@ test('#84 predictive forecast: installments, include_detected, sources, 730 days
   // detected pattern) and a rent rule whose occurrence this month is already due.
   let accounts = await rest<Account[]>(token, 'GET', '/api/accounts')
   if (!accounts.some((a) => a.name === ACCOUNT)) {
-    await rest(token, 'POST', '/api/accounts', { name: ACCOUNT, type: 'checking', balance: '2000.00', currency: 'BRL' })
+    await rest(token, 'POST', '/api/accounts', { name: ACCOUNT, type: 'checking', balance: '2000.00', currency: CURRENCY })
     accounts = await rest<Account[]>(token, 'GET', '/api/accounts')
     const acct = accounts.find((a) => a.name === ACCOUNT)!
     for (let n = 1; n <= 4; n++) {
       const when = monthsAgo(5 - n, day)
       await rest(token, 'POST', '/api/transactions', {
-        account_id: acct.id, description: PARCEL, amount: '100.00', date: when, type: 'debit', currency: 'BRL',
+        account_id: acct.id, description: PARCEL, amount: '100.00', date: when, type: 'debit', currency: CURRENCY,
         status: 'posted', installment_number: n, total_installments: 4, installment_total_amount: '400.00',
         installment_purchase_date: monthsAgo(4, day),
       })
       await rest(token, 'POST', '/api/transactions', {
-        account_id: acct.id, description: IMPORTED, amount: '100.00', date: when, type: 'debit', currency: 'BRL',
+        account_id: acct.id, description: IMPORTED, amount: '100.00', date: when, type: 'debit', currency: CURRENCY,
         status: 'posted', notes: `Parcela (Meu Dinheiro): ${n}/4`,
       })
       if (n <= 3) {
         // A bank purchase 3 of 10 synced, its parcels to come not reported yet: 7 left.
         await rest(token, 'POST', '/api/transactions', {
           account_id: acct.id, description: RUNNING, amount: '50.00', date: monthsAgo(4 - n, day), type: 'debit',
-          currency: 'BRL', status: 'posted', installment_number: n, total_installments: 10,
+          currency: CURRENCY, status: 'posted', installment_number: n, total_installments: 10,
           installment_total_amount: '500.00', installment_purchase_date: monthsAgo(3, day),
         })
       }
       await rest(token, 'POST', '/api/transactions', {
-        account_id: acct.id, description: STORE, amount: '100.00', date: when, type: 'debit', currency: 'BRL',
+        account_id: acct.id, description: STORE, amount: '100.00', date: when, type: 'debit', currency: CURRENCY,
         status: 'posted',
       })
     }
     await rest(token, 'POST', '/api/recurring-transactions', {
-      description: RENT, amount: '120.00', currency: 'BRL', type: 'debit', frequency: 'monthly',
+      description: RENT, amount: '120.00', currency: CURRENCY, type: 'debit', frequency: 'monthly',
       day_of_month: 1, start_date: monthsAgo(0, 1), account_id: acct.id, auto_generate: false,
     })
   }
