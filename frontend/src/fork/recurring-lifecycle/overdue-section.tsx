@@ -27,8 +27,8 @@ function useOverdue() {
 }
 
 /**
- * Fork F-005 (Q12, Q18): occurrences dated today or earlier that are not rows. They count nowhere
- * until recorded, linked to a typed transaction or skipped.
+ * Fork F-005 (Q18), #95 (Q52): occurrences dated today or earlier that are not rows. Projections count
+ * them from tomorrow until recorded, linked to a typed transaction or skipped.
  */
 export function OverdueSection({ schedules, canWrite }: { schedules: LifecycleRecurring[]; canWrite: boolean }) {
   const { t } = useTranslation()

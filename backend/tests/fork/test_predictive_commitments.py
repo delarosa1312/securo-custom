@@ -1,4 +1,4 @@
-"""#84 B2: detected patterns optional, each event's source, overdue occurrences reported (never counted, Q12).
+"""#84 B2: detected patterns optional, each event's source, overdue occurrences described (counted tomorrow since #95).
 
 Synthetic data only; today is 2026-11-20, checking 1,000.00, horizon 90 days (to 2027-02-18) unless stated.
 """
@@ -152,7 +152,7 @@ async def test_each_explicit_commitment_has_its_source(session, test_user, test_
 
 
 @pytest.mark.asyncio
-async def test_overdue_occurrences_are_reported_not_counted(session, test_user, test_workspace, today):
+async def test_overdue_occurrences_count_tomorrow_and_are_described(session, test_user, test_workspace, today):
     b = await pdata.Base(session, test_user, test_workspace).build()
     rent = await data.recurring(session, test_user, test_workspace, b.checking, "120", date(2026, 11, 10))
     rent.auto_generate = False
@@ -166,8 +166,8 @@ async def test_overdue_occurrences_are_reported_not_counted(session, test_user, 
 
     default = await _forecast(session, test_workspace, days=45)
     explained = await _forecast(session, test_workspace, days=45, explain=True)
-    # Q12: only December's occurrences count (1,000 - 120 + 300 - 200).
-    assert _at(default, DEC31) == _at(explained, DEC31) == Decimal("980.00")
+    # #95 (Q52): November's count tomorrow too (980.00 under Q12, less 120 + 300 - 200).
+    assert _at(default, DEC31) == _at(explained, DEC31) == Decimal("960.00")
     overdue = explained.commitments.overdue
     assert (overdue.count, overdue.inflow, overdue.outflow, overdue.transfer, overdue.oldest_date) == (
         3, Decimal("300"), Decimal("320"), Decimal("0"), "2026-11-10",

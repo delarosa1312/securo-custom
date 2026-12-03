@@ -59,13 +59,17 @@
     "budget_outflow": "Budgeted spending",
     "range24m": "24M",
     "overdueIncome": "Overdue Pending Income",
-    "overdueExpenses": "Overdue Pending Expenses"
+    "overdueExpenses": "Overdue Pending Expenses",
+    "overdueScheduledIncome": "Overdue Scheduled Income",
+    "overdueScheduledExpenses": "Overdue Scheduled Expenses",
+    "fxAdjustment": "Exchange Rate Adjustment"
   },
   "projections": {
     "invoiceExpected": "Invoice {{number}} (expected)",
     "invoiceExpectedNoNumber": "Invoice (expected)",
     "fxRule": "{{currencies}} after today at today's rate: {{rates}} ({{date}}). Past balances use each day's rate.",
-    "fxChange": "Exchange-rate change"
+    "fxChange": "Exchange-rate change",
+    "overdueSince": "{{description}} (overdue since {{date}}, counted tomorrow)"
   },
   "recurringLifecycle": {
     "tabs": {
@@ -93,8 +97,8 @@
     "since": "since {{date}}: {{amount}} (was {{previous}})",
     "deletedOn": "Deleted {{date}}",
     "overdue": {
-      "title_one": "{{count}} overdue occurrence (dated today or earlier, not recorded yet; it counts nowhere until recorded)",
-      "title_other": "{{count}} overdue occurrences (dated today or earlier, not recorded yet; they count nowhere until recorded)",
+      "title_one": "{{count}} overdue occurrence (dated today or earlier, not recorded yet; projections count it from tomorrow until it is recorded or skipped)",
+      "title_other": "{{count}} overdue occurrences (dated today or earlier, not recorded yet; projections count them from tomorrow until they are recorded or skipped)",
       "record": "Record",
       "link": "Link a transaction",
       "skip": "Skip",
@@ -459,6 +463,25 @@
     "confirmCombineButton": "Combine into one purchase",
     "combined": "Installments combined into one purchase",
     "notCombinable": "These rows can no longer be combined into one purchase. The list is up to date now."
+  },
+  "recurringInterval": {
+    "label": "Repeat every",
+    "every": "Every {{count}} {{unit}}",
+    "everyInline": "every {{count}} {{unit}}",
+    "unit": {
+      "week_one": "week",
+      "week_other": "weeks",
+      "twoWeeks_one": "two weeks",
+      "twoWeeks_other": "periods of two weeks",
+      "month_one": "month",
+      "month_other": "months",
+      "quarter_one": "quarter",
+      "quarter_other": "quarters",
+      "halfYear_one": "half year",
+      "halfYear_other": "half years",
+      "year_one": "year",
+      "year_other": "years"
+    }
   },
   "accountScope": {
     "title": "Accounts in this view",

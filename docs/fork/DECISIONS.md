@@ -135,7 +135,7 @@ dashboard's helpers, and a harness (`tests/fork/test_projection_reconciliation.p
 dates so a drift fails a test. One shared engine would rewrite most of upstream's reporting and conflict with
 every sync. Rules taken: rules on closed accounts never project; rows outside P&L move a balance on their own
 date; the predictive forecast follows included liquid accounts and card spending and counts overdue rows
-tomorrow; scheduled credits net against budget spending (Q9), never below zero. Differences that answer another
+tomorrow (since D-034 every view also counts overdue unrecorded occurrences tomorrow); scheduled credits net against budget spending (Q9), never below zero. Differences that answer another
 question (predictive scope and currency, accrual Cash Flow timing, the chart's current month) stay and are
 listed there.
 
@@ -219,7 +219,8 @@ and one use of the F-004 ledger:
   the pointer back only when every occurrence between is in the ledger: one that upstream's bank or import
   match passed gets the ledger row of the transaction it matched; one with no transaction at all refuses.
 - **Overdue occurrences** (Q12) are the dates between the pointer and today with no ledger row and no row: a list
-  of their own with Record, Skip and Link; Upcoming starts tomorrow.
+  of their own with Record, Skip and Link; Upcoming starts tomorrow. Since D-034 (Q52) every projection counts
+  them from tomorrow until one of those actions takes them out.
 - **Delete** sets `deleted_at` and `is_active = false` on every part of the series, remembering
   `active_before_delete`: every upstream reader already ignores inactive schedules, so nothing generates, projects
   or matches it, and its rows stay. Restore puts each part back as it was and records occurrences that fell while
@@ -485,6 +486,7 @@ action now does both in one database transaction, with a preview first:
 
 Consequence: no posted parcel and no parcel on a bill already is removed by a payoff, and history is never
 rewritten.
+
 ## D-026 Imported installments: recognized from their markers, preview first, applied one purchase at a time (2026-12-02, #28)
 
 Rows from a file import or the migration keep their parcel only in the text ("PARC 03/10", a note
@@ -553,9 +555,10 @@ commitment from an inference. Example (synthetic): checking 1,000, 4 x 100 paid 
   parcel inferred from history) and totals per source (the burn as `estimate`). Without either parameter the body is upstream's. With it, `commitments.overdue` reports the
   overdue unrecorded occurrences (count, outflow, inflow, transfer, oldest date; None when there are none) on the
   accounts the forecast follows, through #85's `overdue_occurrences.summarize`, so the Cash Flow and the forecast
-  report them with one helper. Reported, never counted (Q12). Difference kept: the helper does not apply the
-  forecast's own rule filters (a card credit, an ignored category), so such an occurrence is reported although its
-  later occurrences would not count; the field is informational.
+  report them with one helper. Reported only under Q12; since D-034 the forecast counts them tomorrow (source `overdue_schedule`) and the
+  field describes them. Difference kept: the helper applies the shared gate (`overdue_counts`) but not the
+  forecast's own rule filters (a card, a card credit), so such an occurrence is reported although the forecast
+  leaves it out; the field is informational.
 - **Horizon up to 730 days** (24 months) in REST and MCP, and in the predictive explanation of the estimate.
 - **A standalone transfer between two included accounts** whose legs cancel on the same day adds nothing to gross
   inflow and outflow, as a recurring transfer between them already did. Its legs still stand for a detected
@@ -578,7 +581,8 @@ row and disagree with the bars) or into Starting Balance (it stops being "Saldo 
 rows as the walk counts them, less the share a bar after today already shows, so the identity holds to the cent
 except in the cases `docs/fork/PROJECTIONS.md` lists (future transfers, split rows' other shares, reporting dates
 across today, saved conversions of foreign rows). The response also gets ISO `start_date`, `forecast_start` and `end_date`,
-and the overdue schedule occurrences as a count and amount only (finding F, Q12 stands: numbers unchanged).
+and the overdue schedule occurrences as a count and amount only (finding F, Q12 stands: numbers unchanged; since
+D-034 they are counted and get Overdue Scheduled figures of their own).
 
 Consequence: with no overdue pending row the summary is upstream's four figures; `meta` always has the new keys.
 
@@ -696,6 +700,82 @@ still leave it running), a "paused" column per series (a migration for state the
 later parts on End (a deletion of a schedule the user did not ask for). Existing series paused before this keep their
 rows as they are: nothing is repaired automatically; such a series now reads Active and Pause stops every part.
 
+## D-033 (#88) A recurring schedule repeats every N periods (2026-12-02, #88)
+
+Context: a licence renewed every two years, a review every three months or a fee every 18 months could only be
+kept as a yearly, monthly or quarterly rule that projected and generated occurrences that never come. Upstream has
+no interval.
+
+Decision:
+- **Column**: `interval` on `recurring_transactions` (fork migration `f006`), whole number from 1 to 24, default 1.
+  Rules saved before the migration read 1 and keep their schedule. REST and MCP refuse 0, 25 and an explicit null.
+- **Stepping**: the next date repeats upstream's one-period step N times, so month-end clamping (31 to 30 and back)
+  and 29 February keep upstream's rules. Generation, the recurring list, the calendar, Upcoming, the dashboard, the
+  month summary, matching, F-005 occurrences and both Cash Flow modes step the same way.
+- **Predictive forecast**: a span with a detector cadence maps to it (every 2 weeks: biweekly; every 3 months:
+  quarterly; every 6 months: semiannual; every 12 months: yearly). A longer span has none, so no detected item is
+  taken as that rule's twin.
+- **Editing**: the interval is a value of the schedule, like the frequency. A change of interval asks "from when?"
+  as any other value change (F-005); the new part starts on the first date of the new spacing counted from the
+  part's own start (every 2 years from 2024 changed to every 3 from mid-2024 continues in 2027). "Correct the whole
+  series" and a plain edit recompute the next occurrence from the start date.
+- **Pointer after a change**: a smaller interval can put a date before the old next occurrence (every 3 years to
+  every year). The next occurrence is then searched from the earlier of the old one and tomorrow, never before kept
+  history and never inside the period of the old rule's last date before its pointer (that date is covered, even
+  when a bank charge matched it early and left no occurrence row), and moves past dates already recorded or
+  skipped; past dates the new rule has are not made overdue. The
+  same holds for a change of frequency or day from a date or for the whole series (F-005 code), where a date could
+  be lost the same way; upstream's plain edit of frequency or day keeps its own rule.
+- **Occurrences list**: without a range it reaches at least the next occurrence, so a date two years ahead can be
+  skipped or recorded early; a part change line reads "every 2 years".
+- **Screen**: "Repeat every [N] years" under the frequency (unit follows the frequency, en and pt-BR); the list and
+  the price history read "Every 2 years" when N is more than 1 and upstream's label otherwise.
+- **MCP**: `interval` on the create and update tools for plain and transfer schedules and on change from a date,
+  shown in the preview; upstream's list already reports it. The in-app card applies the interval it previewed and
+  says "Every 2 years".
+
+Consequence: one rule projects and generates exactly the occurrences that happen; nothing stored before changes.
+
+## D-034 Overdue unrecorded occurrences count from tomorrow; one shared projected seed (2026-12-02, #95)
+
+Context: Q12 (2026-11-26) counted a schedule occurrence dated today or earlier nowhere until it was a row, so a
+bill with automatic generation off left every projection once its date passed, while an overdue pending row
+counted from tomorrow (D-012). Matheus's requirement 6.3 (Q52, 2026-12-02): an unpaid obligation must not vanish
+because its date passed; both kinds are treated alike, with their original dates, counted once. The ledger and
+dashboard lanes (#97, #98) also need the calendar's balance seed without copying it.
+
+Decision:
+- **What is overdue** is F-005's list (`recurring_lifecycle.overdue`): from each schedule's pointer to today, less
+  what the ledger (recorded, skipped, edited) or a row linked on that date covers. Record, Skip and Link take an
+  occurrence out; a materialized row suppresses it, so it never counts twice with its row.
+- **Balances** (dashboard card and chart, calendar, Cash Flow, predictive) move it tomorrow, the first projected
+  day, as an overdue pending row; the card carries it into the current and later months as it carries pending rows.
+  The predictive forecast leaves out one on a card (card debt already owed, as card rows).
+- **Month totals and budgets** count it in its due month, like a pending row dated that day: the fork's Q12 skip in
+  `_get_recurring_projections` is removed (back to upstream's line), and the balance callers, which read from
+  tomorrow, add the overdue ones through `projection_consistency.overdue_occurrences`.
+- **Labels**: the calendar lists it on its due date with `status` "overdue" ("Rent (overdue since 10 Nov, counted
+  tomorrow)"); the Cash Flow gets Overdue Scheduled Income and Expenses beside #85's Overdue Pending figures, so
+  the summary still adds up and the user sees which action each needs; the predictive event names the due date and
+  `explain` gives it the source `overdue_schedule`.
+- **One gate**: whether an overdue occurrence counts is `projection_consistency.overdue_counts(rule, account, due,
+  today)`, asked by `_get_recurring_projections` (card, chart, Cash Flow, P&L), the calendar, the predictive
+  forecast and the overdue figures; per-occurrence rules (provisions, #99) go there. As an overdue pending row, it
+  does not count on a bank-connected account (#39: the provider's balance may hold the charge; bank sync links a
+  matching row anyway), nor on a rule with no account or with an account of another workspace. The overdue list
+  still shows connected-account occurrences for the user to act on; the figures count all counted ones, past the
+  list's 60 per schedule. The Cash Flow counts them in baseline mode too (money owed, not a rule estimate).
+- **Projected seed**: `projection_consistency.projected_seed` is the calendar's seed and grid moves; the calendar
+  calls it, and new views walk from it instead of rebuilding it.
+
+Rejected: counting it on its own past date (a past day's balance would change with no row behind it); folding it
+into the Overdue Pending figures (the user cannot tell a pending row to confirm from an occurrence to record);
+suppressing it when a hand-typed row of the same amount exists (a guess; Link is the explicit way).
+
+Consequence: an overdue bill paid by a row the schedule does not know counts twice until it is linked or skipped
+(the reason for Q12, now a documented limit in `PROJECTIONS.md` with the overdue list, the calendar label and the
+Cash Flow figures to find it). Q12's known limit is gone. No migration.
+
 ## D-035 Each view picks its own accounts, kept with the layouts (2026-12-02, #96)
 
 Context: the owner switches accounts on and off in each balance view many times a day (what-if views). Upstream's
@@ -757,3 +837,36 @@ Decision:
 
 Consequence: one number per day across calendar and ledger; a user or an assistant can read a month as a
 statement and act on each row from it.
+
+## D-037 Dashboard control center: one projection, read per account and per day (2026-12-02, #98)
+
+Context: the dashboard showed one projected balance for the whole scope, no list of bills to pay or receive with
+totals, no daily balance for the month and no month results with transfers in and out. MCP's snapshot took no
+account list.
+
+Decision:
+- **One source**: balances per account read `get_summary`'s own pieces (posted balance at the cutoff, pending and
+  future rows, recurring occurrences with transfer legs, open invoices with no account filter only), so the totals
+  equal the card for the same month and scope (tested on every harness component; with no account filter the
+  asset values are a figure of their own, as on the card). Groups follow F-001: available,
+  reserved (checking, savings or wallet switched off), other (the rest, computed as the remainder so they add up).
+- **Bills to pay and receive** list pending and future rows, recurring occurrences, overdue rows and overdue
+  occurrences (Q52: an overdue occurrence keeps its due date and counts), open invoices (all accounts only) and
+  card bills as information only (their purchases are already items). Totals are over the whole list, not the
+  page shown. A transfer between two selected accounts is listed and counted in neither total. Overdue items show
+  in the current month, or in a past month's own list.
+- **Month flow** reads the calendar on movement dates (a bill or reporting date moves no money): opening, closing,
+  daily balance, confirmed and projected income, expenses, transfers in and out, other movements. Transfer
+  direction is relative to the selection. The lowest point and first negative day are taken from today on.
+  Committed figures only: no estimate or budget.
+- **Exchange Rate Adjustment**: a row in another currency than its account is shown at today's rate but moves the
+  account by its saved conversion (#20). The difference is its own figure in the bills totals, the month flow and
+  the Cash Flow summary (#85 F2), shown only when not zero, so each adds up.
+- **Income by category** nets a category's credits against its debits (a refund lowers spending, Q9, Q21).
+- **Calendar file untouched**: transfer in and out and the grouping are computed in fork code from the calendar's
+  items, since the calendar belongs to the projections lane.
+
+Consequence: REST `/api/dashboard/account-balances`, `/upcoming`, `/month-flow`, `/categories` and MCP
+`get_account_balances`, `get_upcoming`, `get_month_flow`, `get_category_breakdown` answer the same figures;
+`get_dashboard_snapshot` takes `account_ids`. Viewing writes nothing. No migration.
+

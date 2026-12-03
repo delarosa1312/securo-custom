@@ -7,7 +7,7 @@ export type LifecycleRecurring = RecurringTransaction & LifecycleFields
 // Fork F-005: the values a change "from a date on" carries to the successor (the backend's CHANGEABLE).
 const VALUE_FIELDS = [
   'description', 'amount', 'currency', 'type', 'account_id', 'destination_account_id', 'destination_amount',
-  'category_id', 'frequency', 'day_of_month', 'weekend_adjustment', 'auto_generate',
+  'category_id', 'frequency', 'interval', 'day_of_month', 'weekend_adjustment', 'auto_generate',
 ] as const
 // Fields that belong to the whole series: never split.
 const SERIES_FIELDS = ['start_date', 'end_date', 'is_active'] as const

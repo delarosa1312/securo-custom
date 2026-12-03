@@ -24,6 +24,7 @@ from app.core.config import get_settings
 from app.fork.available_balance import counts_as_available, left_out_account_ids
 from app.fork import predictive_scheduled as fork_scheduled
 from app.fork import predictive_commitments as fork_commitments
+from app.fork import recurring_interval as fork_interval  # fork #88
 from app.fork.recurring_transfers import predictive_view
 from app.fork.discretionary_estimate_hooks import PredictiveEstimate
 from app.services import account_service, recurring_detector_service
@@ -247,12 +248,15 @@ async def generate_cashflow_forecast(
     # patterns that are the same bill under another payee name.
     manual_rules: list[dict] = []
     materialized = await fork_scheduled.materialized_occurrences(  # fork F-006
-        session, workspace_id, manual_recurring_ids, today, end_date,
+        session, workspace_id, manual_recurring_ids, fork_scheduled.OVERDUE_FROM, end_date,
     )
     # Fork F-004: a transfer counts only where it crosses the edge of available money; fork #20: between two
     # available accounts in different currencies, by the difference of its two amounts.
     from app.fork.fx_projection_hooks import predictive_rules
-    for r in predictive_rules(manual_recurrings, accounts, predictive_view):
+    rules = list(predictive_rules(manual_recurrings, accounts, predictive_view))
+    from app.fork.projection_consistency import overdue_gate  # fork #95
+    overdue_counts = await overdue_gate(session, rules, today)
+    for r in rules:
         if r.account_id in left_out:  # fork F-001
             continue
         direction = FlowDirectionEnum.INFLOW if r.type == "credit" else FlowDirectionEnum.OUTFLOW
@@ -266,7 +270,7 @@ async def generate_cashflow_forecast(
                 else "",
                 "direction": direction,
                 "amount": amount,
-                "cadence": _FREQUENCY_TO_CADENCE.get(r.frequency),
+                "cadence": fork_interval.cadence(r.frequency, r.interval, _FREQUENCY_TO_CADENCE),  # fork #88
                 "account_id": r.account_id,
                 "category_id": r.category_id,
             }
@@ -280,16 +284,20 @@ async def generate_cashflow_forecast(
             start=r.next_occurrence,
             frequency=r.frequency,
             end_date=r.end_date,
-            range_start=today + timedelta(days=1),  # fork F-006 (Q12): today's counts once it is a row
+            range_start=fork_scheduled.OVERDUE_FROM,  # fork #95 (Q52): overdue ones count tomorrow
             range_end=end_date + timedelta(days=1),
             intended_day=r.day_of_month or r.start_date.day,
             weekend_adjustment=r.weekend_adjustment,
+            interval=r.interval,  # fork #88
         )
         for occ_date in occurrences:
             if (r.id, occ_date) in materialized:  # fork F-006
                 continue
-            manual_events.setdefault(occ_date, []).append(
-                (r.description or "Scheduled Recurring", direction, amount, fork_commitments.rule_source(r))
+            counted = fork_scheduled.occurrence_day(r, occ_date, today, cards, overdue_counts)  # fork #95
+            if counted is None:
+                continue
+            manual_events.setdefault(counted, []).append(
+                fork_commitments.rule_event(r, occ_date, today, direction, amount)  # fork #95
             )
 
     # Detected items: [(name, direction, amount, next_date, cadence)]

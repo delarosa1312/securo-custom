@@ -59,13 +59,17 @@
     "budget_outflow": "Gastos orçados",
     "range24m": "24M",
     "overdueIncome": "Receita Pendente Vencida",
-    "overdueExpenses": "Despesa Pendente Vencida"
+    "overdueExpenses": "Despesa Pendente Vencida",
+    "overdueScheduledIncome": "Receita Recorrente Vencida",
+    "overdueScheduledExpenses": "Despesa Recorrente Vencida",
+    "fxAdjustment": "Ajuste de Câmbio"
   },
   "projections": {
     "invoiceExpected": "Cobrança {{number}} (prevista)",
     "invoiceExpectedNoNumber": "Cobrança (prevista)",
     "fxRule": "{{currencies}} após hoje à cotação de hoje: {{rates}} ({{date}}). Saldos passados usam a cotação de cada dia.",
-    "fxChange": "Variação cambial"
+    "fxChange": "Variação cambial",
+    "overdueSince": "{{description}} (em atraso desde {{date}}, conta amanhã)"
   },
   "recurringLifecycle": {
     "tabs": {
@@ -93,8 +97,8 @@
     "since": "desde {{date}}: {{amount}} (antes {{previous}})",
     "deletedOn": "Excluída em {{date}}",
     "overdue": {
-      "title_one": "{{count}} ocorrência em atraso (com data de hoje ou anterior, ainda não registrada; não conta em nada até ser registrada)",
-      "title_other": "{{count}} ocorrências em atraso (com data de hoje ou anterior, ainda não registradas; não contam em nada até serem registradas)",
+      "title_one": "{{count}} ocorrência em atraso (com data de hoje ou anterior, ainda não registrada; as projeções a contam a partir de amanhã até ser registrada ou pulada)",
+      "title_other": "{{count}} ocorrências em atraso (com data de hoje ou anterior, ainda não registradas; as projeções as contam a partir de amanhã até serem registradas ou puladas)",
       "record": "Registrar",
       "link": "Vincular uma transação",
       "skip": "Pular",
@@ -459,6 +463,25 @@
     "confirmCombineButton": "Juntar em uma compra",
     "combined": "Parcelas juntadas em uma compra",
     "notCombinable": "Estas linhas não podem mais ser juntadas em uma compra. A lista já está atualizada."
+  },
+  "recurringInterval": {
+    "label": "Repetir a cada",
+    "every": "A cada {{count}} {{unit}}",
+    "everyInline": "a cada {{count}} {{unit}}",
+    "unit": {
+      "week_one": "semana",
+      "week_other": "semanas",
+      "twoWeeks_one": "quinzena",
+      "twoWeeks_other": "quinzenas",
+      "month_one": "mês",
+      "month_other": "meses",
+      "quarter_one": "trimestre",
+      "quarter_other": "trimestres",
+      "halfYear_one": "semestre",
+      "halfYear_other": "semestres",
+      "year_one": "ano",
+      "year_other": "anos"
+    }
   },
   "accountScope": {
     "title": "Contas nesta visão",

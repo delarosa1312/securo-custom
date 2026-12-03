@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.app_clock import app_today
 from app.fork import recurring_lifecycle
+from app.fork.recurring_interval import MAX_INTERVAL
 from app.models.recurring_transaction import RecurringTransaction
 from mcp_server.tools._helpers import num
 
@@ -20,10 +21,27 @@ AUTO_GENERATE_FIELD: dict[str, Any] = {
     ),
 }
 
+# #88: every N frequency units.
+INTERVAL_FIELD: dict[str, Any] = {
+    "type": "integer",
+    "minimum": 1,
+    "maximum": MAX_INTERVAL,
+    "description": (
+        "Repeat every N frequency units (default 1): frequency yearly with interval 2 is every two years "
+        "(a biennial renewal), monthly with interval 2 every other month."
+    ),
+}
+
+
+def interval_refusal(interval: int | None) -> dict[str, Any] | None:
+    if interval is not None and not 1 <= int(interval) <= MAX_INTERVAL:
+        return {"error": f"interval must be between 1 and {MAX_INTERVAL}"}
+    return None
+
 
 async def catch_up_preview(session: AsyncSession, rec: RecurringTransaction, auto_generate: bool | None) -> dict[str, Any]:
     """What switching generation on writes at once: the hourly run catches up every occurrence dated today or
-    earlier that is not a row yet (the overdue list, Q12). Nothing when the switch is not turned on."""
+    earlier that is not a row yet (the overdue list). Nothing when the switch is not turned on."""
     if not auto_generate or rec.auto_generate:
         return {}
     due = [item for item in await recurring_lifecycle.overdue(session, rec.workspace_id, app_today())

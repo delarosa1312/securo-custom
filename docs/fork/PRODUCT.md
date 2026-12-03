@@ -93,6 +93,10 @@ creates the recurring transfer, ending at the series' last transfer unless `open
 given, and links those transfers to it as its occurrences. No balance or forecast moves. An unknown series id
 (or another workspace's) answers 404; a series whose transfers changed since the preview answers 409: preview again.
 
+A recurring schedule can repeat every N periods (#88, 1 to 24, default 1): "Synthetic Licence" 300.00 yearly every 2
+years from 2027-03-15 falls on 2027-03-15 and 2029-03-15, in generation, every projection and the predictive
+forecast, and reads "Every 2 years" in the list.
+
 Recurring lifecycle (F-005). One occurrence can be skipped (it is never recorded and leaves every projection;
 undo puts it back), recorded now as scheduled, or recorded now with its own amount or date (the series keeps its
 values). A change "from a date on" ends the series the day before and continues it with the new values, so
@@ -102,8 +106,10 @@ for a mistake. Ending a series on a last date cancels every occurrence after it,
 moves the whole series to Deleted, where it generates, projects and matches nothing and can be restored as it
 was (occurrences that fell while it was deleted are recorded as skipped); its recorded rows stay. Delete
 permanently, only from Deleted, erases it with its skips and edits and keeps its rows without the link. Overdue
-occurrences (dated today or earlier, never recorded, counted nowhere) are listed with Record, Skip and Link (to a
-row typed by hand). Every action works for transfer schedules, both legs together (Link excepted), and has REST
+occurrences (dated today or earlier, never recorded) are listed with Record, Skip and Link (to a row typed by
+hand); until then every projection counts them from tomorrow (#95): the calendar lists each on its due date as
+"overdue since", the Cash Flow shows them as Overdue Scheduled Income and Expenses, and the predictive forecast
+names the due date. Every action works for transfer schedules, both legs together (Link excepted), and has REST
 routes under `/api/recurring-transactions/{id}/` (`occurrences`, `occurrences/{date}/skip|record|link`,
 `change-from`, `end`, `trash`, `restore`, `purge`; `GET /api/recurring-transactions/overdue`; `?status=` on the
 list) and MCP tools (`list_recurring_occurrences`, `list_overdue_occurrences`, `propose_skip_occurrence`,

@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.app_clock import app_today
 from app.core.money import bounded_money
+from app.fork import recurring_interval as fork_interval
 from app.fork import recurring_lifecycle as lifecycle
 from app.fork import recurring_series as series
 from app.fork.api.recurring_lifecycle import impact_read
@@ -24,6 +25,7 @@ from app.fork.recurring_amounts import bounded_destination_amount
 from app.models.recurring_transaction import RecurringTransaction
 from app.schemas.recurring_transaction import RecurringTransactionUpdate
 from app.services.recurring_transaction_service import RecurringConflictError
+from mcp_server.tools.fork_recurring_fields import INTERVAL_FIELD
 from mcp_server.auth import CallContext
 from mcp_server.registry import tool
 from mcp_server.tools._helpers import num, parse_date, parse_uuid, resolve_workspace_id
@@ -78,6 +80,7 @@ def _target(rec: RecurringTransaction) -> dict[str, Any]:
         "currency": rec.currency,
         "type": rec.type,
         "frequency": rec.frequency,
+        "interval": rec.interval,
         "next_occurrence": rec.next_occurrence.isoformat(),
         "end_date": rec.end_date.isoformat() if rec.end_date else None,
         "is_active": bool(rec.is_active),
@@ -109,7 +112,7 @@ async def _state(session: AsyncSession, rec: RecurringTransaction, nominal: date
         "Read only. The occurrences of one recurring transaction with their state: recorded (a "
         "transaction), edited (recorded ahead with its own amount or date), skipped, removed "
         "(recorded, then its transaction was deleted), scheduled, overdue (dated today or earlier, "
-        "not recorded: counts in no total until recorded) or past. Default window: three months "
+        "not recorded: projections count it tomorrow until recorded, skipped or linked) or past. Default window: three months "
         "back to a year ahead, at most 60. A series changed from a date on is one series in parts: "
         "every part's occurrences are listed, each with its part's recurring_id, and `parts` lists the parts. "
         "Act on one occurrence with its recurring_id and nominal_date."
@@ -132,7 +135,7 @@ async def list_recurring_occurrences(
         return {"error": lifecycle.NOT_FOUND}
     today = app_today()
     start = _date(from_date) or today - timedelta(days=92)
-    end = (_date(to_date) or today + timedelta(days=366)) + timedelta(days=1)
+    end = (_date(to_date) or fork_interval.listing_end(rec.next_occurrence, today)) + timedelta(days=1)  # #88
     parts, items = await series.series_occurrences(session, rec, start, end, today)
     listed: dict[str, Any] = {"recurring": _target(rec), "items": [_occurrence(item) for item in items]}
     if len(parts) > 1:
@@ -144,8 +147,8 @@ async def list_recurring_occurrences(
     name="list_overdue_occurrences",
     description=(
         "Read only. Recurring occurrences dated today or earlier that are not transactions yet "
-        "(typically automatic generation is off). They count in no balance, total or budget until "
-        "recorded. Each can be recorded (propose_record_occurrence), skipped "
+        "(typically automatic generation is off). Every projection counts them from tomorrow (balances) "
+        "and in their due month (totals, budgets) until they are recorded, skipped or linked. Each can be recorded (propose_record_occurrence), skipped "
         "(propose_skip_occurrence) or matched to an existing transaction (propose_link_occurrence)."
     ),
     parameters={"type": "object", "properties": {}, "additionalProperties": False},
@@ -366,6 +369,7 @@ _CHANGE_FIELDS = {
     "destination_amount": {"type": "number", "exclusiveMinimum": 0},
     "category_id": _ID,
     "frequency": {"type": "string", "enum": ["weekly", "biweekly", "monthly", "quarterly", "semiannual", "yearly"]},
+    "interval": INTERVAL_FIELD,  # #88
     "day_of_month": {"type": "integer", "minimum": 1, "maximum": 31},
     "weekend_adjustment": {"type": "string", "enum": ["none", "previous_friday", "next_monday"]},
 }

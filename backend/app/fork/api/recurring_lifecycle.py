@@ -1,7 +1,7 @@
 """Recurring lifecycle routes (F-005, issue #7), under `/api/recurring-transactions`.
 
 Occurrences one at a time (list, skip, undo skip, record ahead, link a transaction), the overdue
-list (Q12), and the whole series (change from a date, correct, end, delete, restore, delete
+list (counted from tomorrow, #95), and the whole series (change from a date, correct, end, delete, restore, delete
 permanently). Every action that changes rows has `preview`, which changes nothing. Upstream's
 `DELETE /{id}` stays the permanent delete. Mounted before upstream's recurring router.
 """
@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.app_clock import app_today
 from app.core.database import get_async_session
 from app.core.workspace_context import WorkspaceContext, current_workspace, current_writable_workspace
+from app.fork import recurring_interval as fork_interval
 from app.fork import recurring_lifecycle as lifecycle
 from app.fork import recurring_series as series
 from app.fork.models import RecurringOccurrence
@@ -95,7 +96,7 @@ async def list_overdue(
     ctx: WorkspaceContext = Depends(current_workspace),
     session: AsyncSession = Depends(get_async_session),
 ):
-    """Occurrences dated today or earlier that are not transactions yet (they count nowhere)."""
+    """Occurrences dated today or earlier that are not transactions yet (projections count them from tomorrow)."""
     found = await lifecycle.overdue(session, ctx.workspace.id, app_today())
     return [
         OverdueRead(
@@ -125,10 +126,10 @@ async def list_occurrences(
     """The occurrences of the schedule's whole series with their state, each with its part's id (at most 60)."""
     today = app_today()
     start = from_date or today - timedelta(days=92)
-    end = (to_date or today + timedelta(days=366)) + timedelta(days=1)
+    rec = await _schedule(session, ctx.workspace.id, recurring_id)
+    end = (to_date or fork_interval.listing_end(rec.next_occurrence, today)) + timedelta(days=1)  # #88
     if start >= end:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="from must not be after to")
-    rec = await _schedule(session, ctx.workspace.id, recurring_id)
     _, listed = await series.series_occurrences(session, rec, start, end, today)
     return [OccurrenceRead(**vars(item)) for item in listed]
 
