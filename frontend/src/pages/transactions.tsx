@@ -96,7 +96,7 @@ import { listDate } from '@/lib/list-date'
 import { InstallmentBadge } from '@/fork/installment-series/installment-badge' // fork #26
 import { LedgerView } from '@/fork/ledger/ledger-page' // fork #97
 import { initialTransactionsView, readTransactionsView, storeTransactionsView } from '@/fork/ledger/view-mode' // fork #97, #118
-import { TransactionsScopeBar } from '@/fork/ledger/financial-context' // fork #118
+import { TransactionsContextPanel } from '@/fork/ledger/financial-context' // fork #118, #142
 
 type TransactionUpdatePayload = TransactionEditPayload & {
   apply_to_transfer_pair?: boolean
@@ -1763,8 +1763,9 @@ export default function TransactionsPage() {
         }
       />
 
-      {viewMode !== 'ledger' && (  // fork #118: the selection (list), what it covers and the collapsible financial context
-        <TransactionsScopeBar
+      <div className={viewMode !== 'ledger' ? 'lg:flex lg:items-start lg:gap-4' : undefined}>  {/* fork #142 */}
+      {viewMode !== 'ledger' && (  // fork #142: the account table and results, left of the list on wide screens
+        <TransactionsContextPanel
           scope={accountScope}
           selectable={viewMode === 'list'}
           explicitIds={filterAccountIds}
@@ -1775,6 +1776,7 @@ export default function TransactionsPage() {
           onScopeChange={() => { setFilterAccountIds([]); setPage(1) }}
         />
       )}
+      <div className="min-w-0 flex-1">
 
       {/* Filters */}
       <TransactionsFilterBar
@@ -2334,6 +2336,8 @@ export default function TransactionsPage() {
           </div>
         </div>
       )}
+      </div>
+      </div>
       {/* Bulk Action Bar — aligned with the main content area: clears the
           fixed sidebar on lg+ and matches the page's max-w-7xl + p-6 wrapper
           so the bar visually sits over the transactions list, not the

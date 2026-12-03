@@ -582,6 +582,23 @@
   },
   "ledger": {
     "context": {
+      "total": "Total",
+      "results": "Results",
+      "income": "Income",
+      "received": "Received",
+      "transfersIn": "Transfers in",
+      "expenses": "Expenses",
+      "paid": "Paid",
+      "transfersOut": "Transfers out",
+      "result": "Result",
+      "details": "Details",
+      "hideDetails": "Hide details",
+      "opening": "Opening balance",
+      "internal": "Transfers between selected accounts",
+      "other": "Kept out of reports",
+      "rest": "Other movements in the period (not in the lines above)",
+      "adjustment": "Exchange-rate and bank adjustment",
+      "closing": "Closing balance",
       "title": "Financial context of the selected accounts",
       "legend": "Confirmed is what is posted. Projected adds pending items, recurring occurrences and provisions. Figures follow the selected accounts and the period, never the filters."
     },

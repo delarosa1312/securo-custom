@@ -126,6 +126,10 @@ test('Per-view account selection: dashboard, Transactions, persistence, None gua
     await screenshot(page, '96-7-phone')
     await page.keyboard.press('Escape')
     await page.goto('/transactions')
+    // #142: on a phone the panel starts folded; opening it shows the selector.
+    await expect(page.getByTestId('financial-context-toggle')).toBeVisible()
+    const panelToggle = page.getByTestId('financial-context-toggle')
+    if ((await panelToggle.getAttribute('aria-expanded')) !== 'true') await panelToggle.click()
     await expect(page.getByTestId('account-scope-inline-transactions')).toBeVisible()
     await screenshot(page, '96-8-phone')
 

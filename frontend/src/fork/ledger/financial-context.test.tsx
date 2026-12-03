@@ -12,7 +12,7 @@ vi.mock('@/fork/account-scope', () => ({ AccountScopeSelector: () => null, Accou
 vi.mock('@/hooks/use-display-locale', () => ({ useDisplayLocale: () => 'en-US', useDateLocale: () => 'en-US' }))
 vi.mock('@/hooks/use-privacy-mode', () => ({ usePrivacyMode: () => ({ mask: (v: string) => v }) }))
 
-import { TransactionsScopeBar } from './financial-context'
+import { TransactionsContextPanel } from './financial-context'
 
 const figures = (closing: string) => ({
   opening: '1000', income: '500', expense: '200', transfers_in: '0', transfers_out: '0', transfers_internal: '0',
@@ -25,7 +25,7 @@ const response = {
 }
 const scope = { viewId: 'transactions', accountIds: ['a1'], queryIds: ['a1'], isNone: false, ready: true } as never
 const render = () => renderWithProviders(
-  <TransactionsScopeBar
+  <TransactionsContextPanel
     scope={scope} selectable={false} explicitIds={[]} collectionIds={null}
     from="" to="" month="2026-12" onScopeChange={vi.fn()}
   />,
@@ -38,14 +38,23 @@ beforeEach(() => {
 })
 
 describe('financial context panel', () => {
-  it('asks nothing while closed, then one row-less request for the month when opened', async () => {
+  it('asks nothing while folded, then one row-less request for the month when opened', async () => {
+    localStorage.setItem('securo.transactions.contextOpen', '0')
     const { user } = render()
     await new Promise((r) => setTimeout(r, 20))
     expect(ledger.get).not.toHaveBeenCalled()
     await user.click(screen.getByTestId('financial-context-toggle'))
     await waitFor(() => expect(ledger.get).toHaveBeenCalledTimes(1))
     expect(ledger.get).toHaveBeenCalledWith({ from: '2026-12-01', to: '2026-12-31', account_ids: undefined, limit: 1 })
-    expect(await screen.findByTestId('ledger-summary')).toBeInTheDocument()
+    expect(await screen.findByTestId('context-total')).toHaveTextContent('1,300')
+    expect(screen.getByTestId('context-results')).toBeInTheDocument()
+  })
+})
+
+describe('panel default', () => {
+  it('is open on a wide screen and asks at once', async () => {
+    render()
+    await waitFor(() => expect(ledger.get).toHaveBeenCalledTimes(1))
   })
 })
 

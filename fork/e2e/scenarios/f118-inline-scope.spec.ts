@@ -31,10 +31,12 @@ test('#118 inline scope: selection, sentence, context panel, remembered mode, re
     const to = iso(new Date(y, m, 0))
     const ledger = (ids: string[]) =>
       rest<Ledger>(token, 'GET', `/api/transactions/ledger?from=${from}&to=${to}${ids.map((id) => `&account_ids=${id}`).join('')}`)
-    const both = await ledger([alpha.id, beta.id])
+    const openIds = (await rest<(Account & { is_closed: boolean })[]>(token, 'GET', '/api/accounts')).filter((a) => !a.is_closed).map((a) => a.id)
+    const both = await ledger(openIds)
     const onlyBeta = await ledger([beta.id])
+    const alphaBeta = await ledger([alpha.id, beta.id])
     saveEvidence('f118-both.rest.json', both)
-    expect(Number(both.projected.closing) - Number(onlyBeta.projected.closing)).toBeCloseTo(1000, 2)
+    expect(Number(alphaBeta.projected.closing) - Number(onlyBeta.projected.closing)).toBeCloseTo(1000, 2)
 
     await loginInBrowser(page)
     // Cross-view: the cash flow report's last day equals the ledger's closing for the same scope (REST).
@@ -50,14 +52,24 @@ test('#118 inline scope: selection, sentence, context panel, remembered mode, re
     const boxBeta = inline.getByRole('checkbox', { name: new RegExp(`${run} Beta`) })
     await expect(boxAlpha).toBeVisible()
     await expect(page.getByTestId('effective-scope-line')).toContainText('this view')
+    // #142: open on a wide screen, the table and Total come from the ledger endpoint (same as REST).
+    await expect(page.getByTestId('context-total')).toContainText(usd(Math.abs(Number(both.projected.closing))))
+    await expect(page.getByTestId('context-results')).toBeVisible()
+    await page.getByTestId('context-details-toggle').click()
+    await expect(page.getByTestId('ledger-figure-closing')).toBeVisible()
+    // Folded, it asks nothing (the choice is remembered).
+    await page.getByTestId('financial-context-toggle').click()
+    await expect(page.getByTestId('context-total')).toHaveCount(0)
     let asked = 0
     page.on('request', (r) => { if (r.url().includes('/api/transactions/ledger')) asked += 1 })
+    await page.reload()
     await page.waitForLoadState('networkidle')
     expect(asked).toBe(0)
     await page.getByTestId('financial-context-toggle').click()
-    await expect(page.getByTestId('ledger-summary')).toBeVisible()
-    await expect(page.getByTestId('ledger-figure-closing')).toBeVisible()
-    await screenshot(page, '118-1-list-context-desktop')
+    await expect(page.getByTestId('context-total')).toBeVisible()
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.waitForLoadState('networkidle')
+    await screenshot(page, '142-1-list-panel-1440x900')
 
     // 2. One click unticks Alpha: it stays listed, the figures follow the selection, the line says what covers.
     await boxAlpha.click()
@@ -67,7 +79,7 @@ test('#118 inline scope: selection, sentence, context panel, remembered mode, re
     const others = (await rest<(Account & { is_closed: boolean })[]>(token, 'GET', '/api/accounts')).filter((a) => !a.is_closed && a.id !== alpha.id)
     const rest1 = await ledger(others.map((a) => a.id))
     saveEvidence('f118-without-alpha.rest.json', rest1)
-    await expect(page.getByTestId('ledger-figure-closing')).toContainText(usd(Math.abs(Number(rest1.projected.closing))))
+    await expect(page.getByTestId('context-total')).toContainText(usd(Math.abs(Number(rest1.projected.closing))))
 
     // 3. None: the empty state, nothing asked; All brings every account back.
     await inline.getByRole('button', { name: 'None' }).click()
@@ -84,7 +96,7 @@ test('#118 inline scope: selection, sentence, context panel, remembered mode, re
     await expect(page.getByTestId('ledger-view')).toBeVisible()
     await page.getByRole('button', { name: /^List$/ }).click()
     await page.goto('/transactions')
-    await expect(page.getByTestId('transactions-scope-bar')).toBeVisible()
+    await expect(page.getByTestId('transactions-context-panel')).toBeVisible()
     await expect(page.getByTestId('ledger-view')).toHaveCount(0)
 
     // 5. Cash Flow: its own inline selection; unticking Alpha sends the other account only.
@@ -100,9 +112,11 @@ test('#118 inline scope: selection, sentence, context panel, remembered mode, re
     // 6. Phone: the selection wraps and the panel stays inside the page.
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(`/transactions?from=${from}&to=${to}`)
-    await expect(page.getByTestId('transactions-scope-bar')).toBeVisible()
+    await expect(page.getByTestId('transactions-context-panel')).toBeVisible()
     await page.waitForLoadState('networkidle')
-    await screenshot(page, '118-3-list-phone')
+    const phoneToggle = page.getByTestId('financial-context-toggle')
+    if ((await phoneToggle.getAttribute('aria-expanded')) !== 'true') await phoneToggle.click()
+    await screenshot(page, '142-2-list-phone')
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
   } finally {
     // Back to the defaults: the saved selections this run made.

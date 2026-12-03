@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ChevronsUpDown, RotateCcw, Wallet } from 'lucide-react'
@@ -37,6 +37,8 @@ interface Props {
   align?: 'start' | 'end'
   /** Fork #118: `inline` lists the accounts in the page instead of behind a button. */
   variant?: 'popover' | 'inline'
+  /** Fork #142: with `inline`, draws the account list itself. */
+  renderAccounts?: (listed: Account[]) => ReactNode
   className?: string
   /** Called after any change made here, e.g. to drop a page's own URL filter. */
   onChange?: () => void
@@ -48,7 +50,7 @@ const isOpen = (account: Account) => !account.is_closed
  * Fork #96: tick the accounts one view covers. Recalculates at once (no Apply);
  * All / Available / None and the Collections are shortcuts that fill the ticks.
  */
-export function AccountScopeSelector({ scope: given, balances, accountFilter = isOpen, align = 'end', variant = 'popover', className, onChange }: Props) {
+export function AccountScopeSelector({ scope: given, balances, accountFilter = isOpen, align = 'end', variant = 'popover', renderAccounts, className, onChange }: Props) {
   const scope = useMemo(() => withOnChange(given, onChange), [given, onChange])
   const { t } = useTranslation()
   const isMobile = useIsMobile()
@@ -76,7 +78,7 @@ export function AccountScopeSelector({ scope: given, balances, accountFilter = i
     </Button>
   )
   if (variant === 'inline') {
-    return <InlineScope scope={scope} listed={listed} balances={balances} className={className} />
+    return <InlineScope scope={scope} listed={listed} balances={balances} className={className} renderAccounts={renderAccounts} />
   }
   const body = <ScopeBody scope={scope} listed={listed} balances={balances} summary={summary} />
 

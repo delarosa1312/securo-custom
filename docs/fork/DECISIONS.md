@@ -1055,6 +1055,14 @@ is no longer owed, with every step visible in a preview and reversible (unsettle
 - **Not colour alone**: ledger rows already carry an icon and a word for overdue, pending, projected, skipped and
   transfers, and amounts a sign. Dashboard widgets are lane C's.
 
+### #142: context panel beside the list (same D-040)
+
+- **Left panel on wide screens** (`lg`, 18rem, sticky, collapsible, state remembered): one compact account table
+  (Confirmed, Projected, Total), All / Available / None and collections on top, then Results (Income, Expenses, Result)
+  with the rest behind Details. Same ledger endpoint, no new calculation. Stacked and folded by default on phones.
+- **Skipped as not small**: status filter chips and a List running balance. Ledger mode keeps its own summary.
+- **Trade-off**: at 1440 wide the list is 848px, so its last columns scroll horizontally; folding the panel gives them back.
+
 ## D-041 Dashboard widgets: three overlaps become modes of existing widgets, saved layouts are read through an alias map (2026-12-03, #120)
 
 Decision: Month result becomes the "Summary" mode of Month results (`fork-results`, with Table and Chart);

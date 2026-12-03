@@ -582,6 +582,23 @@
   },
   "ledger": {
     "context": {
+      "total": "Total",
+      "results": "Resultados",
+      "income": "Receitas",
+      "received": "Recebido",
+      "transfersIn": "Transferências recebidas",
+      "expenses": "Despesas",
+      "paid": "Pago",
+      "transfersOut": "Transferências enviadas",
+      "result": "Resultado",
+      "details": "Detalhes",
+      "hideDetails": "Ocultar detalhes",
+      "opening": "Saldo inicial",
+      "internal": "Transferências entre contas selecionadas",
+      "other": "Fora dos relatórios",
+      "rest": "Outros movimentos do período (fora das linhas acima)",
+      "adjustment": "Ajuste cambial e bancário",
+      "closing": "Saldo final",
       "title": "Contexto financeiro das contas selecionadas",
       "legend": "Confirmado é o que está lançado. Previsto soma pendentes, ocorrências recorrentes e provisões. Os valores seguem as contas selecionadas e o período, nunca os filtros."
     },
