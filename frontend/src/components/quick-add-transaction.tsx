@@ -9,7 +9,15 @@ import { extractApiError } from '@/lib/api-errors'
  * to Transactions in the sidebar). Loaded lazily by the layout, and it only
  * fetches its lists while open, so pages that never use it pay nothing.
  */
-export default function QuickAddTransaction({ open, onClose }: { open: boolean; onClose: () => void }) {
+export default function QuickAddTransaction({
+  open,
+  onClose,
+  initialType,
+}: {
+  open: boolean
+  onClose: () => void
+  initialType?: 'debit' | 'credit'
+}) {
   const {
     mutation: createMutation,
     create: createTransaction,
@@ -43,6 +51,7 @@ export default function QuickAddTransaction({ open, onClose }: { open: boolean; 
         createMutation.reset()
       }}
       transaction={null}
+      initialType={initialType}
       duplicateDraft={duplicateDraft}
       formResetKey={formResetKey}
       categories={categoriesList ?? []}

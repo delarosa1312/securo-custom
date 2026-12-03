@@ -728,5 +728,14 @@
     },
     "unconverted": "Fora do total: sem cotação para {{currencies}}",
     "noAccounts": "Nenhuma conta nesta visão."
+  },
+  "transactionEntry": {
+    "create": "Adicionar transação",
+    "menu": "Mais formas de adicionar",
+    "kind": {
+      "expense": "Despesa",
+      "income": "Receita",
+      "transfer": "Transferência"
+    }
   }
 }
