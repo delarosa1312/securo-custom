@@ -1021,3 +1021,39 @@ is no longer owed, with every step visible in a preview and reversible (unsettle
   Creating a manual account with a look is two steps (create, then set) so the create tool stays upstream's.
 - **Not colour alone**: ledger rows already carry an icon and a word for overdue, pending, projected, skipped and
   transfers, and amounts a sign. Dashboard widgets are lane C's.
+
+## D-041 Dashboard widgets: three overlaps become modes of existing widgets, saved layouts are read through an alias map (2026-12-03, #120)
+
+Decision: Month result becomes the "Summary" mode of Month results (`fork-results`, with Table and Chart);
+Spending breakdown (`spending-distribution`) becomes the Donut form of By category (`fork-categories`, which also
+takes side, confirmed or projected values and the budget beside expenses); Upcoming becomes `fork-payables` showing
+both sides over the next 30 days. Overview, Account balances, Balance flow and Cash flow stay separate (different
+meaning). Spending by category (`spending-by-category`) stays: its month-over-month chips and drill-down are not in
+the fork categories widget, and the audit said to keep it until they are (overrule to merge it later).
+
+Layouts: a layout item may carry a small `config` (scalars only, at most 8 keys; validated server side, additive,
+old rows stay valid). `resolveLayout` maps the old ids through `LEGACY_WIDGETS` before it drops unknown ids, keeps
+the first place and width, and a widget saved under both names keeps its own mode. It never writes: the migrated
+arrangement is saved at the person's next change, so a rollback to the previous image still reads the old rows.
+Account scopes need no mapping: none of the three old widgets had one (they used the Collection), and the merged
+ones keep their existing view ids, so `account_scopes` rows are untouched.
+
+Semantics that change for someone who had the old widgets: Month result figures now come from the month-flow
+projection of the widget's own account selection (default: available accounts) instead of the summary endpoint
+under the global Collection; Spending breakdown reads the categories route (refunds netted, confirmed or projected)
+instead of the spending summary; Upcoming now lists pending rows and transfers as To pay and To receive do (the old
+list showed recurring occurrences only), over today plus 30 days read from this and next month.
+
+Also in D-041: the budget beside expenses is offered only while the widget shows every account (the budget plan is not
+per account); the first mode change on a never-customised dashboard saves the default arrangement as the person's own
+(the same as moving any widget); "See all" is shown for one side over a month only.
+Decision (#117): the one dialog gets Expense, Income and Transfer tabs (the Transfer tab is the transfer form hosted in the
+same shell and saved by `createTransfer`; the amount, description and date carry across a tab switch). The primary
+fields are amount, date, description, account and category; everything else is under "More" or, by the user's
+`transaction_fields` preference (always, collapsed, hidden, kept in the free-form `user.preferences`, no migration),
+in the form. A field that holds a value is never hidden, and hidden fields stay mounted, so an edit sends them
+unchanged. A new transaction takes its account's currency until a currency is chosen on purpose; an existing row
+keeps its own. The posted/pending status is a footer switch (a date after today starts pending until it is used);
+reconciled, scheduled and projected stay derived. One Repeat control: Once, Every N periods (the #88 interval) or
+Installments; provisions stay on the Recurring page. Closing with changes asks first, and an amount error shows
+after the field is left, not while typing.

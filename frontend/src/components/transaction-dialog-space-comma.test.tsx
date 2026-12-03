@@ -65,7 +65,8 @@ describe('TransactionDialog under space grouping and comma decimals', () => {
 
     await user.type(description, 'Notebook')
     await user.type(amount, '50,25')
-    await user.click(within(dialog).getByLabelText(t('transactions.makeInstallment')))
+    await user.click(within(dialog).getByRole('button', { name: t('fork.transactionEntry.more') }))
+    await user.click(within(dialog).getByTestId('repeat-installments'))
     await user.click(within(dialog).getByRole('button', { name: t('common.save') }))
 
     expect(onSave).toHaveBeenCalledTimes(1)
@@ -79,6 +80,8 @@ describe('TransactionDialog under space grouping and comma decimals', () => {
 
     await user.type(description, 'Notebook')
     await user.type(amount, '50.25')
+    expect(within(dialog).queryByRole('alert')).toBeNull() // no error while still typing
+    await user.tab()
 
     expect(within(dialog).getByRole('alert')).toHaveTextContent(
       t('common.invalidAmount', { example: '1234,56' }),
@@ -96,6 +99,7 @@ describe('TransactionDialog under space grouping and comma decimals', () => {
 
     await user.type(description, 'Notebook')
     await user.type(amount, '50.25')
+    await user.tab()
     expect(within(dialog).getByRole('alert')).toBeInTheDocument()
 
     await user.clear(amount)

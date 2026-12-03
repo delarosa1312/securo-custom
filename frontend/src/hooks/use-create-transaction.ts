@@ -9,7 +9,7 @@ import { useAuth } from '@/contexts/auth-context'
 import type { SaveAction, TransactionSavePayload } from '@/components/transaction-dialog'
 import type { InstallmentSeriesInput, Transaction, TransactionEditPayload } from '@/types'
 
-export type RecurringInput = { frequency: string; end_date?: string }
+export type RecurringInput = { frequency: string; end_date?: string; interval?: number }
 
 export type CreateTransactionInput = {
   tx: TransactionEditPayload
@@ -60,6 +60,7 @@ export function useCreateTransaction({ onDone }: { onDone: () => void }) {
           currency: payload.tx.currency ?? userCurrency,
           type: payload.tx.type,
           frequency: payload.recurringData.frequency,
+          ...(payload.recurringData.interval ? { interval: payload.recurringData.interval } : {}),
           start_date: payload.tx.date,
           end_date: payload.recurringData.end_date || undefined,
           category_id: payload.tx.category_id || undefined,

@@ -61,7 +61,8 @@ describe('TransactionDialog with comma decimals', () => {
     await user.type(dialog.querySelector('input[required]:not([inputmode])')!, 'Notebook')
     await user.type(dialog.querySelector('input[inputmode="decimal"]')!, typedAmount)
     if (repeatAsInstallments) {
-      await user.click(within(dialog).getByLabelText(t('transactions.makeInstallment')))
+      await user.click(within(dialog).getByRole('button', { name: t('fork.transactionEntry.more') }))
+      await user.click(within(dialog).getByTestId('repeat-installments'))
     }
     await user.click(within(dialog).getByRole('button', { name: t('common.save') }))
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
