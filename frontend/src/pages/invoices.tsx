@@ -253,7 +253,7 @@ export default function InvoicesPage() {
                     ? t('invoices.summary.paidThisMonth')
                     : t('invoices.summary.receivedThisMonth')}
                 </p>
-                <p className="text-sm font-bold tabular-nums text-emerald-600" data-testid="summary-received">
+                <p className="text-sm font-bold tabular-nums text-amount-positive" data-testid="summary-received">
                   {money(summary?.received_this_month)}
                 </p>
               </div>

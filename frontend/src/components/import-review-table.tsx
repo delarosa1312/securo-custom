@@ -246,7 +246,7 @@ export function ImportReviewTable({
                   <TableCell className={`py-2.5 text-sm ${tx.excluded ? 'line-through text-muted-foreground' : 'text-foreground'}`}>
                     {tx.description}
                   </TableCell>
-                  <TableCell className={`py-2.5 text-end text-sm font-bold tabular-nums ${tx.type === 'credit' ? 'text-emerald-600' : 'text-rose-500'}`}>
+                  <TableCell className={`py-2.5 text-end text-sm font-bold tabular-nums ${tx.type === 'credit' ? 'text-amount-positive' : 'text-amount-negative'}`}>
                     <span dir="ltr">{tx.type === 'credit' ? '+' : '−'}{formatCurrency(Math.abs(Number(tx.amount)), userCurrency, locale)}</span>
                   </TableCell>
                   <TableCell className="py-2.5">

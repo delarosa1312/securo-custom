@@ -60,6 +60,7 @@ import {
   getNetWorthDomain,
   shouldFillNetWorthArea,
 } from '@/lib/net-worth-chart-utils'
+import { amountClass } from '@/fork/readability/amount-color' // fork #146
 
 // A small qualitative palette of well-separated hues for the composition
 // detail ring. Capped to a handful of slices, distinct colours make each
@@ -616,7 +617,7 @@ export default function ReportsPage() {
   const compositionBreakdownData = snapshotBreakdownData ?? breakdownData
 
   const changePrefix = (summary?.change_amount ?? 0) >= 0 ? '+' : ''
-  const changeColor = (summary?.change_amount ?? 0) >= 0 ? 'text-emerald-600' : 'text-rose-500'
+  const changeColor = amountClass(summary?.change_amount ?? 0, { neutral: 'text-muted-foreground' })
 
   const tooltipStyle = {
     background: 'var(--card)',
@@ -1103,7 +1104,7 @@ export default function ReportsPage() {
                   {t(currentTab.labelKey)}
                 </p>
                 <div className="flex items-baseline gap-3">
-                  <p className="text-3xl font-bold tabular-nums text-foreground">
+                  <p className={`text-3xl font-bold tabular-nums ${amountClass(summary?.primary_value ?? 0, { neutral: 'text-foreground' })}`}>
                     {mask(formatCurrency(summary?.primary_value ?? 0, userCurrency, locale))}
                   </p>
                   {summary?.change_percent !== null && summary?.change_percent !== undefined && (
@@ -1112,7 +1113,7 @@ export default function ReportsPage() {
                     </span>
                   )}
                 </div>
-                <p className="text-xs text-muted-foreground mt-0.5">
+                <p className={`text-xs mt-0.5 ${amountClass(summary?.change_amount ?? 0, { neutral: 'text-muted-foreground' })}`}>
                   {mask(`${changePrefix}${formatCurrency(summary?.change_amount ?? 0, userCurrency, locale)}`)}
                   {' '}{t(meta?.type === 'cash_flow' ? 'reports.vsToday' : 'reports.vsStart')}
                 </p>
@@ -1152,7 +1153,7 @@ export default function ReportsPage() {
                       </p>
                     </div>
                     <p
-                      className={`text-lg font-bold tabular-nums ${runwayDate ? 'text-rose-600 dark:text-rose-400' : 'text-foreground'}`}
+                      className={`text-lg font-bold tabular-nums ${runwayDate ? 'text-amount-negative' : 'text-foreground'}`}
                     >
                       {mask(formatCurrency(lowestBalance, userCurrency, locale))}
                       {/* The day the balance bottoms out, but only when the

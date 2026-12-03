@@ -102,7 +102,7 @@ function DayTooltip({ active, payload, f }: {
           {moves.map((m, i) => (
             <li key={`${m.id ?? m.recurring_id}-${i}`} className="flex justify-between gap-3">
               <span className="truncate">{m.description}</span>
-              <span className={cn('shrink-0 tabular-nums', m.amount < 0 ? 'text-foreground' : 'text-emerald-600 dark:text-emerald-400')}>{f.money(m.amount)}</span>
+              <span className={cn('shrink-0 tabular-nums', m.amount < 0 ? 'text-foreground' : 'text-amount-positive')}>{f.money(m.amount)}</span>
             </li>
           ))}
           {day.movements.length > TOOLTIP_MOVES && (

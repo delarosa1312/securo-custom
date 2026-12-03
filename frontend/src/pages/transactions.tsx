@@ -2219,13 +2219,13 @@ export default function TransactionsPage() {
             <div className="flex items-center justify-between sm:hidden">
               <span className="flex items-baseline gap-1.5 text-xs">
                 <span className="text-muted-foreground">{t('transactions.summaryIncome')}</span>
-                <span className="text-sm font-semibold tabular-nums text-emerald-600">
+                <span className="text-sm font-semibold tabular-nums text-amount-positive">
                   {mask(formatCurrency(data.summary.income, data.summary.currency, locale))}
                 </span>
               </span>
               <span className="flex items-baseline gap-1.5 text-xs">
                 <span className="text-muted-foreground">{t('transactions.summaryExpenses')}</span>
-                <span className="text-sm font-semibold tabular-nums text-rose-500">
+                <span className="text-sm font-semibold tabular-nums text-amount-negative">
                   {mask(formatCurrency(data.summary.expense, data.summary.currency, locale))}
                 </span>
               </span>
@@ -2253,13 +2253,13 @@ export default function TransactionsPage() {
             )}
             <span className="hidden sm:flex items-baseline gap-1.5 text-xs">
               <span className="text-muted-foreground">{t('transactions.summaryIncome')}</span>
-              <span className="text-sm font-semibold tabular-nums text-emerald-600">
+              <span className="text-sm font-semibold tabular-nums text-amount-positive">
                 {mask(formatCurrency(data.summary.income, data.summary.currency, locale))}
               </span>
             </span>
             <span className="hidden sm:flex items-baseline gap-1.5 text-xs">
               <span className="text-muted-foreground">{t('transactions.summaryExpenses')}</span>
-              <span className="text-sm font-semibold tabular-nums text-rose-500">
+              <span className="text-sm font-semibold tabular-nums text-amount-negative">
                 {mask(formatCurrency(data.summary.expense, data.summary.currency, locale))}
               </span>
             </span>

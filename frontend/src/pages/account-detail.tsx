@@ -53,6 +53,7 @@ import {
 } from 'recharts'
 import { InstallmentBadge } from '@/fork/installment-series/installment-badge' // fork #26
 import { provisionDescription } from '@/fork/recurring-provision/projected-description' // fork #99
+import { amountClass } from '@/fork/readability/amount-color' // fork #146
 
 // Rows per "Show more" on a non-credit-card account. Balances come from the
 // server, so they hold whatever has been loaded (#1202).
@@ -1320,7 +1321,7 @@ export default function AccountDetailPage() {
                 {mask(formatCurrency(billTotal, displayCurrency, locale))}
               </p>
               {deltaPct != null && prevCycleLabel && (
-                <p className={`text-[10px] sm:text-xs font-medium mt-0.5 tabular-nums ${deltaPct > 0 ? 'text-rose-500' : 'text-emerald-600'}`}>
+                <p className={`text-[10px] sm:text-xs font-medium mt-0.5 tabular-nums ${deltaPct > 0 ? 'text-amount-negative' : 'text-amount-positive'}`}>
                   {deltaPct > 0 ? '+' : ''}{deltaPct.toFixed(0)}% <span className="text-muted-foreground font-normal">vs {prevCycleLabel}</span>
                 </p>
               )}
@@ -1332,7 +1333,7 @@ export default function AccountDetailPage() {
                   {t('accounts.currentTag')}
                 </span>
               </p>
-              <p className="text-[length:clamp(0.7rem,3.5vw,1.25rem)] sm:text-2xl font-bold tabular-nums text-emerald-600">
+              <p className="text-[length:clamp(0.7rem,3.5vw,1.25rem)] sm:text-2xl font-bold tabular-nums text-amount-positive">
                 {account.available_credit != null
                   ? mask(formatCurrency(Number(account.available_credit), account.currency, locale))
                   : '—'}
@@ -1359,7 +1360,7 @@ export default function AccountDetailPage() {
             <p className="text-[10px] sm:text-xs font-medium text-muted-foreground mb-1 truncate">
               {t('accounts.currentBalance')}
             </p>
-            <p className={`text-[length:clamp(0.7rem,3.5vw,1.25rem)] sm:text-2xl font-bold tabular-nums ${(summary?.current_balance ?? 0) < 0 ? 'text-rose-500' : 'text-emerald-600'}`}>
+            <p className={`text-[length:clamp(0.7rem,3.5vw,1.25rem)] sm:text-2xl font-bold tabular-nums ${amountClass(summary?.current_balance ?? 0, { neutral: 'text-foreground' })}`}>
               {mask(formatCurrency(totalBalance, displayCurrency, locale))}
             </p>
           </div>
@@ -1367,7 +1368,7 @@ export default function AccountDetailPage() {
             <p className="text-[10px] sm:text-xs font-medium text-muted-foreground mb-1 truncate">
               {t('accounts.projectedBalance', 'Projected balance')}
             </p>
-            <p className={`text-[length:clamp(0.7rem,3.5vw,1.25rem)] sm:text-2xl font-bold tabular-nums ${projectedBalance < 0 ? 'text-rose-500' : 'text-emerald-600'}`}>
+            <p className={`text-[length:clamp(0.7rem,3.5vw,1.25rem)] sm:text-2xl font-bold tabular-nums ${amountClass(projectedBalance, { neutral: 'text-foreground' })}`}>
               {mask(formatCurrency(projectedBalance, displayCurrency, locale))}
             </p>
             {/* Naming the gap keeps the two cards from reading as a
@@ -1384,7 +1385,7 @@ export default function AccountDetailPage() {
             <p className="text-[10px] sm:text-xs font-medium text-muted-foreground mb-1 truncate">
               {t('accounts.income')}
             </p>
-            <p className="text-[length:clamp(0.7rem,3.5vw,1.25rem)] sm:text-2xl font-bold tabular-nums text-emerald-600">
+            <p className="text-[length:clamp(0.7rem,3.5vw,1.25rem)] sm:text-2xl font-bold tabular-nums text-amount-positive">
               {mask(formatCurrency(actualIncome, displayCurrency, locale))}
             </p>
             {hasProjectedIncome && (
@@ -1397,7 +1398,7 @@ export default function AccountDetailPage() {
             <p className="text-[10px] sm:text-xs font-medium text-muted-foreground mb-1 truncate">
               {t('accounts.expenses')}
             </p>
-            <p className="text-[length:clamp(0.7rem,3.5vw,1.25rem)] sm:text-2xl font-bold tabular-nums text-rose-500">
+            <p className="text-[length:clamp(0.7rem,3.5vw,1.25rem)] sm:text-2xl font-bold tabular-nums text-amount-negative">
               {mask(formatCurrency(actualExpenses, displayCurrency, locale))}
             </p>
             {hasProjectedExpenses && (
@@ -1490,7 +1491,7 @@ export default function AccountDetailPage() {
                   <p className="text-[10px] sm:text-xs font-medium text-muted-foreground uppercase tracking-wide">
                     {t('accounts.utilization')}
                   </p>
-                  <p className={`text-sm font-bold tabular-nums ${rawPct >= 100 ? 'text-rose-500' : 'text-foreground'}`}>{rawPct.toFixed(1)}%</p>
+                  <p className={`text-sm font-bold tabular-nums ${rawPct >= 100 ? 'text-amount-negative' : 'text-foreground'}`}>{rawPct.toFixed(1)}%</p>
                 </div>
                 <div className="h-2 bg-muted/60 rounded-full overflow-hidden mb-2">
                   <div
@@ -1846,7 +1847,7 @@ export default function AccountDetailPage() {
                             <span className="text-muted-foreground">—</span>
                           )}
                         </td>
-                        <td className={`px-2 sm:px-4 py-3 text-end text-xs sm:text-sm font-semibold tabular-nums whitespace-nowrap ${tx.is_ignored ? 'text-gray-500' : tx.type === 'credit' ? 'text-emerald-600' : 'text-rose-500'}`}>
+                        <td className={`px-2 sm:px-4 py-3 text-end text-xs sm:text-sm font-semibold tabular-nums whitespace-nowrap ${tx.is_ignored ? 'text-gray-500' : tx.type === 'credit' ? 'text-amount-positive' : 'text-amount-negative'}`}>
                           <span dir="ltr">{mask(`${tx.is_ignored ? ' ' : tx.type === 'credit' ? '+' : '-'}${formatCurrency(Math.abs(Number(tx.amount)), tx.currency, locale)}`)}</span>
                           {tx.currency !== userCurrency && tx.amount_primary != null && (
                             <span className="block text-[10px] text-muted-foreground tabular-nums">
@@ -1856,7 +1857,7 @@ export default function AccountDetailPage() {
                         </td>
                         {/* A card's column holds the balance, not cycle spend,
                             so debt is negative here like everywhere else (#920). */}
-                        <td className={`px-4 py-3 text-end tabular-nums text-sm hidden sm:table-cell whitespace-nowrap ${tx.runningBalance < 0 ? 'text-rose-500' : 'text-muted-foreground'}`}>
+                        <td className={`px-4 py-3 text-end tabular-nums text-sm hidden sm:table-cell whitespace-nowrap ${amountClass(tx.runningBalance, { neutral: 'text-muted-foreground' })}`}>
                           {mask(formatCurrency(tx.runningBalance, displayCurrency, locale))}
                         </td>
                       </tr>

@@ -338,7 +338,7 @@ function RecurringTab() {
                     {isTransferSchedule(rt) && <TransferRoute schedule={rt} accounts={accountsList ?? []} />}
                     <SeriesSince rt={rt} all={allRecurring} />
                   </td>
-                  <td className={`py-3 text-xs sm:text-sm font-bold tabular-nums ${isTransferSchedule(rt) ? 'text-foreground' : rt.type === 'credit' ? 'text-emerald-600' : 'text-rose-500'}`}>
+                  <td className={`py-3 text-xs sm:text-sm font-bold tabular-nums ${isTransferSchedule(rt) ? 'text-foreground' : rt.type === 'credit' ? 'text-amount-positive' : 'text-amount-negative'}`}>
                     {mask(ltrAmount(`${isTransferSchedule(rt) ? '' : rt.type === 'credit' ? '+' : '−'}${formatCurrency(rt.amount, rt.currency, locale)}`))}
                     {rt.currency !== userCurrency && rt.amount_primary != null && (
                       <div className="flex items-center gap-1 text-[11px] font-normal text-muted-foreground">

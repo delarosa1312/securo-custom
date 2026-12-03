@@ -97,13 +97,13 @@ export function PayeeDetailDialog({
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                 <div>
                   <p className="text-xs text-muted-foreground">{t('payees.totalSpent')}</p>
-                  <p className="text-lg font-bold text-rose-500 tabular-nums">
+                  <p className="text-lg font-bold text-amount-negative tabular-nums">
                     {mask(formatCurrency(summaryData.total_spent, userCurrency, locale))}
                   </p>
                 </div>
                 <div>
                   <p className="text-xs text-muted-foreground">{t('payees.totalReceived')}</p>
-                  <p className="text-lg font-bold text-emerald-600 tabular-nums">
+                  <p className="text-lg font-bold text-amount-positive tabular-nums">
                     {mask(formatCurrency(summaryData.total_received, userCurrency, locale))}
                   </p>
                 </div>
@@ -141,7 +141,7 @@ export function PayeeDetailDialog({
                             {tx.category?.name && <> · {tx.category.name}</>}
                           </p>
                         </div>
-                        <span className={`text-sm font-semibold tabular-nums ms-3 ${tx.type === 'debit' ? 'text-rose-500' : 'text-emerald-600'}`}>
+                        <span className={`text-sm font-semibold tabular-nums ms-3 ${tx.type === 'debit' ? 'text-amount-negative' : 'text-amount-positive'}`}>
                           {mask(formatCurrency(tx.amount, tx.currency, locale))}
                         </span>
                       </div>

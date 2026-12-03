@@ -1055,7 +1055,7 @@ function MobileDayRow({
         </div>
         <div className="flex flex-col items-end gap-0.5 text-end">
           {metric === 'balance' ? (
-            <p className={cn('text-sm font-bold tabular-nums', day.ending_balance < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400')}>
+            <p className={cn('text-sm font-bold tabular-nums', day.ending_balance < 0 ? 'text-amount-negative' : 'text-amount-positive')}>
               {mask(formatCurrency(day.ending_balance, currency, locale))}
             </p>
           ) : (

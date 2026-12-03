@@ -116,7 +116,7 @@ export function CategoriesWidget({ month, currency, config, onConfig }: {
                         </div>
                       )}
                       {withBudget && (
-                        <p className={cn('ms-7 text-xs tabular-nums', cap != null && value(line) > cap ? 'font-medium text-rose-600 dark:text-rose-400' : 'text-muted-foreground')}>
+                        <p className={cn('ms-7 text-xs tabular-nums', cap != null && value(line) > cap ? 'font-medium text-amount-negative' : 'text-muted-foreground')}>
                           {cap == null
                             ? t('fork.dashboardViews.categories.noBudget')
                             : value(line) > cap

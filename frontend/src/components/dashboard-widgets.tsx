@@ -31,6 +31,7 @@ import type { DashboardSummary, InvoiceDirection, Transaction } from '@/types'
 import { isIncludedInAvailable } from '@/fork/available-balance/available-account'
 import { UpcomingOverdueLine } from '@/fork/recurring-lifecycle/overdue-section'  // fork F-005
 import { provisionDescription } from '@/fork/recurring-provision/projected-description' // fork #99
+import { amountClass } from '@/fork/readability/amount-color' // fork #146
 
 /**
  * What the dashboard is looking at, for widgets that fetch their own data.
@@ -266,7 +267,7 @@ export function MonthResultWidget({ scope }: { scope: DashboardScope }) {
       ) : (
         <div className="flex flex-1 flex-col justify-between gap-4">
           <div>
-            <p className={cn('text-2xl font-bold tabular-nums', result < 0 ? 'text-rose-500' : 'text-foreground')}>
+            <p className={cn('text-2xl font-bold tabular-nums', amountClass(result, { neutral: 'text-foreground' }))}>
               <span dir="ltr">
                 {result > 0 ? '+' : ''}
                 {money(result)}
@@ -279,11 +280,11 @@ export function MonthResultWidget({ scope }: { scope: DashboardScope }) {
           <div className="grid grid-cols-2 gap-4">
             <div>
               <p className="text-xs text-muted-foreground">{t('dashboard.monthlyIncome')}</p>
-              <p className="text-sm font-semibold tabular-nums text-emerald-600 dark:text-emerald-400"><span dir="ltr">+{money(income)}</span></p>
+              <p className="text-sm font-semibold tabular-nums text-amount-positive"><span dir="ltr">+{money(income)}</span></p>
             </div>
             <div>
               <p className="text-xs text-muted-foreground">{t('dashboard.monthlyExpenses')}</p>
-              <p className="text-sm font-semibold tabular-nums text-rose-500"><span dir="ltr">-{money(expenses)}</span></p>
+              <p className="text-sm font-semibold tabular-nums text-amount-negative"><span dir="ltr">-{money(expenses)}</span></p>
             </div>
           </div>
         </div>
@@ -333,7 +334,7 @@ export function UpcomingWidget({ scope }: { scope: DashboardScope }) {
               <li key={`${row.recurring_id}-${row.account_id}-${row.date}`} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
                 <CategoryIcon icon={row.category_icon} color={row.category_color} size="sm" />
                 <span className="min-w-0 flex-1 truncate text-sm">{provisionDescription(row.description, row.provision_used, t, locale)}</span>
-                <span className={cn('text-sm font-semibold tabular-nums', row.type === 'credit' ? 'text-emerald-600 dark:text-emerald-400' : 'text-foreground')}>
+                <span className={cn('text-sm font-semibold tabular-nums', row.type === 'credit' ? 'text-amount-positive' : 'text-foreground')}>
                   <span dir="ltr">
                     {row.type === 'credit' ? '+' : '-'}
                     {mask(formatCurrency(Math.abs(amount), currency, locale))}
@@ -425,13 +426,13 @@ export function FlaggedWidget({ scope, onOpen }: { scope: DashboardScope; onOpen
                       <span className="block truncate text-sm">{tx.description}</span>
                       {tx.flag_note && <span className="block truncate text-xs text-muted-foreground">{tx.flag_note}</span>}
                     </span>
-                    <span className={cn('text-sm font-semibold tabular-nums', tx.type === 'credit' ? 'text-emerald-600 dark:text-emerald-400' : 'text-foreground')}>
+                    <span className={cn('text-sm font-semibold tabular-nums', tx.type === 'credit' ? 'text-amount-positive' : 'text-foreground')}>
                       <span dir="ltr">
                         {tx.type === 'credit' ? '+' : '-'}
                         {mask(formatCurrency(Math.abs(amount), currency, locale))}
                       </span>
                     </span>
-                    <span className={cn('w-16 text-end text-xs tabular-nums', state === 'overdue' ? 'font-medium text-rose-600 dark:text-rose-400' : 'text-muted-foreground')}>
+                    <span className={cn('w-16 text-end text-xs tabular-nums', state === 'overdue' ? 'font-medium text-amount-negative' : 'text-muted-foreground')}>
                       {tx.flag_due_date
                         ? new Date(`${tx.flag_due_date}T00:00:00`).toLocaleDateString(dateLocale, { day: '2-digit', month: 'short' })
                         : t('widgets.flagged.noDate')}
@@ -629,7 +630,7 @@ export function InvoiceTotalsWidget({ direction, scope }: { direction: InvoiceDi
           <div className="grid grid-cols-2 gap-4">
             <div>
               <p className="text-xs text-muted-foreground">{t('invoices.summary.overdue')}</p>
-              <p className={cn('text-sm font-semibold tabular-nums', overdue > 0 ? 'text-rose-500' : 'text-foreground')}>{money(overdue)}</p>
+              <p className={cn('text-sm font-semibold tabular-nums', overdue > 0 ? 'text-amount-negative' : 'text-foreground')}>{money(overdue)}</p>
               {summary.overdue_count > 0 && (
                 <p className="text-xs text-muted-foreground">{t('invoices.summary.overdueCount', { count: summary.overdue_count })}</p>
               )}
@@ -638,7 +639,7 @@ export function InvoiceTotalsWidget({ direction, scope }: { direction: InvoiceDi
               <p className="text-xs text-muted-foreground">
                 {t(receivable ? 'invoices.summary.receivedThisMonth' : 'invoices.summary.paidThisMonth')}
               </p>
-              <p className={cn('text-sm font-semibold tabular-nums', receivable && Number(summary.received_this_month) > 0 && 'text-emerald-600 dark:text-emerald-400')}>
+              <p className={cn('text-sm font-semibold tabular-nums', receivable && Number(summary.received_this_month) > 0 && 'text-amount-positive')}>
                 {money(summary.received_this_month)}
               </p>
             </div>
@@ -780,14 +781,14 @@ export function RecurringRevenueWidget({ scope }: { scope: DashboardScope }) {
               {rows
                 .filter((row) => row === main || Number(row.monthly_lost) > 0)
                 .map((row) => (
-                  <p key={row.currency} className={cn('text-sm font-semibold tabular-nums', Number(row.monthly_lost) > 0 ? 'text-rose-500' : 'text-foreground')}>
+                  <p key={row.currency} className={cn('text-sm font-semibold tabular-nums', Number(row.monthly_lost) > 0 ? 'text-amount-negative' : 'text-foreground')}>
                     {money(row.monthly_lost, row.currency)}
                   </p>
                 ))}
             </div>
             <div>
               <p className="text-xs text-muted-foreground">{t('invoices.schedules.summary.pastDue')}</p>
-              <p className={cn('text-sm font-semibold tabular-nums', pastDue > 0 ? 'text-rose-500' : 'text-foreground')}>
+              <p className={cn('text-sm font-semibold tabular-nums', pastDue > 0 ? 'text-amount-negative' : 'text-foreground')}>
                 {pastDue}
               </p>
             </div>

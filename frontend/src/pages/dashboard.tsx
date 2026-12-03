@@ -94,6 +94,7 @@ import { InstallmentDeleteScopeDialog } from '@/fork/installments/delete-scope'
 import { useInstallmentDelete } from '@/fork/installments/use-installment-delete'
 import { InstallmentBadge } from '@/fork/installment-series/installment-badge' // fork #26
 import { provisionDescription } from '@/fork/recurring-provision/projected-description' // fork #99
+import { amountClass } from '@/fork/readability/amount-color' // fork #146
 
 function formatDate(dateStr: string, locale = 'pt-BR') {
   return new Date(dateStr + 'T00:00:00').toLocaleDateString(locale)
@@ -964,7 +965,7 @@ export default function DashboardPage() {
                   colour is left to mean direction (income, expenses) and
                   exception (a negative balance), so it still says something
                   when it does appear. */}
-              <p className={`text-3xl font-bold tabular-nums leading-tight ${availableBalance < 0 ? 'text-rose-500' : 'text-foreground'}`}>
+              <p className={`text-3xl font-bold tabular-nums leading-tight ${amountClass(availableBalance, { neutral: 'text-foreground' })}`}>
                 {mask(formatCurrency(availableBalance, primaryCurrency, locale))}
               </p>
               {/* Visible text, not a hover title, so touch users can read it. */}
@@ -998,7 +999,7 @@ export default function DashboardPage() {
                             share a name, and the mask suffix is what tells them
                             apart in a row of chips. */}
                         <span className="text-muted-foreground group-hover:text-foreground transition-colors">{getAccountLabel(acc)}</span>
-                        <span className={`font-semibold tabular-nums ${bal < 0 ? 'text-rose-500' : 'text-foreground'}`}>
+                        <span className={`font-semibold tabular-nums ${amountClass(bal, { neutral: 'text-foreground' })}`}>
                           {mask(formatCurrency(bal, balCurrency, locale))}
                         </span>
                       </Link>
@@ -1052,7 +1053,7 @@ export default function DashboardPage() {
               <Skeleton className="h-6 w-20" />
             ) : (
               <>
-                <p className="text-xl font-bold tabular-nums text-emerald-600">
+                <p className="text-xl font-bold tabular-nums text-amount-positive">
                   {mask(ltrAmount(`+${formatCurrency(income, primaryCurrency, locale)}`))}
                 </p>
                 {Math.abs(projectedIncome - income) >= 0.01 && (
@@ -1081,7 +1082,7 @@ export default function DashboardPage() {
               <Skeleton className="h-6 w-20" />
             ) : (
               <>
-                <p className="text-xl font-bold tabular-nums text-rose-500">
+                <p className="text-xl font-bold tabular-nums text-amount-negative">
                   {mask(ltrAmount(`-${formatCurrency(expenses, primaryCurrency, locale)}`))}
                 </p>
                 {Math.abs(projectedExpenses - expenses) >= 0.01 && (
@@ -1155,7 +1156,7 @@ export default function DashboardPage() {
               <Skeleton className="h-6 w-24" />
             ) : (
               <>
-                <p className={`text-lg sm:text-xl font-bold tabular-nums ${totalBalance < 0 ? 'text-rose-500' : 'text-foreground'}`}>
+                <p className={`text-lg sm:text-xl font-bold tabular-nums ${amountClass(totalBalance, { neutral: 'text-foreground' })}`}>
                   {mask(formatCurrency(totalBalance, primaryCurrency, locale))}
                 </p>
                 {/* Visible text, not a hover title, so touch users can read it. */}
@@ -1378,7 +1379,7 @@ export default function DashboardPage() {
               {!balanceHistoryLoading && lastCurrentPoint && (
                 <div className="text-end">
                   <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">{t('dashboard.balancePeriodVariation')}</p>
-                  <span className={`text-lg font-bold tabular-nums ${monthVariation >= 0 ? 'text-emerald-600' : 'text-rose-500'}`}>
+                  <span className={`text-lg font-bold tabular-nums ${amountClass(monthVariation, { neutral: 'text-foreground' })}`}>
                     {mask(ltrAmount(`${monthVariation > 0 ? '+' : ''}${formatCurrency(monthVariation, userCurrency, locale)}`))}
                   </span>
                 </div>
@@ -1781,7 +1782,7 @@ export default function DashboardPage() {
 
                         {/* Amount */}
                         <div className="shrink-0 text-end">
-                          <span className={`text-sm font-bold tabular-nums ${row.isIgnored ? 'text-gray-500' : row.type === 'credit' ? 'text-emerald-600' : 'text-rose-500'}`}>
+                          <span className={`text-sm font-bold tabular-nums ${row.isIgnored ? 'text-gray-500' : row.type === 'credit' ? 'text-amount-positive' : 'text-amount-negative'}`}>
                             {mask(ltrAmount(`${row.isIgnored ? ' ' : row.type === 'credit' ? '+' : '\u2212'}${formatCurrency(Math.abs(row.amount), row.currency, locale)}`))}
                           </span>
                           {row.isShared && row.parentTotal != null && (
@@ -1909,7 +1910,7 @@ export default function DashboardPage() {
                             })()}
                           </TableCell>
                           <TableCell className="py-2.5 pe-5 text-end">
-                            <span className={`text-sm font-semibold tabular-nums ${row.isIgnored ? 'text-gray-500' : row.type === 'credit' ? 'text-emerald-600' : 'text-rose-500'}`}>
+                            <span className={`text-sm font-semibold tabular-nums ${row.isIgnored ? 'text-gray-500' : row.type === 'credit' ? 'text-amount-positive' : 'text-amount-negative'}`}>
                               {mask(ltrAmount(`${row.isIgnored ? ' ' : row.type === 'credit' ? '+' : '-'}${formatCurrency(Math.abs(row.amount), row.currency, locale)}`))}
                             </span>
                             {row.isShared && row.parentTotal != null && (

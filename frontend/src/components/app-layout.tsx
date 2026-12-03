@@ -81,8 +81,10 @@ import { useLocalAuthEnabled } from '@/hooks/use-local-auth'
 import { formatCurrency } from '@/lib/format'
 
 const QuickAddTransaction = lazy(() => import('@/components/quick-add-transaction'))
+import { useTextSize } from '@/fork/readability/use-text-size' // fork #146
 import { CreateFab } from '@/fork/transaction-entry/create-fab' // fork #116
 import { CREATE_TRANSACTION_EVENT, type CreateKind } from '@/fork/transaction-entry/create-events' // fork #116
+import { amountClass } from '@/fork/readability/amount-color' // fork #146
 
 /** Placeholder rows shown while the workspace's module list is in flight. */
 function NavSkeleton() {
@@ -108,6 +110,7 @@ function NavSkeleton() {
 export function AppLayout() {
   const { t } = useTranslation()
   const { user, logout, updateUser } = useAuth()
+  useTextSize() // fork #146: applies the saved text size as the root font size
   const { activeAccountIds } = useCollectionFilter()
   const userCurrency = user?.preferences?.currency_display ?? 'USD'
   const locale = useDisplayLocale()
@@ -562,7 +565,7 @@ export function AppLayout() {
                     <AlertCircle size={12} aria-hidden="true" className="shrink-0 text-amber-500" />
                   )}
                   <span
-                    className={`tabular-nums font-medium text-xs ${totalBalance < 0 ? 'text-rose-400' : 'text-sidebar-muted'}`}
+                    className={`tabular-nums font-medium text-xs ${amountClass(totalBalance, { neutral: 'text-sidebar-muted' })}`}
                   >
                     {mask(formatCurrency(totalBalance, userCurrency, locale))}
                   </span>
@@ -604,7 +607,7 @@ export function AppLayout() {
                           </span>
                         </div>
                         <div className="text-end shrink-0 ms-2">
-                          <span className={`block tabular-nums font-medium text-xs ${balance < 0 ? 'text-rose-400' : 'text-sidebar-foreground'}`}>
+                          <span className={`block tabular-nums font-medium text-xs ${amountClass(balance, { neutral: 'text-sidebar-foreground' })}`}>
                             {mask(formatCurrency(balance, balanceCurrency, locale))}
                           </span>
                         </div>

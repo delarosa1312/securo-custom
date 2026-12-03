@@ -66,11 +66,11 @@ export function ResultsWidget({ month, currency, config, onConfig }: {
                 <dl className="grid grid-cols-2 gap-3">
                   <div>
                     <dt className="text-xs text-muted-foreground">{t('fork.dashboardViews.results.income')}</dt>
-                    <dd className="text-base font-semibold tabular-nums text-emerald-600 dark:text-emerald-400"><span dir="ltr">+{f.money(d.projected.income)}</span></dd>
+                    <dd className="text-base font-semibold tabular-nums text-amount-positive"><span dir="ltr">+{f.money(d.projected.income)}</span></dd>
                   </div>
                   <div>
                     <dt className="text-xs text-muted-foreground">{t('fork.dashboardViews.results.expenses')}</dt>
-                    <dd className="text-base font-semibold tabular-nums text-rose-500"><span dir="ltr">-{f.money(d.projected.expenses)}</span></dd>
+                    <dd className="text-base font-semibold tabular-nums text-amount-negative"><span dir="ltr">-{f.money(d.projected.expenses)}</span></dd>
                   </div>
                 </dl>
               </div>

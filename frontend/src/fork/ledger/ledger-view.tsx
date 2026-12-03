@@ -187,7 +187,7 @@ function LedgerTable({ data, rows, canWrite, onAction }: {
               </p>
             </div>
             <div className="shrink-0 text-right">
-              <p className={cn('text-sm font-medium tabular-nums', row.type === 'credit' && !row.counterpart && 'text-emerald-600 dark:text-emerald-400')}>
+              <p className={cn('text-sm font-medium tabular-nums', row.type === 'credit' && !row.counterpart && 'text-amount-positive')}>
                 {money(row.type === 'credit' ? row.amount : `-${row.amount}`, true, row.currency)}
               </p>
               <p className="text-xs tabular-nums text-muted-foreground" data-testid="ledger-running">{money(row.running_projected, true)}</p>
@@ -233,7 +233,7 @@ function LedgerTable({ data, rows, canWrite, onAction }: {
             </td>
             <td className="max-w-40 px-3 py-2"><span className="flex min-w-0 items-center gap-1.5"><AccountMark accountId={row.account_id} /><span className="truncate">{row.account_name ?? ''}</span></span></td>
             <td className="max-w-40 truncate px-3 py-2">{row.category_name ?? ''}</td>
-            <td className={cn('whitespace-nowrap px-3 py-2 text-right tabular-nums', row.type === 'credit' && !row.counterpart && 'text-emerald-600 dark:text-emerald-400')}>
+            <td className={cn('whitespace-nowrap px-3 py-2 text-right tabular-nums', row.type === 'credit' && !row.counterpart && 'text-amount-positive')}>
               {money(row.type === 'credit' ? row.amount : `-${row.amount}`, true, row.currency)}
             </td>
             <td className="whitespace-nowrap px-3 py-2 text-right font-medium tabular-nums" data-testid="ledger-running">{money(row.running_projected, true)}</td>

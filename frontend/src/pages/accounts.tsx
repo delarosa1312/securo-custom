@@ -55,6 +55,7 @@ import { AvailableBalanceMarker } from '@/fork/available-balance/available-balan
 import { AvailableBalanceSwitch } from '@/fork/available-balance/available-balance-switch'
 import { AccountAppearanceFields } from '@/fork/account-appearance/account-appearance-fields' // fork #119
 import { hasAvailableSetting } from '@/fork/available-balance/available-account'
+import { amountClass } from '@/fork/readability/amount-color' // fork #146
 
 // Account types offered in the create/edit dialog. Shared between the manual
 // type selector and the connected-account override selector so the list stays
@@ -400,7 +401,7 @@ export default function AccountsPage() {
                         </div>
                       </Link>
                       <div className="shrink-0 text-end">
-                        <p className={`text-xs sm:text-sm font-semibold tabular-nums ${(acc.type === 'credit_card' ? bal > 0 : bal < 0) ? 'text-rose-500' : 'text-foreground'}`}>
+                        <p className={`text-xs sm:text-sm font-semibold tabular-nums ${amountClass(bal, { owed: acc.type === 'credit_card', neutral: 'text-foreground' })}`}>
                           {mask(formatCurrency(bal, acc.currency, locale))}
                         </p>
                         {isCC && acc.available_credit != null ? (
@@ -607,7 +608,7 @@ export default function AccountsPage() {
                                 </div>
                               </Link>
                               <div className="shrink-0 text-end">
-                                <p className={`text-xs sm:text-sm font-semibold tabular-nums ${(acc.type === 'credit_card' ? bal > 0 : bal < 0) ? 'text-rose-500' : 'text-foreground'}`}>
+                                <p className={`text-xs sm:text-sm font-semibold tabular-nums ${amountClass(bal, { owed: acc.type === 'credit_card', neutral: 'text-foreground' })}`}>
                                   {mask(formatCurrency(bal, acc.currency, locale))}
                                 </p>
                                 {isCC && acc.available_credit != null ? (
@@ -674,7 +675,7 @@ export default function AccountsPage() {
                           {t('accounts.reopen')}
                         </Button>
                       )}
-                      <p className="text-sm font-semibold tabular-nums text-muted-foreground w-32 text-end">
+                      <p className={`text-sm font-semibold tabular-nums w-32 text-end ${amountClass(Number(acc.current_balance), { owed: acc.type === 'credit_card', neutral: 'text-muted-foreground' })}`}>
                         {mask(formatCurrency(Number(acc.current_balance), acc.currency, locale))}
                       </p>
                     </div>

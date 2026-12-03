@@ -2226,12 +2226,12 @@ export default function AssetsPage() {
                   <div>
                     <span className="text-xs font-medium text-muted-foreground">{t('assets.currentValue')}</span>
                     {base > 0 && (
-                      <p className={`text-[11px] tabular-nums font-medium mt-0.5 ${isLoss ? 'text-rose-500' : 'text-emerald-600'}`}>
+                      <p className={`text-[11px] tabular-nums font-medium mt-0.5 ${isLoss ? 'text-amount-negative' : 'text-amount-positive'}`}>
                         <span dir="ltr">{diff >= 0 ? '+' : ''}{formatCurrency(diff, formCurrency, locale)}</span>
                       </p>
                     )}
                   </div>
-                  <span className={`text-xl font-bold tabular-nums ${isLoss ? 'text-rose-600' : 'text-emerald-600'}`}>
+                  <span className={`text-xl font-bold tabular-nums ${isLoss ? 'text-amount-negative' : 'text-amount-positive'}`}>
                     {formatCurrency(projectedGrowthValue, formCurrency, locale)}
                   </span>
                 </div>
@@ -2963,7 +2963,7 @@ function AssetDetail({ assetId, currency, locale: loc, dateLocale: dateLoc, purc
                       {mask(formatCurrency(v.amount, currency, loc))}
                     </span>
                     {change != null && (
-                      <span className={`text-[11px] tabular-nums font-medium ${change >= 0 ? 'text-emerald-600' : 'text-rose-500'}`}>
+                      <span className={`text-[11px] tabular-nums font-medium ${change >= 0 ? 'text-amount-positive' : 'text-amount-negative'}`}>
                         <span dir="ltr">{change >= 0 ? '+' : ''}{mask(formatCurrency(change, currency, loc))}</span>
                         {changePct != null && ` (${changePct >= 0 ? '+' : ''}${changePct.toFixed(2)}%)`}
                       </span>

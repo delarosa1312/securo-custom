@@ -862,7 +862,7 @@ export default function InvoiceDetailPage() {
                           })()}
                         </div>
                       </td>
-                      <td className="py-3 text-end text-sm font-bold tabular-nums text-emerald-600">
+                      <td className="py-3 text-end text-sm font-bold tabular-nums text-amount-positive">
                         {money(allocation.amount)}
                       </td>
                       <td className="py-3 pe-4 sm:pe-5 text-end w-16">

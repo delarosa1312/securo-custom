@@ -12,6 +12,7 @@ import { useAppTheme } from '@/hooks/use-app-theme'
 import { useFeatureFlags } from '@/hooks/use-feature-flags'
 import { usePluginReports, usePluginWidgets } from '@/hooks/use-plugin-reports'
 import { SURFACE_ENTRIES, type LibraryEntry, type LibraryKind, type Surface } from '@/lib/library'
+import { TextSizePicker } from '@/fork/readability/text-size-picker' // fork #146
 import { ThemePreview } from '@/components/theme-preview'
 import { THEME_CHOICES, THEME_LABEL_KEY, themeChoice, type ThemeChoice } from '@/lib/theme-choice'
 import { localized } from '@/lib/localized-text'
@@ -64,6 +65,7 @@ export function LibraryDialog({
             </TabsContent>
             <TabsContent value="themes" className="mt-0">
               <ModePicker />
+              <TextSizePicker /> {/* fork #146 */}
               <Themes />
             </TabsContent>
           </div>

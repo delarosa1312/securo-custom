@@ -29,6 +29,7 @@ import { usePrivacyMode } from '@/hooks/use-privacy-mode'
 import { formatCompactCurrency, formatCurrency, ltrAmount } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import type { ReportView as View, ReportViewBlock, ReportViewFormat, ReportViewWidth } from '@/types'
+import { amountClass } from '@/fork/readability/amount-color' // fork #146
 
 // The theme's series colors, as Securo's own charts use them.
 const PALETTE = Array.from({ length: 12 }, (_, i) => `var(--chart-${i + 1})`)
@@ -119,7 +120,7 @@ function Kpi({ block, f }: { block: Block<'kpi'>; f: Formatter }) {
       <p className="text-xs font-medium text-muted-foreground">{block.label}</p>
       <p className="mt-1 text-2xl font-semibold tabular-nums">{f.value(block.value, format)}</p>
       {delta !== null && delta !== undefined && (
-        <p className={cn('mt-0.5 text-xs tabular-nums', good ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400')}>
+        <p className={cn('mt-0.5 text-xs tabular-nums', good ? 'text-amount-positive' : 'text-amount-negative')}>
           {delta >= 0 ? '+' : ''}{f.value(delta, block.delta_format ?? format)}
         </p>
       )}
@@ -535,8 +536,7 @@ function Table({ block, f }: { block: Block<'table'>; f: Formatter }) {
                   return (
                     <td key={column.key}
                       className={cn('relative py-2 pe-3 last:pe-0', numeric(column.format) ? 'text-end tabular-nums' : 'text-start',
-                        column.signed && n !== null && n < 0 && 'text-rose-600 dark:text-rose-400',
-                        column.signed && n !== null && n > 0 && 'text-emerald-600 dark:text-emerald-400')}>
+                        column.signed && amountClass(n))}>
                       {column.bar && n !== null && max > 0 && (
                         <span aria-hidden className="absolute inset-y-1.5 end-0 rounded bg-primary/10" style={{ width: `${(Math.abs(n) / max) * 100}%` }} />
                       )}
@@ -551,7 +551,8 @@ function Table({ block, f }: { block: Block<'table'>; f: Formatter }) {
             <tfoot>
               <tr className="border-t font-semibold">
                 {block.columns.map((column, c) => (
-                  <td key={column.key} className={cn('py-2 pe-3 last:pe-0', numeric(column.format) ? 'text-end tabular-nums' : 'text-start')}>
+                  <td key={column.key} className={cn('py-2 pe-3 last:pe-0', numeric(column.format) ? 'text-end tabular-nums' : 'text-start',
+                    column.total && column.signed && amountClass(block.rows.reduce((sum, row) => sum + (Number(row[column.key]) || 0), 0)))}>
                     {column.total
                       ? f.value(block.rows.reduce((sum, row) => sum + (Number(row[column.key]) || 0), 0), column.format)
                       : c === 0 ? t('reports.pluginReport.totalRow') : ''}
