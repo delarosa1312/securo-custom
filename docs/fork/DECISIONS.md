@@ -1235,3 +1235,6 @@ and a new id (one extra call for an old client). Every proposal result gets `sta
 schemas stay), preview tools `readOnlyHint` false, the internal runtime unchanged. Costs: an apply is two handler
 runs (the preview rerun, then the write), and a store outage stops applies (previews still work). A tool result's own
 `status` key (one tool) moves to `record_status`. Detail and error codes: `docs/fork/guides/mcp-apply.md`.
+
+Follow-up (#166): the apply protocol's refusal texts state facts in the same convention as the descriptions
+(D-050); `test_mcp_tool_text.py` scans them too.

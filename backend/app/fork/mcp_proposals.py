@@ -75,19 +75,19 @@ APPLY_ONLY: dict[str, dict[str, frozenset[str]]] = {
 }
 
 _MESSAGES = {
-    PREVIEW_REQUIRED: "Nothing was changed. Show this preview to the user and, once they agree, call this tool again "
-    "with apply=true, the same arguments and this proposal_id.",
-    STALE_PROPOSAL: "Nothing was changed. The arguments or the data differ from the preview that was shown. Show "
-    "this fresh preview to the user and apply with the new proposal_id once they agree.",
+    PREVIEW_REQUIRED: "Nothing was changed. Applying needs this preview's proposal_id, apply=true and the same "
+    "arguments, once the user has approved this preview.",
+    STALE_PROPOSAL: "Nothing was changed. The arguments or the data differ from the preview that was shown. This is "
+    "the current preview; applying it needs its new proposal_id once the user has approved it.",
     PROPOSAL_NOT_FOUND: "Nothing was changed. This proposal_id is unknown, expired or belongs to another tool, "
-    "workspace or user. Show this preview to the user and apply with the new proposal_id once they agree.",
-    PROPOSAL_IN_PROGRESS: "Nothing was changed by this call. Another call is applying this proposal right now; "
-    "repeat it in a moment to read the result.",
-    STORE_UNAVAILABLE: "Nothing was changed. The proposal store is unreachable, so changes cannot be applied right "
-    "now. Previews still work; try again later.",
+    "workspace or user. This is a new preview with its own proposal_id.",
+    PROPOSAL_IN_PROGRESS: "Nothing was changed by this call. Another call is applying this proposal now; a later call "
+    "with the same proposal_id returns its result.",
+    STORE_UNAVAILABLE: "Nothing was changed. The proposal store is unreachable, so applies are refused for now. "
+    "Previews still work.",
     NOT_APPLIED: "Nothing was changed. The tool returned the preview again instead of applying it.",
     OUTCOME_UNKNOWN: "This proposal was being applied when the server lost track of it, so it may or may not have "
-    "been applied. Check the current data before repeating anything. A fresh preview and id follow.",
+    "been applied; the current data shows which. A fresh preview and id follow.",
 }
 
 
