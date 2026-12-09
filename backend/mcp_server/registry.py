@@ -91,6 +91,9 @@ def list_tools(*, legacy: bool = True) -> list[dict[str, Any]]:
         if legacy:
             item["_securo"] = extras
         out.append(item)
+    from app.fork.mcp_proposals import with_proposal_id_fields  # fork #159
+
+    with_proposal_id_fields(out, {s.name for s in REGISTRY.values() if s.is_proposal})
     return out
 
 
@@ -117,4 +120,8 @@ async def call_tool(
 
     with bound_to_currency_workspace(workspace_id):
         async with use_timezone(session, workspace_id):
+            if spec.is_proposal:  # fork #159: server-checked proposals and a status on every result
+                from app.fork.mcp_proposals import run_proposal
+
+                return await run_proposal(spec, session, ctx, workspace_id, arguments)
             return await spec.handler(session=session, ctx=ctx, **(arguments or {}))

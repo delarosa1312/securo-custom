@@ -257,5 +257,19 @@ async def test_editor_can_apply(session, test_user, test_workspace):
     await session.commit()
 
     ctx = CallContext(user_id=test_user.id, workspace_id=test_workspace.id, external=True)
-    result = await call_tool(session, ctx, "propose_create_rule", {**_RULE_ARGS, "apply": True})
+    # fork #159: an apply needs the id the preview handed out.
+    from unittest.mock import patch
+
+    from tests.fork._proposal_store import FakeRedis
+
+    fake = FakeRedis()
+
+    async def _get_redis():
+        return fake
+
+    with patch("app.core.redis.get_redis", _get_redis):
+        preview = await call_tool(session, ctx, "propose_create_rule", dict(_RULE_ARGS))
+        result = await call_tool(
+            session, ctx, "propose_create_rule", {**_RULE_ARGS, "apply": True, "proposal_id": preview["proposal_id"]}
+        )
     assert result["applied"] is True
