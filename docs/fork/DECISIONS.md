@@ -1235,3 +1235,12 @@ and a new id (one extra call for an old client). Every proposal result gets `sta
 schemas stay), preview tools `readOnlyHint` false, the internal runtime unchanged. Costs: an apply is two handler
 runs (the preview rerun, then the write), and a store outage stops applies (previews still work). A tool result's own
 `status` key (one tool) moves to `record_status`. Detail and error codes: `docs/fork/guides/mcp-apply.md`.
+
+## D-052 Eight backend CI shards, folded after every release (2026-12-09, #162)
+
+Backend CI took 11 to 12 minutes per PR, almost all of it the test run, and the four shards drifted apart after
+every round that added tests (6 to 11 minutes on PR 156), because new tests have no recorded duration. Decision
+(Matheus, 2026-12-09): eight shards instead of four, with the durations folded from a current CI run, and the
+coordinator folds the release PR's durations into `backend/.test_durations` with every release record. Public
+repository, so the extra runners cost nothing. Upstream's `ci.yml` and `merge_test_durations.py` carry the change
+as a three-value hook (shard count, splits, coverage combine).
