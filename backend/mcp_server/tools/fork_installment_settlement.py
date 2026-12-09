@@ -40,9 +40,9 @@ def _refused(exc: settlement.SettlementRefused, **extra: Any) -> dict[str, Any]:
         "type": "object",
         "properties": {
             "series_id": _ID,
-            "action": {"type": "string", "enum": ["settle", "unsettle", "cancel_stale"]},
-            "purchase_total": {"type": "number", "exclusiveMinimum": 0},
-            "clear_total": {"type": "boolean"},
+            "action": {"type": "string", "enum": ["settle", "unsettle", "cancel_stale"], "description": "Applies only with `apply=true`: what to do with the purchase."},
+            "purchase_total": {"type": "number", "exclusiveMinimum": 0, "description": "Applies only with `apply=true` and action=settle: the total the user gave."},
+            "clear_total": {"type": "boolean", "description": "Applies only with `apply=true` and action=unsettle: also forgets the total given."},
             "transaction_ids": {"type": "array", "items": _ID, "minItems": 1, "description": "Applies only with `apply=true` and action=cancel_stale: the stale pending parcels in the preview's cancel_body."},
             "apply": _APPLY_FIELD,
         },

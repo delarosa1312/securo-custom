@@ -322,6 +322,7 @@ async def _call_tool(
         payload = {
             "content": [{"type": "text", "text": f"Access denied: {exc}"}],
             "isError": True,
+            **_failure_fields(name, ctx, "forbidden", str(exc)),
         }
     except ToolInputError as exc:
         # Expected too: the model sent a value the filter does not know, often
@@ -332,6 +333,7 @@ async def _call_tool(
         payload = {
             "content": [{"type": "text", "text": f"Invalid argument: {exc}"}],
             "isError": True,
+            **_failure_fields(name, ctx, "validation", str(exc)),
         }
     except Exception as exc:  # noqa: BLE001
         logger.exception("MCP tool failure: %s", name)
@@ -343,6 +345,15 @@ async def _call_tool(
     if result_meta is not None:
         payload = {"resultType": "complete", **payload, "_meta": result_meta}
     return _ok(req_id, payload)
+
+
+def _failure_fields(name: str, ctx: CallContext, kind: str, message: str) -> dict:
+    """fork #159: a refused proposal call also carries status and error_code as structured content."""
+    if not (ctx.external and REGISTRY[name].is_proposal):
+        return {}
+    from app.fork.mcp_proposals import classify_failure
+
+    return {"structuredContent": classify_failure(kind, message)}
 
 
 def _safe_json(obj: Any) -> str:

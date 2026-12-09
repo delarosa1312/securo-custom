@@ -565,6 +565,15 @@ async def test_budget_delete_unknown_and_cross_workspace(
 
 
 async def _mcp_call(user_id, monkeypatch, name, arguments, *, external=False):
+    from tests.fork._proposal_store import call_like_an_external_client  # fork #159
+
+    async def send(args):
+        return await _mcp_call_once(user_id, monkeypatch, name, args, external=external)
+
+    return await call_like_an_external_client(send, arguments, external=external)
+
+
+async def _mcp_call_once(user_id, monkeypatch, name, arguments, *, external=False):
     """Call a tool over JSON-RPC with a minted token, as an MCP client does."""
     import mcp_server.main as mcp_main
     from tests.conftest import TestSessionLocal
