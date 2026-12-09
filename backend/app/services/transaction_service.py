@@ -1945,12 +1945,14 @@ async def link_existing_as_transfer(
     for tx in txns:
         tx.transfer_pair_id = transfer_pair_id
 
+    debit_tx = next(tx for tx in txns if tx.type == "debit")
+    credit_tx = next(tx for tx in txns if tx.type == "credit")
+    # fork #151: a linked cross-currency pair carries the amount actually exchanged.
+    await settle_pair_amount(session, debit_tx.user_id, workspace_id, debit_tx, credit_tx)
+
     await session.commit()
     for tx in txns:
         await session.refresh(tx, ["category"])
-
-    debit_tx = next(tx for tx in txns if tx.type == "debit")
-    credit_tx = next(tx for tx in txns if tx.type == "credit")
     return debit_tx, credit_tx
 
 

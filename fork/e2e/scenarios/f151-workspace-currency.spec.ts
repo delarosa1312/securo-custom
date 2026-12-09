@@ -15,7 +15,7 @@ test('Primary currency per workspace: screen, REST, MCP and a transfer', async (
   const token = await restToken()
   const [seedWs] = await rest<Workspace[]>(token, 'GET', '/api/workspaces')
   const biz = await rest<Workspace>(token, 'POST', '/api/workspaces', {
-    name: 'Synthetic Business', kind: 'business', default_currency: 'BRL', self_membership: true,
+    name: `Synthetic Business ${Date.now()}`, kind: 'business', default_currency: 'BRL', self_membership: true,
   })
   const currencyOf = async (ws: Workspace) =>
     (await rest<Prefs>(token, 'GET', '/api/users/me', undefined, ws.id)).preferences.currency_display
@@ -35,7 +35,7 @@ test('Primary currency per workspace: screen, REST, MCP and a transfer', async (
 
   // Screen: switching workspace switches the currency shown, without a reload.
   await loginInBrowser(page)
-  await page.goto('/dashboard')
+  await page.goto('/')
   await expect(page.locator('body')).not.toContainText('R$')
   await screenshot(page, 'seed-workspace-usd')
   await page.getByRole('button', { name: seedWs.name }).click()

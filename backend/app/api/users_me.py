@@ -48,6 +48,10 @@ async def _request_workspace_id(
     except HTTPException:
         if x_workspace_id and strict:
             raise
+        if x_workspace_id:
+            # A stale id (archived, left): read the default workspace, the one the
+            # client falls back to, instead of showing no workspace's currency.
+            return await _request_workspace_id(None, user, session, strict=False)
         return None
 
 # The same dependency the library's route used: a session JWT, and nothing an
@@ -95,7 +99,11 @@ async def update_me(
         # The deletion went first, so this account is no longer there.
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=GONE)
 
-    workspace_id = await _request_workspace_id(x_workspace_id, user, session)
+    # Only a preferences change depends on the workspace: a password or theme
+    # change must not fail because the header names one the caller lost.
+    workspace_id = await _request_workspace_id(
+        x_workspace_id, user, session, strict="preferences" in user_update.model_fields_set
+    )
     try:
         with bound_to_currency_workspace(workspace_id):
             updated = await user_manager.update(

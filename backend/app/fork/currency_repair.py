@@ -21,9 +21,12 @@ from decimal import Decimal
 from sqlalchemy import func, select
 
 from app.core.config import get_settings
+from app.core.currency import supported_currency_codes
 from app.core.database import async_session_maker
 from app.core.row_security import workspace_makers
 from app.fork.workspace_currency import currency_in, with_workspace_currency
+from app.models.asset import Asset
+from app.models.recurring_transaction import RecurringTransaction
 from app.models.transaction import Transaction
 from app.models.user import User
 from app.models.workspace import Workspace, WorkspaceMember
@@ -55,8 +58,8 @@ def parse_args(argv: list[str]) -> tuple[str | None, dict[uuid.UUID, str], bool]
             except ValueError:
                 raise ValueError(f"--set needs <workspace id>=<CUR>, got '{value}'") from None
             code = code.strip().upper()
-            if len(code) != 3 or not code.isalpha():
-                raise ValueError(f"--set needs a 3 letter currency code, got '{value}'")
+            if code not in supported_currency_codes():
+                raise ValueError(f"--set needs a supported currency code, got '{value}'")
             sets[workspace_id] = code
         else:
             raise ValueError(f"unknown argument '{arg}'")
@@ -97,12 +100,11 @@ async def _repair_user(session, user: User, sets: dict[uuid.UUID, str], apply: b
             select(WorkspaceMember.workspace_id).where(WorkspaceMember.user_id == user.id)
         )
     ).scalars().all()
-    tx_workspaces = (
-        await session.execute(
-            select(Transaction.workspace_id).where(Transaction.user_id == user.id).distinct()
-        )
-    ).scalars().all()
-    workspaces = sorted({*memberships, *tx_workspaces}, key=str)
+    row_workspaces: set[uuid.UUID] = set()
+    for model in (Transaction, RecurringTransaction, Asset):
+        found = await session.execute(select(model.workspace_id).where(model.user_id == user.id).distinct())
+        row_workspaces.update(w for w in found.scalars() if w is not None)
+    workspaces = sorted({*memberships, *row_workspaces}, key=str)
     named = [ws for ws in workspaces if ws in sets]
     print(f"user {user.email}")
 
@@ -159,6 +161,8 @@ async def run(argv: list[str]) -> None:
         print(f"Error: {error}")
         print(USAGE)
         sys.exit(1)
+    if not apply:
+        print("DRY RUN reads stored rates only: a currency never fetched shows as unconverted here and is fetched by --apply")
     print(("APPLY" if apply else "DRY RUN (nothing is written)") + f"; default currency {get_settings().default_currency}")
     from app.core.app_clock import use_timezone
 

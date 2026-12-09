@@ -78,7 +78,9 @@ async def settle_pair_amount(session, user_id, workspace_id, debit, credit) -> N
     """After both legs are stamped: give a cross-currency pair its one primary amount."""
     from app.fork.workspace_currency import primary_currency_in
 
-    if not is_cross_currency_pair(debit, credit):
+    # Each owner's rows are valued in that owner's currency (#440): a pair whose
+    # legs belong to two people has no one amount to give it.
+    if not is_cross_currency_pair(debit, credit) or debit.user_id != credit.user_id:
         return
     primary = await primary_currency_in(session, user_id, workspace_id)
     value = pair_primary_amount(

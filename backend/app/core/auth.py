@@ -138,8 +138,10 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
             return await super().update(user_update, user, safe=safe, request=request)
         # fork #151: a currency saved here is the bound workspace's own.
         workspace_id = bound_workspace()
-        sent = user_update.model_dump(exclude_unset=True).get("preferences")
-        if isinstance(sent, dict):
+        fields = user_update.model_dump(exclude_unset=True)
+        sent = fields.get("preferences")
+        clears = workspace_id is not None and "preferences" in fields and sent is None
+        if isinstance(sent, dict) or clears:
             # Reload the row under its lock, like the legacy path below: the
             # update compares against what is stored, not a stale object.
             locked_prefs = (
@@ -150,8 +152,11 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                     .execution_options(populate_existing=True)
                 )
             ).scalar_one().preferences
+            # `null` clears the preferences: this workspace falls back to the
+            # default currency like upstream, the other workspaces keep theirs.
+            incoming = sent if isinstance(sent, dict) else {}
             merged, changed = normalize_preferences_update(
-                sent, locked_prefs, workspace_id, settings.default_currency
+                incoming, locked_prefs, workspace_id, settings.default_currency
             )
             user_update = user_update.model_copy(update={"preferences": merged})
             if changed is None:

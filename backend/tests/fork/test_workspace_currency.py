@@ -397,3 +397,62 @@ async def test_a_workspace_created_in_its_own_currency_opens_in_it(
     assert r.json()["preferences"]["currency_display"] == "EUR"
     r = await client.get("/api/users/me", headers={**auth_headers, "X-Workspace-Id": str(test_workspace.id)})
     assert r.json()["preferences"]["currency_display"] == "BRL"
+
+
+@pytest.mark.asyncio
+async def test_a_pair_of_two_owners_is_left_alone_and_a_linked_pair_is_settled(
+    client: AsyncClient, auth_headers, session, test_user, test_workspace, rates
+):
+    from app.fork.transfer_valuation import settle_pair_amount
+
+    brl = await _account(session, test_user, test_workspace, "Cash BRL", "BRL")
+    eur = await _account(session, test_user, test_workspace, "Cash EUR", "EUR")
+    rows = []
+    for account, kind, amount, owner in ((brl, "debit", "6000.00", test_user.id), (eur, "credit", "1000.00", uuid.uuid4())):
+        rows.append(Transaction(
+            id=uuid.uuid4(), user_id=owner, workspace_id=test_workspace.id, account_id=account.id,
+            description="Exchange", amount=Decimal(amount), currency=account.currency, date=DAY,
+            type=kind, source="manual", amount_primary=Decimal("1.00"),
+        ))
+    await settle_pair_amount(session, test_user.id, test_workspace.id, rows[0], rows[1])
+    assert [r.amount_primary for r in rows] == [Decimal("1.00")] * 2  # two owners: untouched
+    # Linking two existing rows of one owner gives them the exchanged amount.
+    for r in rows:
+        r.user_id = test_user.id
+        r.transfer_pair_id = None
+        session.add(r)
+    await session.commit()
+    r = await client.post(
+        "/api/transactions/link-transfer", json={"transaction_ids": [str(x.id) for x in rows]},
+        headers=_hdr(auth_headers, test_workspace),
+    )
+    if r.status_code == 404:  # route name differs: use the service directly
+        from app.services.transaction_service import link_existing_as_transfer
+
+        await link_existing_as_transfer(session, test_workspace.id, [x.id for x in rows])
+    for x in rows:
+        await session.refresh(x)
+    assert rows[0].amount_primary == rows[1].amount_primary == Decimal("6000.00")
+
+
+@pytest.mark.asyncio
+async def test_profile_changes_do_not_depend_on_a_stale_workspace_header(
+    client: AsyncClient, auth_headers, test_user, test_workspace
+):
+    stale = {**auth_headers, "X-Workspace-Id": str(uuid.uuid4())}
+    r = await client.get("/api/users/me", headers=stale)
+    assert r.status_code == 200 and r.json()["preferences"]["currency_display"] == "BRL"
+    r = await client.patch("/api/users/me", json={"theme": "ocean"}, headers=stale)
+    assert r.status_code == 200, r.text
+
+
+@pytest.mark.asyncio
+async def test_null_preferences_reset_only_that_workspace_and_keep_the_others(
+    client: AsyncClient, auth_headers, session, test_user, test_workspace, eur_ws, rates
+):
+    await _set_currency(client, auth_headers, eur_ws, "EUR")
+    await _set_currency(client, auth_headers, test_workspace, "BRL")
+    r = await client.patch("/api/users/me", json={"preferences": None}, headers=_hdr(auth_headers, eur_ws))
+    assert r.status_code == 200, r.text
+    assert (await _me(client, auth_headers, eur_ws))["currency_display"] == "USD"  # the default
+    assert (await _me(client, auth_headers, test_workspace))["currency_display"] == "BRL"

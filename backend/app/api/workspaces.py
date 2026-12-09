@@ -153,6 +153,9 @@ async def update_workspace(
     if timezone is not None and not is_valid_timezone(timezone):
         raise HTTPException(status_code=400, detail="Invalid IANA timezone")
     new_currency = updates.get("default_currency")
+    if new_currency:
+        # Two saves in two tabs must not drop each other's entry of the map.
+        await session.refresh(user, with_for_update=True)
     # fork #151: the currency is the acting owner's for THIS workspace; the
     # person's other workspaces and `currency_display` are never touched.
     restamp = bool(new_currency) and currency_in(user, workspace_id) != new_currency
