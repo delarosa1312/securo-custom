@@ -101,22 +101,18 @@ from mcp_server.tools._helpers import (
 NOTES_MAX_LENGTH: int = cast(int, cast(String, Transaction.__table__.c.notes.type).length)
 
 
-# Repeated in EVERY propose_* tool description. The LLM reads these when
-# deciding when to use a tool AND when describing the result to the user.
-# The strong "REQUIRES USER CONFIRMATION" framing prevents the model from
-# saying "Pronto! Criei…" / "Done! I added…" — the action is NOT executed
-# by the tool call; it only takes effect when the user clicks Apply (or
-# the caller re-invokes with apply=true on the external transport).
+# Repeated at the start of EVERY propose_* tool description. Declarative on
+# purpose (fork #158): external clients treat assistant-directed imperatives
+# in tool metadata as prompt injection. The behaviour guidance for Securo's
+# own agent lives in its system prompt (app/agents/runtime/executor.py).
 _PROPOSAL_PREFACE = (
-    "[PROPOSAL — PREVIEW ONLY, NOT EXECUTED. The user MUST confirm before "
-    "the change happens. In Securo's UI an Apply button + diff card render "
-    "automatically — do not duplicate the details in your reply. When you "
-    "are running through an external MCP client (no Apply button in chat), "
-    "pass apply=true on a follow-up call AFTER the user explicitly "
-    "confirms in the conversation. Never set apply=true on the first call. "
-    "Describe results as 'I prepared a proposal…' / 'Here's a preview…' — "
-    "NEVER as 'I created' / 'Done' / 'Ready' unless the response includes "
-    "applied=true.] "
+    "Preview by default: returns the proposed change, a `proposal_id` and "
+    "`status: preview`; nothing is written. Execution: the same tool with "
+    "`apply=true` and that `proposal_id`, once the user has approved the "
+    "previewed change. The server executes only a current, unchanged "
+    "preview, once, for an external MCP token with write access to this "
+    "workspace; anything else returns `status: rejected` with an "
+    "`error_code`. "
 )
 
 # Apply flag, attached to every propose_* tool's parameters. Default false.
@@ -124,9 +120,9 @@ _APPLY_FIELD = {
     "type": "boolean",
     "default": False,
     "description": (
-        "External clients only. When true (and the call is authenticated "
-        "with an external MCP token), executes the change instead of "
-        "returning a preview. Ignored by Securo's internal runtime."
+        "External MCP tokens only. When true, executes the previewed change "
+        "identified by `proposal_id` instead of returning a preview. "
+        "Securo's built-in agent never sets it."
     ),
 }
 
@@ -227,8 +223,7 @@ def _can_apply(ctx: CallContext, apply: bool) -> bool:
         "Returns a summary of what would change and the resolved category. "
         "A transaction split across several categories is never "
         "re-categorized: it is listed with `is_category_split: true` and "
-        "left as is (`skipped_split_count`). Tell the user, and change its "
-        "parts in the app instead."
+        "left as is (`skipped_split_count`); its parts are changed in the app."
     ),
     parameters={
         "type": "object",
@@ -572,11 +567,8 @@ def _budget_amount_refusal(amount: Decimal, *, allow_zero: bool = False) -> str 
     + (
         "Preview a budget creation for a category and month. Returns the "
         "proposal plus any existing budget for the same category/month. "
-        "STRICT: if the user mentions a category that does NOT match an "
-        "existing one (call list_categories first to verify), do not "
-        "silently substitute a different category — instead, ask the user "
-        "to confirm an alternative or call propose_create_category first "
-        "to add the missing one."
+        "The category must already exist (list_categories returns the "
+        "ids); propose_create_category adds a missing one."
     ),
     parameters={
         "type": "object",
@@ -1318,7 +1310,7 @@ async def propose_create_recurring_transaction(
     + (
         "Build a preview for editing an existing recurring transaction "
         "(e.g. 'update my salary to R$8,000', 'change Netflix to R$60'). "
-        "Pass the recurring_id and only the fields you want to change. "
+        "Pass the recurring_id and only the fields to change. "
         "Returns the current values alongside the proposed changes so the "
         "user can compare before confirming."
     ),
@@ -1623,7 +1615,7 @@ async def propose_cancel_recurring_transaction(
             "initial_amount": {
                 "type": "number",
                 "minimum": 0,
-                "description": "How much you've already saved",
+                "description": "Amount already saved",
             },
             "icon": {"type": "string"},
             "color": {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$"},

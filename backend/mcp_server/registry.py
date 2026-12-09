@@ -77,12 +77,14 @@ def list_tools(*, legacy: bool = True) -> list[dict[str, Any]]:
     Modern responses leave it out, since `Tool` defines no such property.
     """
     from mcp_server.protocol import TOOL_META_KEY, tool_annotations
+    from mcp_server.tools.fork_tool_hints import tool_title  # fork #158
 
     out: list[dict[str, Any]] = []
     for s in REGISTRY.values():
         extras = {"is_proposal": s.is_proposal, "tags": s.tags}
         item: dict[str, Any] = {
             "name": s.name,
+            "title": tool_title(s.name),  # fork #158
             "description": s.description,
             "inputSchema": s.parameters,
             "annotations": tool_annotations(s.name, is_proposal=s.is_proposal),
