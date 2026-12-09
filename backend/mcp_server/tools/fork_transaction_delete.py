@@ -99,7 +99,7 @@ async def propose_delete_transaction(
         "type": "object",
         "properties": {
             "transaction_id": _ID,
-            "transaction_ids": {"type": "array", "items": _ID, "minItems": 1},
+            "transaction_ids": {"type": "array", "items": _ID, "minItems": 1, "description": "Optional: cancel exactly these parcels. On apply, the preview's apply_body.transaction_ids, so a parcel that changed since the preview is refused."},
             "apply": _APPLY_FIELD,
         },
         "required": ["transaction_id"],

@@ -113,6 +113,10 @@ export async function mcpClient(restAuth: string, workspaceId?: string) {
     return text ? JSON.parse(text) : result
   }
   return {
+    /** The server's tools/list (descriptions, schemas, annotations, titles). */
+    async listTools(): Promise<Array<Record<string, any>>> {
+      return (await rpc('tools/list', {})).tools
+    },
     /** One tools/call exactly as sent: no protocol help. Returns the raw result (isError, structuredContent, ...). */
     async raw(name: string, args: Record<string, unknown> = {}) {
       return rpc('tools/call', { name, arguments: args })

@@ -41,15 +41,14 @@ def _normalize_tx_type(tx_type: str | None) -> str | None:
     description=(
         "List the user's transactions with rich filters. Returns paginated "
         "items plus a `total` count of ALL matches (not just the page). "
-        "If you only need a count (e.g. 'how many uncategorized?'), call "
-        "with limit=1 and read `total` instead of paginating through "
-        "everything. By default sorts by purchase date (most recent "
+        "A count alone (e.g. 'how many uncategorized?') is `total` with "
+        "limit=1, with no need to page through everything. By default sorts by purchase date (most recent "
         "first) so 'what's my last transaction?' returns the actual "
         "newest one — change sort_by to 'date' for the credit-card-bill-"
         "aware ordering used by the dashboard. Each row carries its "
         "native currency in `currency` and the user's primary-currency "
         "view in `amount_primary`. To answer 'do I have any EUR/USD/etc "
-        "transactions?' use the `currency` filter — don't text-search "
+        "transactions?' is the `currency` filter, not a text search on "
         "the description. Each row also carries a `splits` field: when "
         "non-null, the transaction is shared via a Splitwise-style "
         "group — `splits.group_id` ties it back to a row from "
@@ -59,7 +58,7 @@ def _normalize_tx_type(tx_type: str | None) -> str | None:
         "null`; no extra tool call needed. Separately, `category_lines` is "
         "non-null when ONE transaction's amount is divided across several "
         "categories (e.g. a supermarket receipt: 120 groceries + 80 "
-        "household): its `category_id` is then null on purpose, it is NOT "
+        "household): its `category_id` is then null on purpose, it is not "
         "uncategorized, and each part is {category_id, category_name, "
         "amount, share_pct}. Reports count each part in its own category. "
         "Filtering by a category returns a split row when any part matches, "
@@ -77,7 +76,7 @@ def _normalize_tx_type(tx_type: str | None) -> str | None:
             "category_ids": {"type": "array", "items": {"type": "string", "format": "uuid"}, "description": "Filter to specific categories"},
             "payee_id": {"type": "string", "format": "uuid", "description": "Filter to a single payee"},
             "installments_of": {"type": "string", "format": "uuid", "description": "Every parcel of the installment purchase this transaction belongs to (any parcel's id), posted and pending, whatever their dates. Leave the dates out. Each row carries installment_number, total_installments, installment_total_amount and installment_series_id."},  # fork #26
-            "group_id": {"type": "string", "format": "uuid", "description": "Filter to transactions split with this expense-sharing group (Splitwise-style). The id comes from `list_groups`. Use this — NOT a `search:'group_id:...'` hack — to ask 'show all transactions in group X'."},
+            "group_id": {"type": "string", "format": "uuid", "description": "Filter to transactions split with this expense-sharing group (Splitwise-style). The id comes from `list_groups`. This is the filter for 'show all transactions in group X'; a text search on the id does not match."},
             "from_date": {"type": "string", "format": "date", "description": "Inclusive lower bound (YYYY-MM-DD)"},
             "to_date": {"type": "string", "format": "date", "description": "Inclusive upper bound (YYYY-MM-DD)"},
             "search": {"type": "string", "description": "Substring match against description or payee"},
@@ -122,7 +121,7 @@ def _normalize_tx_type(tx_type: str | None) -> str | None:
                 "enum": ["cash", "accrual"],
                 "description": "Override the global accounting mode for this query. Affects how credit-card transactions are bucketed by date.",
             },
-            "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 25, "description": "Max rows per page. Capped at 50 — bigger pages blow up token budgets on small models. Use `total` for counts and pagination via `page` to walk longer lists."},
+            "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 25, "description": "Max rows per page. Capped at 50. `total` gives the count and `page` walks longer lists."},
             "page": {"type": "integer", "minimum": 1, "default": 1},
         },
         "additionalProperties": False,

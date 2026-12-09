@@ -22,9 +22,8 @@ from mcp_server.tools._helpers import num, parse_uuid, resolve_workspace_id
     description=(
         "List the user's expense-sharing groups (Splitwise-style: 'Amigos', "
         "'Roommates', etc.) along with their members. Returns each group "
-        "with `members: [{id, name, is_self}]` so a single call gives the "
-        "model everything it needs to propose a transaction with equal/"
-        "exact/percent splits. The `is_self` flag marks the member that "
+        "with `members: [{id, name, is_self}]` which is enough to "
+        "propose a transaction with equal/exact/percent splits. The `is_self` flag marks the member that "
         "represents the user (used to compute who-owes-who balances)."
     ),
     parameters={
