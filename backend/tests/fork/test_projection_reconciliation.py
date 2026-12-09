@@ -153,18 +153,32 @@ CASH_FLOW_BILL_DATE = {("bill_date_and_override", "cash"), ("bill_date_and_overr
 ACCRUAL_CASES = list(MOVES)
 
 
-@pytest.mark.parametrize("component", list(MOVES))
-@pytest.mark.parametrize("scope", ["all", "checking"])
-@pytest.mark.asyncio
-async def test_views_reconcile(session, test_user, test_workspace, monkeypatch, component, scope):
-    await _reconcile(session, test_user, test_workspace, monkeypatch, component, scope)
+# CI hands a whole test file to one worker (`--dist loadfile`), so this sweep is cut into part files
+# (`test_projection_reconciliation_part<n>.py`), each running a slice of the components (D-052).
+PARTS = 4
 
 
-@pytest.mark.parametrize("component", ACCRUAL_CASES)
-@pytest.mark.asyncio
-async def test_views_reconcile_in_accrual_mode(session, test_user, test_workspace, monkeypatch, component):
-    await admin_service.set_app_setting(session, "credit_card_accounting_mode", "accrual")
-    await _reconcile(session, test_user, test_workspace, monkeypatch, component, "all", mode="accrual")
+def sweep(part: int, parts: int):
+    """The two component sweeps over slice `part` (1-based) of `parts`."""
+    cases = list(MOVES)[part - 1 :: parts]
+    accrual = [c for c in ACCRUAL_CASES if c in cases]
+
+    @pytest.mark.parametrize("component", cases)
+    @pytest.mark.parametrize("scope", ["all", "checking"])
+    @pytest.mark.asyncio
+    async def test_views_reconcile(session, test_user, test_workspace, monkeypatch, component, scope):
+        await _reconcile(session, test_user, test_workspace, monkeypatch, component, scope)
+
+    @pytest.mark.parametrize("component", accrual)
+    @pytest.mark.asyncio
+    async def test_views_reconcile_in_accrual_mode(session, test_user, test_workspace, monkeypatch, component):
+        await admin_service.set_app_setting(session, "credit_card_accounting_mode", "accrual")
+        await _reconcile(session, test_user, test_workspace, monkeypatch, component, "all", mode="accrual")
+
+    return test_views_reconcile, test_views_reconcile_in_accrual_mode
+
+
+test_views_reconcile, test_views_reconcile_in_accrual_mode = sweep(1, PARTS)
 
 
 async def _reconcile(session, test_user, test_workspace, monkeypatch, component, scope, mode="cash"):

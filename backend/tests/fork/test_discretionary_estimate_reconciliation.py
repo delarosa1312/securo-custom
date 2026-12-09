@@ -24,14 +24,27 @@ METHODS = {"fixed": "900", "median": None}
 MONTH_ENDS = (date(2026, 11, 30), date(2026, 12, 31))
 
 
-@pytest.mark.parametrize("component", list(MOVES))
-@pytest.mark.parametrize("method", list(METHODS))
-@pytest.mark.asyncio
-async def test_views_without_the_estimate_still_reconcile(
-    session, test_user, test_workspace, monkeypatch, component, method,
-):
-    await ex.settings(session, test_workspace, method=method, fixed=METHODS[method])
-    await _reconcile(session, test_user, test_workspace, monkeypatch, component, "all")
+# CI hands a whole test file to one worker (`--dist loadfile`), so this sweep is cut into part files
+# (`test_discretionary_estimate_reconciliation_part<n>.py`), each running a slice of the components (D-052).
+PARTS = 2
+
+
+def sweep(part: int, parts: int):
+    """The reconcile sweep over slice `part` (1-based) of `parts`."""
+
+    @pytest.mark.parametrize("component", list(MOVES)[part - 1 :: parts])
+    @pytest.mark.parametrize("method", list(METHODS))
+    @pytest.mark.asyncio
+    async def test_views_without_the_estimate_still_reconcile(
+        session, test_user, test_workspace, monkeypatch, component, method,
+    ):
+        await ex.settings(session, test_workspace, method=method, fixed=METHODS[method])
+        await _reconcile(session, test_user, test_workspace, monkeypatch, component, "all")
+
+    return test_views_without_the_estimate_still_reconcile
+
+
+test_views_without_the_estimate_still_reconcile = sweep(1, PARTS)
 
 
 def _added_through(explanation, on: date) -> Decimal:

@@ -1246,3 +1246,8 @@ repository, so the extra runners cost nothing. Upstream's `ci.yml` and `merge_te
 as a three-value hook (shard count, splits, coverage combine).
 Follow-up (#166): the apply protocol's refusal texts state facts in the same convention as the descriptions
 (D-050); `test_mcp_tool_text.py` scans them too.
+
+Follow-up (same day): eight shards brought the slowest from 11.2 to 9.5 min, not lower, because CI gives a whole
+file to one worker (`--dist loadfile`) and five fork sweep files took 3 to 7.4 min each. Each sweep is now a
+`sweep(part, parts)` factory in its file, with `*_part<n>.py` files running the other slices of the components
+(same 749 tests, no file over about 2 min). A new sweep that grows past 2 min gets a part file the same way.
