@@ -607,6 +607,30 @@ Undo after the swap, back to the database and volumes from before the rollback: 
 
 and Redeploy the images that ran before the rollback.
 
+## Repair: primary currency per workspace (#151, D-048)
+
+Data stamped before the per-workspace currency can hold values from a currency switch in another workspace and
+transfer legs revalued on their own. The repair is a command, never a migration, and it writes nothing unless told to.
+
+```bash
+# Dry run, safe to run anywhere: lists every user and workspace and what a restamp would change.
+docker compose exec backend python -m app.cli repair-workspace-currency
+# Preview what naming a workspace's currency would change (still nothing written):
+docker compose exec backend python -m app.cli repair-workspace-currency --set <WORKSPACE_ID>=<CUR> --set <OTHER_ID>=<CUR>
+# Apply, only the named workspaces, one transaction per user:
+docker compose exec backend python -m app.cli repair-workspace-currency --set <WORKSPACE_ID>=<CUR> --set <OTHER_ID>=<CUR> --apply
+```
+
+Per user and workspace it prints the currency resolved now, the workspace's `default_currency`, the rows and recurring
+and asset values that would change, the transfer pairs restored, the sum of `amount_primary` before and after, and the
+unconverted rows (no stored rate, left NULL rather than wrong). `--set` records the workspace's currency for its members
+and never infers one; `--apply` needs at least one `--set` and leaves every other workspace alone. A second `--apply` changes
+nothing. Native amounts, `amount_account`, typed conversions and manual rates are never written.
+
+Production: take a backup first (see Backups), run the dry run, read the output with the owner, name each workspace's
+currency with `--set`, check the preview, and apply only on the owner's yes. After it, changing a currency in one
+workspace cannot touch the other or a transfer's exchanged amount.
+
 ## Upgrade checklist (every release)
 
 1. Production check (read-only, Coolify section); read the release record: migrations, which rollback applies,

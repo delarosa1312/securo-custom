@@ -16,6 +16,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import Base
+from app.fork.workspace_currency import keep_workspace_currencies  # fork #151
 from app.models.account import Account
 from app.models.bank_connection import BankConnection
 from app.models.group import GroupMember
@@ -166,7 +167,8 @@ async def _is_author(session: AsyncSession, user_id: uuid.UUID) -> bool:
 
 def _close(user: User) -> None:
     """Strip the row to what the kept data reads: who wrote it, and in which currency."""
-    currency = (user.preferences or {}).get("currency_display")
+    prefs = user.preferences
+    currency = (prefs or {}).get("currency_display")
     # Every optional column, so one added later is stripped too.
     for column in User.__table__.columns:
         if column.nullable:
@@ -176,7 +178,8 @@ def _close(user: User) -> None:
     user.is_active = False
     user.is_superuser = False
     user.is_verified = False
-    user.preferences = {"currency_display": currency} if currency else {}
+    # fork #151: the kept rows are read in the currency each workspace had.
+    user.preferences = keep_workspace_currencies(prefs, {"currency_display": currency} if currency else {})
     user.is_2fa_enabled = False
 
 

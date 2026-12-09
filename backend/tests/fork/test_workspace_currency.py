@@ -336,3 +336,48 @@ def test_repair_arguments_are_strict():
         parse_args(["--set", "nope=EUR"])
     with pytest.raises(ValueError):
         parse_args(["--set", f"{ws}=EURO"])
+
+
+def test_writers_that_replace_preferences_keep_the_workspace_currencies():
+    from app.fork.workspace_currency import keep_workspace_currencies
+
+    ws = str(uuid.uuid4())
+    stored = {"currency_display": "BRL", "workspace_currency": {ws: "EUR"}}
+    assert keep_workspace_currencies(stored, {"language": "en"}) == {
+        "language": "en", "workspace_currency": {ws: "EUR"},
+    }
+    assert keep_workspace_currencies(None, {"language": "en"}) == {"language": "en"}
+
+
+@pytest.mark.asyncio
+async def test_closing_a_removed_account_keeps_each_workspaces_currency(session, test_user, eur_ws):
+    from app.services.user_removal_service import _close
+
+    test_user.preferences = {"currency_display": "BRL", "workspace_currency": {str(eur_ws.id): "EUR"}}
+    _close(test_user)
+    assert test_user.preferences == {"currency_display": "BRL", "workspace_currency": {str(eur_ws.id): "EUR"}}
+    assert currency_in(test_user, eur_ws.id) == "EUR"
+
+
+@pytest.mark.asyncio
+async def test_the_fx_healer_keeps_a_healed_transfer_leg_on_the_exchanged_amount(
+    session, test_user, test_workspace, rates
+):
+    """A leg left NULL for want of a rate is healed to the pair's amount, not its own market value."""
+    from app.fork.transfer_valuation import settle_pair_of
+
+    brl = await _account(session, test_user, test_workspace, "Cash BRL", "BRL")
+    eur = await _account(session, test_user, test_workspace, "Cash EUR", "EUR")
+    pair = uuid.uuid4()
+    legs = []
+    for account, kind, amount, primary in ((brl, "debit", "6000.00", "6000.00"), (eur, "credit", "1000.00", None)):
+        legs.append(Transaction(
+            id=uuid.uuid4(), user_id=test_user.id, workspace_id=test_workspace.id, account_id=account.id,
+            description="Exchange", amount=Decimal(amount), currency=account.currency, date=DAY, type=kind,
+            source="transfer", transfer_pair_id=pair, amount_primary=Decimal(primary) if primary else None,
+        ))
+    session.add_all(legs)
+    await session.commit()
+    await settle_pair_of(session, legs[1])
+    await session.commit()
+    assert legs[0].amount_primary == legs[1].amount_primary == Decimal("6000.00")

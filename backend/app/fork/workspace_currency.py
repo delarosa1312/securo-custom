@@ -150,3 +150,16 @@ async def primary_currency_in(session, user_id: uuid.UUID, workspace_id: Optiona
     if user is None:
         return get_settings().default_currency
     return currency_in(user, workspace_id)
+
+
+def keep_workspace_currencies(stored: Optional[dict], replacement: Optional[dict]) -> dict:
+    """`replacement` with the stored per-workspace currencies kept.
+
+    For writers that replace the whole preferences dict (the administrator's user
+    edit, closing a removed account): the map is not theirs to erase.
+    """
+    result = dict(replacement or {})
+    kept = _map(stored)
+    if kept:
+        result[MAP_KEY] = kept
+    return result
