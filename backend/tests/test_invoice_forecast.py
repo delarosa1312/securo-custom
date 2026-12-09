@@ -16,6 +16,7 @@ from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.account import Account
+from app.models.fx_rate import FxRate
 from app.models.payee import Payee
 from app.services import invoice_forecast_service as forecast
 
@@ -30,6 +31,16 @@ FAR = TODAY + timedelta(days=400)
 # date, which is what these assertions are actually about.
 _TOMORROW = TODAY + timedelta(days=1)
 PROJECTION_MONTH = _TOMORROW.replace(day=1).isoformat()
+
+
+@pytest_asyncio.fixture
+async def usd_to_brl(session: AsyncSession) -> None:
+    """The USD claims below are read in the workspace's BRL; without a stored rate they are left out (D-049)."""
+    session.add(FxRate(
+        id=uuid.uuid4(), base_currency="USD", quote_currency="BRL", date=TODAY,
+        rate=Decimal("1.0"), source="test",
+    ))
+    await session.commit()
 
 
 @pytest_asyncio.fixture
@@ -309,7 +320,7 @@ async def test_the_projected_balance_carries_what_is_owed(
 
 @pytest.mark.asyncio
 async def test_the_cash_flow_report_carries_it_too(
-    client: AsyncClient, biz_headers, session: AsyncSession
+    client: AsyncClient, biz_headers, session: AsyncSession, usd_to_brl
 ):
     """The dashboard and the report walk the forecast separately, so
     landing in one proves nothing about the other."""
@@ -331,7 +342,7 @@ async def test_the_cash_flow_report_carries_it_too(
 
 @pytest.mark.asyncio
 async def test_a_bill_to_pay_lands_on_the_other_side_of_the_report(
-    client: AsyncClient, biz_headers, session: AsyncSession
+    client: AsyncClient, biz_headers, session: AsyncSession, usd_to_brl
 ):
     """Filing a supplier bill under income would turn every debt into
     revenue, which is the one mistake a cash-flow report cannot make."""
