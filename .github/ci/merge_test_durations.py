@@ -12,7 +12,7 @@ the result the same however many times the merge is run.
 Entries for deleted tests stay; pytest-split ignores tests it doesn't collect.
 
 Usage, from the repository root, with the id of a CI run on the branch (pass
-the copies of all four shards of that one run):
+the copies of all eight shards of that one run):
 
     gh run download <run-id> --pattern 'test-durations-*' --dir /tmp/durations
     python3 .github/ci/merge_test_durations.py /tmp/durations/*/.test_durations
@@ -24,7 +24,7 @@ from collections import Counter
 from pathlib import Path
 
 COMMITTED = Path(__file__).resolve().parents[2] / "backend" / ".test_durations"
-SHARDS = 4
+SHARDS = 8
 
 
 def merge(copies: list[dict[str, float]]) -> tuple[dict[str, float], int]:
@@ -55,7 +55,7 @@ def main(paths: list[str]) -> int:
     try:
         merged, measured = merge(copies)
     except ValueError as error:
-        print(f"Not merged: {error}. Pass the four copies of a single CI run.")
+        print(f"Not merged: {error}. Pass the eight copies of a single CI run.")
         return 1
     # Same layout pytest-split writes: sorted keys, four-space indent.
     COMMITTED.write_text(json.dumps(merged, indent=4, sort_keys=True))

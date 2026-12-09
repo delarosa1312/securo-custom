@@ -1203,3 +1203,12 @@ the user dragged wins) and the dashboard widgets keep their resize. Text size an
 Default Transactions column widths (before a user drags any) went from 105/320/180/160/160 (date, description,
 category, account, amount) to 105/200/140/fitted/140 so the Amount column fits at 1440 wide with the panel open; a
 long description shortens with an ellipsis there, and every saved width still wins.
+
+## D-052 Eight backend CI shards, folded after every release (2026-12-09, #162)
+
+Backend CI took 11 to 12 minutes per PR, almost all of it the test run, and the four shards drifted apart after
+every round that added tests (6 to 11 minutes on PR 156), because new tests have no recorded duration. Decision
+(Matheus, 2026-12-09): eight shards instead of four, with the durations folded from a current CI run, and the
+coordinator folds the release PR's durations into `backend/.test_durations` with every release record. Public
+repository, so the extra runners cost nothing. Upstream's `ci.yml` and `merge_test_durations.py` carry the change
+as a three-value hook (shard count, splits, coverage combine).
