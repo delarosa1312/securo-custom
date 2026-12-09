@@ -18,6 +18,7 @@ import { dashboardViews, type Bucket, type Direction, type Upcoming, type Upcomi
 import { BILL_DIRECTIONS, BILL_WINDOWS, billsConfig, type WidgetConfig } from './config'
 import { Segmented, SeeAll, ViewBody, ViewCard } from './frame'
 import { useFormat, useViewSelection } from './hooks'
+import { MissingRateNotice } from './missing-rate-notice'
 import { BILL_ROWS, itemsOf, ROLLING_DAYS, rollingUpcoming, seeAllLink } from './logic'
 import { DASHBOARD_VIEW_IDS } from './view-ids'
 
@@ -142,12 +143,7 @@ export function BillsWidget({ direction, month, currency, config, onConfig, onOp
               {more > 0 && (
                 <p className="text-xs text-muted-foreground">{t('fork.dashboardViews.moreItems', { count: more })}</p>
               )}
-              {d.unconverted_currencies.length > 0 && (
-                <p className="flex items-start gap-1 text-xs text-amber-700 dark:text-amber-400">
-                  <AlertCircle size={12} className="mt-0.5 shrink-0" />
-                  <span>{t('fork.dashboardViews.unconverted', { currencies: d.unconverted_currencies.join(', ') })}</span>
-                </p>
-              )}
+              <MissingRateNotice currencies={d.unconverted_currencies} testId="fork-bills-unconverted" />
               {d.internal_transfers > 0 && (
                 <p className="text-xs text-muted-foreground">
                   {t('fork.dashboardViews.internalTransfers', { amount: f.money(d.internal_transfers) })}

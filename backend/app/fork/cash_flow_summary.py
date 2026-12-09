@@ -177,7 +177,7 @@ async def exchange_rate_adjustment(
     from app.services._query_filters import reporting_date_value, user_pnl_ratio
     from app.services.admin_service import get_credit_card_accounting_mode
     from app.services.dashboard_service import _get_forecast_transactions
-    from app.services.fx_rate_service import convert
+    from app.services.fx_rate_service import convert_or_none
     from app.services.viewer_currency import viewer_currency
 
     accrual = await get_credit_card_accounting_mode(session) == "accrual"
@@ -201,7 +201,9 @@ async def exchange_rate_adjustment(
             session, tx.user_id, tx.amount_primary, tx.date, currency=tx.currency, amount=tx.amount,
         )
         if saved is None:
-            saved, _ = await convert(session, abs(Decimal(str(tx.amount))), tx.currency, currency)
+            saved, _ = await convert_or_none(session, abs(Decimal(str(tx.amount))), tx.currency, currency)
+        if saved is None:
+            continue  # no rate: the report already names the currency (D-049)
         moved = abs(Decimal(str(saved))).quantize(Decimal("0.01"))
         shown = Decimal(str(await forecast_item(session, tx, currency, float(moved), rates))).quantize(Decimal("0.01"))
         total += (moved - shown) if tx.type == "credit" else (shown - moved)

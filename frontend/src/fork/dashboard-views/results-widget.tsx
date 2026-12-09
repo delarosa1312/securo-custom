@@ -10,6 +10,7 @@ import { AccountScopeSelector } from '@/fork/account-scope'
 import { dashboardViews, type MonthFlow } from './api'
 import { RESULTS_VIEWS, resultsView, type WidgetConfig } from './config'
 import { Segmented, ViewBody, ViewCard } from './frame'
+import { MissingRateNotice } from './missing-rate-notice'
 import { signedClass, useFormat, useViewSelection } from './hooks'
 import { resultBars, resultLines } from './logic'
 import { DASHBOARD_VIEW_IDS } from './view-ids'
@@ -116,6 +117,7 @@ export function ResultsWidget({ month, currency, config, onConfig }: {
           }
 
           return (
+            <>
             <table className="w-full text-sm tabular-nums">
               <thead>
                 <tr className="text-xs text-muted-foreground">
@@ -136,6 +138,8 @@ export function ResultsWidget({ month, currency, config, onConfig }: {
                 ))}
               </tbody>
             </table>
+            <MissingRateNotice currencies={d.unconverted_currencies} />
+            </>
           )
         }}
       </ViewBody>

@@ -269,7 +269,7 @@ async def test_a_split_without_a_rate_takes_nothing_off_the_dashboard_card(
 async def test_a_split_without_a_rate_counts_its_share_where_the_row_counts(
     session, test_workspace, home
 ):
-    """These read the row 1:1, so the viewer's share stays on top: 5.000."""
+    """The statement and the spending list read the row 1:1, so the viewer's share stays on top: 5.000."""
     await _add_unstamped_split(session, test_workspace, home)
     bruno, month, ws = home["bruno"], home["month"], test_workspace.id
 
@@ -278,7 +278,10 @@ async def test_a_split_without_a_rate_counts_its_share_where_the_row_counts(
     )
     assert statement.expenses.totals == pytest.approx([-5130.0])
     report = await _report(session, ws, bruno.id, month, "EUR")
-    assert _expenses(report) == pytest.approx(5130.0)
+    # The income/expenses report leaves the unstamped JPY row out and names it (D-049),
+    # so the share of a row it did not count no longer comes off.
+    assert _expenses(report) == pytest.approx(130.0)
+    assert report.meta.unconverted_currencies == ["JPY"]
     spending = await get_spending_by_category(session, ws, bruno.id, month)
     assert sum(row.total for row in spending) == pytest.approx(5130.0)
 

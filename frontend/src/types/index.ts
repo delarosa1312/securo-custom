@@ -1535,6 +1535,9 @@ export interface DashboardSummary {
   // At least one currency bucket had no real FX rate, so the *_primary
   // totals sum it at 1:1 and are an estimate, not a conversion (issue #1165).
   fx_fallback?: boolean
+  // Currencies of the month's income and expenses left out of the *_primary
+  // totals for want of an exchange rate (#152).
+  unconverted_currencies?: string[]
   // Net pending balance from group splits in primary currency.
   // Negative = net liability, positive = net receivable. Already
   // accounts for partial settlements.
@@ -1965,6 +1968,8 @@ export interface ReportMeta {
   runway_date?: string | null
   lowest_balance?: number | null
   lowest_balance_date?: string | null
+  unconverted_currencies?: string[] // #152: left out of the totals for want of a rate
+  fx_fallback?: boolean
 }
 
 export interface ReportCompositionItem {

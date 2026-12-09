@@ -221,9 +221,64 @@ def line_amount_primary(viewer: Optional["ViewerCurrency"] = None):
     )
 
 
-def line_primary_or_amount(viewer: Optional["ViewerCurrency"] = None):
-    """The joined part in primary currency, falling back to its own amount."""
-    return func.coalesce(line_amount_primary(viewer), line_amount())
+def _primary_code(viewer: Optional["ViewerCurrency"], primary_currency: Optional[str]) -> Optional[str]:
+    code = viewer.currency if viewer is not None else primary_currency
+    return code.upper() if code else None
+
+
+def line_primary_or_amount(
+    viewer: Optional["ViewerCurrency"] = None,
+    primary_currency: Optional[str] = None,
+    *,
+    strict: bool = False,
+):
+    """The joined part in primary currency, falling back to its own amount.
+
+    With `strict`, the fallback applies only to a row already in the primary
+    currency (the viewer's, or `primary_currency`); a foreign row with no
+    stamp reads NULL, so a sum leaves it out instead of counting it 1:1
+    (D-049). Callers that show a total also list what was left out with
+    `unconverted_currencies_in`. The report paths of #152 are strict; the
+    other callers (budgets and the like) keep the unguarded fallback until
+    they get their own indicator.
+    """
+    code = _primary_code(viewer, primary_currency)
+    if code is None or not strict:
+        return func.coalesce(line_amount_primary(viewer), line_amount())
+    own_currency = case((func.upper(Transaction.currency) == code, line_amount()))
+    return func.coalesce(line_amount_primary(viewer), own_currency)
+
+
+def unconverted_row_filter(
+    viewer: Optional["ViewerCurrency"] = None, primary_currency: Optional[str] = None
+):
+    """SQL filter: a foreign row with no stamp, the one `line_primary_or_amount` leaves out."""
+    code = _primary_code(viewer, primary_currency)
+    return and_(
+        Transaction.amount_primary.is_(None),
+        func.upper(Transaction.currency) != code,
+    )
+
+
+async def unconverted_currencies_in(
+    session: AsyncSession,
+    scoped,
+    *,
+    viewer: Optional["ViewerCurrency"] = None,
+    primary_currency: Optional[str] = None,
+) -> list[str]:
+    """The currencies of rows that no stamp converts, sorted.
+
+    `scoped(*columns)` is the query the total itself reads (category lines
+    joined, the report's WHERE clauses applied), so the list names exactly
+    what the total left out.
+    """
+    rows = await session.execute(
+        scoped(func.upper(Transaction.currency))
+        .where(unconverted_row_filter(viewer, primary_currency))
+        .distinct()
+    )
+    return sorted(code for (code,) in rows.all() if code)
 
 
 def line_amount_account():

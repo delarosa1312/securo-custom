@@ -9,7 +9,7 @@ import uuid
 from datetime import date
 from typing import Literal, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.fork.account_projection import AccountBalances, group_of
 from app.fork.category_breakdown import Breakdown, CategoryLine
@@ -248,6 +248,8 @@ class MonthFlowRead(BaseModel):
     lowest: Optional[FlowDay] = None
     first_negative: Optional[date] = None
     days: list[FlowDay]
+    unconverted_currencies: list[str] = Field(default_factory=list)
+    fx_fallback: bool = False
 
 
 def _figures(f: Figures) -> FlowFigures:
@@ -286,6 +288,8 @@ def month_flow_read(result: MonthFlow, movements: bool = True) -> MonthFlowRead:
         lowest=_day(result.lowest, movements=False) if result.lowest else None,
         first_negative=result.first_negative,
         days=[_day(d, movements) for d in result.days],
+        unconverted_currencies=result.unconverted_currencies,
+        fx_fallback=bool(result.unconverted_currencies),
     )
 
 
@@ -305,6 +309,8 @@ class CategoryBreakdownRead(BaseModel):
     expenses: list[CategoryLineRead]
     income_total: BalanceFigure
     expenses_total: BalanceFigure
+    unconverted_currencies: list[str] = Field(default_factory=list)
+    fx_fallback: bool = False
 
 
 def _line(line: CategoryLine) -> CategoryLineRead:
@@ -322,4 +328,6 @@ def category_breakdown_read(result: Breakdown) -> CategoryBreakdownRead:
         expenses=[_line(x) for x in result.expenses],
         income_total=BalanceFigure(confirmed=_f(result.total("income", "confirmed")), projected=_f(result.total("income", "projected"))),
         expenses_total=BalanceFigure(confirmed=_f(result.total("expenses", "confirmed")), projected=_f(result.total("expenses", "projected"))),
+        unconverted_currencies=result.unconverted_currencies,
+        fx_fallback=bool(result.unconverted_currencies),
     )

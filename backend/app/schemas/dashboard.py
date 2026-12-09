@@ -35,6 +35,10 @@ class DashboardSummary(BaseModel):
     # sum that bucket at 1:1, so they are an estimate, not a conversion.
     # Same flag the account list carries (issue #1165).
     fx_fallback: bool = False
+    # Currencies of income/expense rows left out of the monthly *_primary totals
+    # for want of a rate (D-049); empty when every row converted. `fx_fallback`
+    # above is also true then, so a partial total never reads as complete.
+    unconverted_currencies: list[str] = Field(default_factory=list)
     # Net pending balance from group splits (in primary currency).
     # Negative = the user is a net debtor (others paid for them, debt
     # owed). Positive = the user is a net creditor (paid for others,

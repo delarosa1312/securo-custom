@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
 import { AccountScopeSelector } from '@/fork/account-scope'
 import { dashboardViews, type MonthFlow } from './api'
 import { ViewBody, ViewCard } from './frame'
+import { MissingRateNotice } from './missing-rate-notice'
 import { signedClass, useFormat, useViewSelection } from './hooks'
 import { chartPoints, type Point } from './logic'
 import { DASHBOARD_VIEW_IDS } from './view-ids'
@@ -65,6 +66,7 @@ export function CashFlowWidget({ month, currency }: { month: string; currency: s
                 </ComposedChart>
               </ResponsiveContainer>
             </div>
+            <MissingRateNotice currencies={d.unconverted_currencies} />
           </div>
         )}
       </ViewBody>

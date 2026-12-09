@@ -405,7 +405,8 @@ async def test_aggregate_exclude_transfers_drops_treat_as_transfer_categories(
             id=uuid.uuid4(), user_id=test_user.id, account_id=test_account.id,
             category_id=category_id, transfer_pair_id=transfer_pair_id,
             description="row", amount=Decimal(amount), date=date(2026, 3, 10),
-            type="debit", source="manual", created_at=datetime.now(timezone.utc),
+            type="debit", source="manual", currency=test_user.primary_currency,
+                created_at=datetime.now(timezone.utc),
         )
 
     session.add_all([

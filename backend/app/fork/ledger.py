@@ -15,7 +15,7 @@ there, with its due date; otherwise it is listed on its date and moves nothing i
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import Optional
@@ -29,6 +29,7 @@ from app.fork import fx_projection_hooks as fork_fx
 from app.fork import ledger_calc as calc
 from app.fork import projection_consistency as fork_projection
 from app.fork import provisions
+from app.fork.missing_rates import code, missing_currencies
 from app.fork import recurring_lifecycle as lifecycle
 from app.fork.recurring_transfers import expand_legs, is_transfer_schedule
 from app.models.account import Account
@@ -60,6 +61,7 @@ class Ledger:
     hidden_rows: int
     next_cursor: Optional[str]
     order: str
+    unconverted_currencies: list[str] = field(default_factory=list)
 
 
 def _name(account: Optional[Account]) -> Optional[str]:
@@ -83,6 +85,13 @@ async def _signed(session, tx: Transaction, primary: str) -> Decimal:
     from app.services.transaction_calendar_service import _signed_balance_delta_primary
 
     return calc.money(await _signed_balance_delta_primary(session, tx, primary))
+
+
+def _stamped_or_own(tx: Transaction, primary: str) -> Decimal:
+    """The row's stamp, or its own amount when it is in the primary currency; a foreign row with no stamp is 0 (D-049)."""
+    if tx.amount_primary is not None:
+        return abs(Decimal(str(tx.amount_primary)))
+    return abs(Decimal(str(tx.amount))) if code(tx.currency) == code(primary) else ZERO
 
 
 def _parts_of_row(tx: Transaction) -> list[calc.Part]:
@@ -213,7 +222,7 @@ async def _entries_from_rows(
             is_ignored=ignored, payee_id=tx.payee_id,
             search_text=_search_text(tx.description, payee, tx.payee, tx.notes),
             tags=tuple(_parse_hashtags(tx.notes)),
-            amount_primary=abs(delta) if delta else abs(Decimal(str(tx.amount_primary or tx.amount))),
+            amount_primary=abs(delta) if delta else _stamped_or_own(tx, primary),
             transaction=tx,
         ))
     return out
@@ -489,7 +498,12 @@ async def build_ledger(
         if with_accounts else []
     )
     unassigned = sum((e.effect for e in walked if e.kind == "invoice"), ZERO)
+    unconverted = await missing_currencies(
+        session,
+        [c for e in walked if not e.is_ignored for c in (e.currency, getattr(all_accounts.get(e.account_id), "currency", None))],
+        primary,
+    )
     return Ledger(
         start, end, today, primary, seed_ids, confirmed, projected, accounts, unassigned,
-        chunk, len(visible), len(walked) - len(visible), next_cursor, order,
+        chunk, len(visible), len(walked) - len(visible), next_cursor, order, unconverted,
     )

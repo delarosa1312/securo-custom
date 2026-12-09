@@ -28,6 +28,8 @@ from app.services._query_filters import (
     line_amount_primary,
     line_category_id,
     line_primary_or_amount,
+    unconverted_currencies_in,
+    unconverted_row_filter,
     reporting_date_col,
     user_pnl_parts,
     user_pnl_ratio,
@@ -750,25 +752,17 @@ async def get_income_expenses_report(
     # Use amount_primary when available, fall back to amount. Every query
     # summing it joins the category lines, so a split transaction counts part
     # by part (and its transfer-like parts drop out alone).
-    amount_expr = line_primary_or_amount(viewer)
+    amount_expr = line_primary_or_amount(viewer, strict=True)
+    # Foreign rows with no stamp and no rate are left out of every figure and
+    # named in `meta.unconverted_currencies`, never counted 1:1 (D-049).
+    left_out: set[str] = set()
 
     # One read of the window feeds the summary and the per-category trend
     # below: this query already groups the same rows by period and category,
     # and the summary's totals are its rollup (issue #584). The window used to
     # be aggregated twice, once for each of them.
-    cat_trend_result = await session.execute(
-        with_category_lines(
-            select(
-                label_expr,
-                Category.id,
-                Category.name,
-                Category.color,
-                Transaction.type,
-                func.sum(amount_expr),
-            ).select_from(Transaction)
-        )
-        .outerjoin(Category, line_category_id() == Category.id)
-        .where(
+    def cat_trend_query(*columns):
+        return with_category_lines(select(*columns).select_from(Transaction)).where(
             Transaction.workspace_id == workspace_id,
             report_date >= start,
             report_date <= axis_end,
@@ -782,6 +776,18 @@ async def get_income_expenses_report(
             counts_as_user_pnl(line_category_id()),
             *acct_filter,
         )
+
+    left_out.update(await unconverted_currencies_in(session, cat_trend_query, viewer=viewer))
+    cat_trend_result = await session.execute(
+        cat_trend_query(
+            label_expr,
+            Category.id,
+            Category.name,
+            Category.color,
+            Transaction.type,
+            func.sum(amount_expr),
+        )
+        .outerjoin(Category, line_category_id() == Category.id)
         .group_by(label_expr, Category.id, Category.name, Category.color, Transaction.type)
     )
     cat_trend_rows = list(cat_trend_result.all())
@@ -823,6 +829,9 @@ async def get_income_expenses_report(
         Transaction.source != "opening_balance",
         Transaction.status == "posted",
         counts_as_user_pnl(Transaction.category_id),
+        # A share comes off only for a row the sums above counted: a foreign
+        # row with no stamp was left out of them (D-049).
+        ~unconverted_row_filter(viewer),
     )
     owner_filters = (Transaction.user_id == user_id, *split_filters)
     owner_offset_rows = [] if filtered else [
@@ -905,7 +914,7 @@ async def get_income_expenses_report(
     shared_by_period = {} if filtered else await viewer_shares_in_primary(
         session, (label_expr,), shared_filters, primary_currency, viewer
     )
-    from app.services.fx_rate_service import convert as fx_convert
+    from app.services.fx_rate_service import convert_or_none
     for (period,), (share_income, share_expenses) in shared_by_period.items():
         existing_income, existing_expenses = data_map.get(period, (0.0, 0.0))
         data_map[period] = (
@@ -942,9 +951,12 @@ async def get_income_expenses_report(
             accounting_mode=accounting_mode,
         ):
             # Convert to primary currency
-            converted, _ = await fx_convert(
+            converted, _ = await convert_or_none(
                 session, Decimal(str(proj["amount"])), proj["currency"], primary_currency,
             )
+            if converted is None:
+                left_out.add(proj["currency"].upper())
+                continue
             # The projection's own date: in accrual a card charge is due on
             # its bill's date, which can sit days after the month's cursor.
             forecast_entries.append(_ForecastEntry(
@@ -972,9 +984,12 @@ async def get_income_expenses_report(
             if stamped is not None:
                 amount = abs(float(stamped))
             else:
-                converted, _ = await fx_convert(
+                converted, _ = await convert_or_none(
                     session, Decimal(str(abs(tx.amount))), tx.currency, primary_currency,
                 )
+                if converted is None:
+                    left_out.add(tx.currency.upper())
+                    continue
                 amount = abs(float(converted))
             forecast_entries.append(_ForecastEntry(
                 date=reporting_date_value(tx, accounting_mode),
@@ -1019,9 +1034,12 @@ async def get_income_expenses_report(
     for claim in claims:
         if claim.due_date < start:
             continue
-        converted, _ = await fx_convert(
+        converted, _ = await convert_or_none(
             session, claim.amount, claim.currency, primary_currency,
         )
+        if converted is None:
+            left_out.add(claim.currency.upper())
+            continue
         claim_amount = abs(float(converted))
         label = _format_date_label(claim.due_date, interval)
         existing_income, existing_expenses = forecast_map.get(label, (0.0, 0.0))
@@ -1459,9 +1477,22 @@ async def get_income_expenses_report(
                     group=group,
                 ))
 
+    left_out.update(await _missing_balance_currencies(session, workspace_id, account_ids, primary_currency))
+    meta.unconverted_currencies = sorted(left_out)
+    meta.fx_fallback = bool(left_out)
     return ReportResponse(
         summary=summary, trend=trend, meta=meta,
         composition=composition, category_trend=category_trend,
+    )
+
+
+async def _missing_balance_currencies(session, workspace_id, account_ids, primary_currency) -> list[str]:
+    """Account currencies with no stored rate: the balances in the report read them at 1:1 (D-049)."""
+    from app.fork.fx_projection_hooks import view_currencies
+    from app.fork.missing_rates import missing_currencies
+
+    return await missing_currencies(
+        session, await view_currencies(session, workspace_id, account_ids), primary_currency
     )
 
 
@@ -1628,7 +1659,7 @@ async def get_cash_flow_report(
     reconstruction keeps the mode's original movement date, not the override.
     """
     from app.services.dashboard_service import _balance_at, _get_recurring_projections
-    from app.services.fx_rate_service import get_rate
+    from app.services.fx_rate_service import _resolve_rate
     from app.services._query_filters import is_not_ignored
 
     acct_filter = [Transaction.account_id.in_(account_ids)] if account_ids is not None else []
@@ -1654,15 +1685,20 @@ async def get_cash_flow_report(
         account_ids=account_ids,
     )
 
-    rate_cache: dict[str, Decimal] = {primary_currency: Decimal("1")}
+    rate_cache: dict[str, Optional[Decimal]] = {primary_currency: Decimal("1")}
+    # Currencies with no rate: their flows count as 0, never 1:1, and the
+    # response names them in `meta.unconverted_currencies` (D-049).
+    left_out: set[str] = set()
 
     async def _to_primary(amount: Decimal, ccy: str) -> float:
         if ccy == primary_currency:
             return float(amount)
-        rate = rate_cache.get(ccy)
+        if ccy not in rate_cache:
+            rate_cache[ccy] = await _resolve_rate(session, ccy, primary_currency)
+        rate = rate_cache[ccy]
         if rate is None:
-            rate = await get_rate(session, ccy, primary_currency)
-            rate_cache[ccy] = rate
+            left_out.add(ccy.upper())
+            return 0.0
         return float((amount * rate).quantize(Decimal("0.01")))
 
     # Another member's rows are stamped in their display currency (ADR 0032).
@@ -2098,6 +2134,7 @@ async def get_cash_flow_report(
         ],
     )
 
+    left_out.update(await _missing_balance_currencies(session, workspace_id, account_ids, primary_currency))
     meta = ReportMeta(
         type="cash_flow",
         series_keys=["balance"],
@@ -2109,6 +2146,8 @@ async def get_cash_flow_report(
         runway_date=runway_date.isoformat() if runway_date else None,
         lowest_balance=round(lowest_balance, 2),
         lowest_balance_date=lowest_balance_date.isoformat(),
+        unconverted_currencies=sorted(left_out),
+        fx_fallback=bool(left_out),
     )
 
     composition: list[ReportCompositionItem] = []

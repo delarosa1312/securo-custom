@@ -24,6 +24,7 @@ from app.services._query_filters import (
     line_amount_primary,
     line_category_id,
     line_primary_or_amount,
+    unconverted_currencies_in,
     user_pnl_parts,
     user_pnl_ratio,
     with_category_lines,
@@ -43,7 +44,7 @@ from app.services.recurring_transaction_service import get_occurrences_in_range
 from app.fork import recurring_transfers as fork_transfers
 from app.fork import provisions as fork_provisions  # fork #99
 from app.services.asset_service import get_asset_values_at
-from app.services.fx_rate_service import RateBook, _resolve_rate, convert
+from app.services.fx_rate_service import RateBook, _resolve_rate, convert, convert_or_none
 from app.services.viewer_currency import viewer_currency
 from app.models.user import User
 
@@ -697,14 +698,9 @@ async def get_summary(
     # Use amount_primary sums for more accurate multi-currency income/expenses.
     # Same posted-only rule as the native-currency totals above. Another
     # member's stamp is in their currency, so it is read in the viewer's.
-    primary_result = await session.execute(
-        with_category_lines(
-            select(
-                func.sum(case((Transaction.type == "credit", line_amount_primary(viewer)), else_=0)),
-                func.sum(case((Transaction.type == "debit", line_amount_primary(viewer)), else_=0)),
-            ).select_from(Transaction)
-        )
-        .where(
+
+    def month_rows(*columns):
+        return with_category_lines(select(*columns).select_from(Transaction)).where(
             Transaction.workspace_id == workspace_id,
             report_date >= month_start,
             report_date < month_end,
@@ -712,9 +708,17 @@ async def get_summary(
             Transaction.source != "opening_balance",
             Transaction.status == "posted",
             counts_as_user_pnl(line_category_id()),
-            Transaction.amount_primary.isnot(None),
             *acct_filter,
         )
+
+    # A foreign row with no stamp is left out of the sum below, and its
+    # currency is listed so the total never passes as complete (D-049).
+    left_out = set(await unconverted_currencies_in(session, month_rows, viewer=viewer))
+    primary_result = await session.execute(
+        month_rows(
+            func.sum(case((Transaction.type == "credit", line_amount_primary(viewer)), else_=0)),
+            func.sum(case((Transaction.type == "debit", line_amount_primary(viewer)), else_=0)),
+        ).where(Transaction.amount_primary.isnot(None))
     )
     primary_row = primary_result.one()
     if primary_row[0] is not None or primary_row[1] is not None:
@@ -758,10 +762,13 @@ async def get_summary(
 
     # Add recurring projections to primary forecast totals (convert each)
     for proj in projections:
-        proj_converted, _ = await convert(
+        proj_converted, _ = await convert_or_none(
             session, Decimal(str(proj["amount"])),
             proj["currency"], primary_currency,
         )
+        if proj_converted is None:
+            left_out.add(proj["currency"].upper())
+            continue
         if proj["type"] == "credit":
             projected_income_primary += float(proj_converted)
         else:
@@ -775,9 +782,12 @@ async def get_summary(
         if stamped is not None:
             forecast_converted = stamped
         else:
-            forecast_converted, _ = await convert(
+            forecast_converted, _ = await convert_or_none(
                 session, Decimal(str(tx.amount)), tx.currency, primary_currency,
             )
+            if forecast_converted is None:
+                left_out.add(tx.currency.upper())
+                continue
         forecast_converted *= pnl_ratio
         # Magnitude first: the owner's share can be negative, and abs() after
         # the fraction would flip it.
@@ -822,7 +832,8 @@ async def get_summary(
         investment_accounts=investment_accounts,
         investment_accounts_primary=round(investment_accounts_primary, 2),
         primary_currency=primary_currency,
-        fx_fallback=fx_fallback,
+        fx_fallback=fx_fallback or bool(left_out),
+        unconverted_currencies=sorted(left_out),
         pending_shares_net=round(pending_shares_net, 2),
     )
 
