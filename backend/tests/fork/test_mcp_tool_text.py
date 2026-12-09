@@ -246,3 +246,21 @@ def test_apply_only_arguments_say_so_and_the_preface_names_them():
     assert said == listed - set(STRIP_TEXT_EXCEPTIONS)
     undo = REGISTRY["propose_recognize_installments"].parameters["properties"]["undo_series_id"]
     assert PHRASE not in undo["description"] and ("propose_recognize_installments", "undo_series_id") not in listed
+
+
+# Sentences that open with an order to the reader ("Show this preview...").
+IMPERATIVE_OPENING = re.compile(r"(?:^|[.;:]\s+)(Show|Call|Check|Repeat|Try|Apply|Ask|Tell|Pass|Set|Use|Retry)\b", re.IGNORECASE)
+
+
+def test_apply_protocol_messages_state_facts():
+    """The apply protocol's refusal texts (fork #166) follow the same convention as the descriptions."""
+    from app.fork.mcp_proposals import _MESSAGES
+
+    hits = []
+    for code, text in _MESSAGES.items():
+        for pattern_name, pattern in BANNED.items():
+            if re.search(pattern, text, re.IGNORECASE if pattern_name != "shouting modal" else 0):
+                hits.append(f"{code}: {pattern_name}")
+        if IMPERATIVE_OPENING.search(text):
+            hits.append(f"{code}: imperative opening")
+    assert not hits, "\n".join(hits)

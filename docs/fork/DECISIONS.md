@@ -1244,3 +1244,5 @@ every round that added tests (6 to 11 minutes on PR 156), because new tests have
 coordinator folds the release PR's durations into `backend/.test_durations` with every release record. Public
 repository, so the extra runners cost nothing. Upstream's `ci.yml` and `merge_test_durations.py` carry the change
 as a three-value hook (shard count, splits, coverage combine).
+Follow-up (#166): the apply protocol's refusal texts state facts in the same convention as the descriptions
+(D-050); `test_mcp_tool_text.py` scans them too.
