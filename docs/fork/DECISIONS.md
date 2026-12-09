@@ -1221,6 +1221,7 @@ Not changed: names, parameters and schemas, `error` strings, the combined previe
 design. Consequence: a test scans every description and parameter description for the banned patterns, so a new tool
 follows the convention. Not claimed: that ChatGPT is fixed; that needs Matheus's own check with the checklist in the
 guide.
+
 ## D-052 Eight backend CI shards, folded after every release (2026-12-09, #162)
 
 Backend CI took 11 to 12 minutes per PR, almost all of it the test run, and the four shards drifted apart after
