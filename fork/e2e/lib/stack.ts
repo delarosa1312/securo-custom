@@ -70,10 +70,16 @@ export async function restToken(user = seedUser): Promise<string> {
   }
 }
 
-export async function rest<T = unknown>(token: string, method: string, apiPath: string, body?: unknown): Promise<T> {
+export async function rest<T = unknown>(
+  token: string, method: string, apiPath: string, body?: unknown, workspaceId?: string,
+): Promise<T> {
   const res = await fetch(`${stack.backend}${apiPath}`, {
     method,
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+      ...(workspaceId ? { 'X-Workspace-Id': workspaceId } : {}),
+    },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
   if (!res.ok) throw new Error(`${method} ${apiPath} -> ${res.status} ${await res.text()}`)
@@ -81,8 +87,8 @@ export async function rest<T = unknown>(token: string, method: string, apiPath: 
 }
 
 /** An external MCP client, as Claude Desktop would be: token minted by the app, JSON-RPC over HTTP. */
-export async function mcpClient(restAuth: string) {
-  const { token } = await rest<{ token: string }>(restAuth, 'POST', '/api/agents/mcp-tokens')
+export async function mcpClient(restAuth: string, workspaceId?: string) {
+  const { token } = await rest<{ token: string }>(restAuth, 'POST', '/api/agents/mcp-tokens', undefined, workspaceId)
   let id = 0
   const rpc = async (method: string, params?: unknown) => {
     const res = await fetch(stack.mcp, {

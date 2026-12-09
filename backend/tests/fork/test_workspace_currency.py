@@ -381,3 +381,19 @@ async def test_the_fx_healer_keeps_a_healed_transfer_leg_on_the_exchanged_amount
     await settle_pair_of(session, legs[1])
     await session.commit()
     assert legs[0].amount_primary == legs[1].amount_primary == Decimal("6000.00")
+
+
+@pytest.mark.asyncio
+async def test_a_workspace_created_in_its_own_currency_opens_in_it(
+    client: AsyncClient, auth_headers, session, test_user, test_workspace
+):
+    r = await client.post(
+        "/api/workspaces", json={"name": "Shop", "kind": "business", "default_currency": "EUR", "self_membership": True},
+        headers=auth_headers,
+    )
+    assert r.status_code == 201, r.text
+    ws_id = r.json()["id"]
+    r = await client.get("/api/users/me", headers={**auth_headers, "X-Workspace-Id": ws_id})
+    assert r.json()["preferences"]["currency_display"] == "EUR"
+    r = await client.get("/api/users/me", headers={**auth_headers, "X-Workspace-Id": str(test_workspace.id)})
+    assert r.json()["preferences"]["currency_display"] == "BRL"

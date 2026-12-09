@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.core.row_security import bind_workspace
+from app.fork.workspace_currency import currency_in, with_workspace_currency  # fork #151
 from app.models.user import User
 from app.models.workspace import (
     MANAGER_VIRTUAL_ROLE,
@@ -252,6 +253,10 @@ async def create_workspace(
     session.add(workspace)
     await session.flush()
     await bind_workspace(session, workspace.id, creator.id)
+    # fork #151: a workspace created in a currency of its own opens in it for its creator.
+    if default_currency and currency_in(creator, workspace.id) != default_currency:
+        creator.preferences = with_workspace_currency(creator.preferences, workspace.id, default_currency)
+        session.add(creator)
     if self_membership:
         session.add(
             WorkspaceMember(
