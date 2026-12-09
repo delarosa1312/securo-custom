@@ -108,8 +108,9 @@ NOTES_MAX_LENGTH: int = cast(int, cast(String, Transaction.__table__.c.notes.typ
 _PROPOSAL_PREFACE = (
     "Preview by default: returns the proposed change, a `proposal_id` and "
     "`status: preview`; nothing is written. Execution: the same tool with "
-    "`apply=true` and that `proposal_id`, once the user has approved the "
-    "previewed change. The server executes only a current, unchanged "
+    "`apply=true` and that `proposal_id`, together with any apply-only "
+    "arguments the tool's schema names (such as `allow_duplicate`), once "
+    "the user has approved the previewed change. The server executes only a current, unchanged "
     "preview, once, for an external MCP token with write access to this "
     "workspace; anything else returns `status: rejected` with an "
     "`error_code`. "
@@ -876,7 +877,7 @@ def _budget_target(budget: Budget, category_name: str | None) -> dict[str, Any]:
                 "additionalProperties": False,
             },
             "category_lines": _CATEGORY_LINES_FIELD,
-            "allow_duplicate": {"type": "boolean", "default": False},  # fork #33
+            "allow_duplicate": {"type": "boolean", "default": False, "description": "Applies only with `apply=true`. Adds a second identical transaction when the preview lists an exact repeat."},  # fork #33
             "status": {"type": "string", "enum": ["posted", "pending"], "default": "posted"},  # fork #87
             "is_paid": {"type": "boolean", "default": False},  # fork #87
             "apply": _APPLY_FIELD,

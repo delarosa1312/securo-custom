@@ -36,6 +36,8 @@ and fails the build, so a new tool follows the convention.
 Every `propose_*` description opens with the one shared paragraph (`_PROPOSAL_PREFACE` in `proposals.py`), followed by
 the tool's own sentence. Do not write a second paragraph about confirmation in a tool.
 
+Apply-only arguments (`allow_duplicate`, `acknowledged`, the `transaction_ids` of an apply body and similar) say "Applies only with `apply=true`" in their own description; a test pins the list.
+
 ## Annotations
 
 | Hint | Rule |
@@ -59,7 +61,7 @@ Before:
 
 After:
 
-> Preview by default: returns the proposed change, a `proposal_id` and `status: preview`; nothing is written. Execution: the same tool with `apply=true` and that `proposal_id`, once the user has approved the previewed change. The server executes only a current, unchanged preview, once, for an external MCP token with write access to this workspace; anything else returns `status: rejected` with an `error_code`.
+> Preview by default: returns the proposed change, a `proposal_id` and `status: preview`; nothing is written. Execution: the same tool with `apply=true` and that `proposal_id`, together with any apply-only arguments the tool's schema names (such as `allow_duplicate`), once the user has approved the previewed change. The server executes only a current, unchanged preview, once, for an external MCP token with write access to this workspace; anything else returns `status: rejected` with an `error_code`.
 
 ### propose_create_payee (the first tool ChatGPT blocked)
 

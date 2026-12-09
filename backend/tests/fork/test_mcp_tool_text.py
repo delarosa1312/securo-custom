@@ -215,3 +215,22 @@ def test_tool_text_no_longer_carries_what_the_agent_prompt_now_holds():
     for needle in ("proposal_id", "status: preview", "apply=true", "status: rejected", "error_code"):
         assert needle in _PROPOSAL_PREFACE
     assert "external" in str(_APPLY_FIELD["description"]).lower()
+
+
+def test_apply_only_arguments_say_so_and_the_preface_names_them():
+    from mcp_server.tools.proposals import _PROPOSAL_PREFACE
+
+    assert "apply-only arguments the tool's schema names (such as `allow_duplicate`)" in _PROPOSAL_PREFACE
+    named = {
+        "propose_create_transaction": ["allow_duplicate"],
+        "propose_create_installments": ["allow_duplicate"],
+        "propose_create_transfer": ["acknowledged"],
+        "propose_recognize_installments": ["transaction_ids", "estimated_total", "combine", "undo_series_id"],
+        "propose_migrate_imported_tags": ["transaction_ids"],
+        "propose_pay_off_installments": ["transaction_ids"],
+        "propose_settle_installments": ["transaction_ids"],
+    }
+    for tool_name, params in named.items():
+        props = REGISTRY[tool_name].parameters["properties"]
+        for param in params:
+            assert "Applies only with `apply=true`" in props[param].get("description", ""), f"{tool_name}.{param}"
