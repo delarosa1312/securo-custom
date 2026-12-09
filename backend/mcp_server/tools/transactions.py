@@ -76,7 +76,7 @@ def _normalize_tx_type(tx_type: str | None) -> str | None:
             "category_ids": {"type": "array", "items": {"type": "string", "format": "uuid"}, "description": "Filter to specific categories"},
             "payee_id": {"type": "string", "format": "uuid", "description": "Filter to a single payee"},
             "installments_of": {"type": "string", "format": "uuid", "description": "Every parcel of the installment purchase this transaction belongs to (any parcel's id), posted and pending, whatever their dates. Leave the dates out. Each row carries installment_number, total_installments, installment_total_amount and installment_series_id."},  # fork #26
-            "group_id": {"type": "string", "format": "uuid", "description": "Filter to transactions split with this expense-sharing group (Splitwise-style). The id comes from `list_groups`. Use this — NOT a `search:'group_id:...'` hack — to ask 'show all transactions in group X'."},
+            "group_id": {"type": "string", "format": "uuid", "description": "Filter to transactions split with this expense-sharing group (Splitwise-style). The id comes from `list_groups`. This is the filter for 'show all transactions in group X'; a text search on the id does not match."},
             "from_date": {"type": "string", "format": "date", "description": "Inclusive lower bound (YYYY-MM-DD)"},
             "to_date": {"type": "string", "format": "date", "description": "Inclusive upper bound (YYYY-MM-DD)"},
             "search": {"type": "string", "description": "Substring match against description or payee"},
@@ -121,7 +121,7 @@ def _normalize_tx_type(tx_type: str | None) -> str | None:
                 "enum": ["cash", "accrual"],
                 "description": "Override the global accounting mode for this query. Affects how credit-card transactions are bucketed by date.",
             },
-            "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 25, "description": "Max rows per page. Capped at 50 — bigger pages blow up token budgets on small models. Use `total` for counts and pagination via `page` to walk longer lists."},
+            "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 25, "description": "Max rows per page. Capped at 50. `total` gives the count and `page` walks longer lists."},
             "page": {"type": "integer", "minimum": 1, "default": 1},
         },
         "additionalProperties": False,

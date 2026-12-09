@@ -566,7 +566,7 @@ def _budget_amount_refusal(amount: Decimal, *, allow_zero: bool = False) -> str 
     description=_PROPOSAL_PREFACE
     + (
         "Preview a budget creation for a category and month. Returns the "
-        "proposal plus any existing budget for the same category/month. "
+        "proposed budget. "
         "The category must already exist (list_categories returns the "
         "ids); propose_create_category adds a missing one."
     ),

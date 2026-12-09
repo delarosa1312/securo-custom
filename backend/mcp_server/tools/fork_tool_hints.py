@@ -10,7 +10,8 @@ from typing import Any
 # Proposals whose apply step only inserts new rows and touches nothing that
 # already exists. Listed by name, never matched by prefix:
 # `propose_create_rule` can apply the new rule to existing transactions and
-# overwrite their categories. A proposal not listed stays on the spec's
+# overwrite their categories, and `propose_create_transaction`, whose save can
+# pair the new row with an existing one as a transfer leg. A proposal not listed stays on the spec's
 # default (`destructiveHint` true), so a tool added later inherits the
 # cautious reading until someone reviews it.
 ADDITIVE_PROPOSALS = frozenset(
@@ -25,7 +26,6 @@ ADDITIVE_PROPOSALS = frozenset(
         "propose_create_payee_rule",
         "propose_create_recurring_transaction",
         "propose_create_recurring_transfer",
-        "propose_create_transaction",
         "propose_create_transfer",
     }
 )

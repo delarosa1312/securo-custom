@@ -1216,9 +1216,9 @@ preface that states the server behaviour (preview by default, `proposal_id`, exe
 preview, once, for an external token with write access), matching what #159 enforces; (3) the guidance for Securo's
 own agent (a preview is not a completed change, the UI renders the diff card, never pass `apply`) moves to
 `_RUNTIME_GUARDRAIL`; (4) every tool gets a `title`; `destructiveHint: false` is a reviewed list
-(`ADDITIVE_PROPOSALS`: twelve proposals whose apply only inserts) and every other proposal keeps the spec default;
+(`ADDITIVE_PROPOSALS`: eleven proposals whose apply only inserts; `propose_create_transaction` is not one, because its save can pair the new row with an existing one as a transfer leg) and every other proposal keeps the spec default;
 proposals carry `idempotentHint: true` because a repeated apply with the same `proposal_id` returns the recorded result
-(#159); every read tool is `readOnlyHint: true`, proven by a test that runs each one and fails on any write statement.
+(#159); every read tool is `readOnlyHint: true`, checked by a test that runs each one and fails on any write statement. Known limit (deep review): a read that converts currencies can fill the shared `fx_rates` cache and call the rate provider (`sync_rates`); that is a cache, not ledger data, and is left as is (D-036 covers only the ledger and the transfer preview).
 Not changed: names, parameters and schemas, `error` strings (#159 adds `error_code`), the combined preview/apply
 design. Consequence: a test scans every description and parameter description for the banned patterns, so a new tool
 follows the convention. Not claimed: that ChatGPT is fixed; that needs Matheus's own check with the checklist in the

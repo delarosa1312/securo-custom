@@ -166,8 +166,8 @@ async def test_annotations_tell_a_gateway_which_tools_write(test_user):
     tools = {t["name"]: t for t in r.json()["result"]["tools"]}
 
     assert tools["list_transactions"]["annotations"]["readOnlyHint"] is True
-    assert tools["propose_create_transaction"]["annotations"]["readOnlyHint"] is False
-    assert tools["propose_create_transaction"]["annotations"]["destructiveHint"] is False
+    assert tools["propose_create_category"]["annotations"]["readOnlyHint"] is False
+    assert tools["propose_create_category"]["annotations"]["destructiveHint"] is False  # fork #158: create_transaction can pair an existing row
     # Bulk overwrite and hard delete must not be advertised as harmless.
     assert "destructiveHint" not in tools["propose_categorize"]["annotations"]
     assert "destructiveHint" not in tools["propose_cancel_recurring_transaction"]["annotations"]

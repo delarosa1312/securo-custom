@@ -17,13 +17,14 @@ from mcp_server.registry import REGISTRY
 # Assistant-directed wording. Server facts ("never below zero", "is never
 # touched") stay allowed: only the patterns that address the reader are listed.
 BANNED = {
-    "shouting modal": r"\b(MUST|NEVER|ALWAYS|STRICT|IMPORTANT|CRITICAL|REQUIRES)\b",
+    "shouting modal": r"\b(MUST|NEVER|ALWAYS|STRICT|IMPORTANT|CRITICAL|REQUIRES|NOT)\b",
     "tell or ask the user": r"\b(tell|ask|inform|remind|warn) the user\b",
     "wording rule": r"\b(describe|phrase|word|present|say|reply|respond|answer)\b[^.]{0,40}\b(as|with|that)\b\s*['\"“]",
     "reply or response of the assistant": r"\byour (reply|response|answer|message)\b",
     "second person": r"\byou(r|rself)?\b",
     "do not (aimed at the reader)": r"\b(do not|don't|do NOT) (silently|duplicate|invent|guess|assume|retry|call|set|pass|use|text-search)\b",
     "names the model": r"\b(the (model|assistant|LLM|agent) (should|must|needs|can|may|reads|knows)|gives the model)\b",
+    "reporting rule": r"\b(report|quote|cite) (those|them|it|the)\b[^.]{0,40}\bseparately\b|token budgets|small models",
     "claims about what to say": r"\bI (prepared|created|added)\b",
 }
 
@@ -91,7 +92,6 @@ ADDITIVE = {
     "propose_create_payee_rule",
     "propose_create_recurring_transaction",
     "propose_create_recurring_transfer",
-    "propose_create_transaction",
     "propose_create_transfer",
 }
 

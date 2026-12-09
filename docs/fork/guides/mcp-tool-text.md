@@ -41,9 +41,9 @@ the tool's own sentence. Do not write a second paragraph about confirmation in a
 | Hint | Rule |
 | --- | --- |
 | `title` | a short human name ("Create payee"); derived from the tool name, with a few overrides in `fork_tool_hints.py`; also a top-level `title` on the tool |
-| `readOnlyHint` | true for every tool that is not a `propose_*`; a test runs each one and fails on any INSERT, UPDATE or DELETE |
+| `readOnlyHint` | true for every tool that is not a `propose_*`; a test runs each one and fails on any INSERT, UPDATE or DELETE (limit: a read that converts currencies can fill the shared exchange-rate cache; no ledger row changes) |
 | `readOnlyHint` false | every `propose_*`: it executes with `apply=true` for an external token. A preview-by-default tool still writes, so it is never marked read-only |
-| `destructiveHint` false | only the proposals in `ADDITIVE_PROPOSALS` (their apply only inserts rows); every other proposal omits it, which the spec reads as true. `propose_create_rule` is not additive: it can overwrite categories of existing transactions |
+| `destructiveHint` false | only the proposals in `ADDITIVE_PROPOSALS` (their apply only inserts rows; `propose_create_transaction` is not one, its save can pair the new row with an existing one as a transfer leg); every other proposal omits it, which the spec reads as true. `propose_create_rule` is not additive: it can overwrite categories of existing transactions |
 | `idempotentHint` true | every proposal: the server executes one `proposal_id` once and a repeated apply returns the recorded result (#159) |
 | `openWorldHint` false | every tool; nothing reaches outside Securo's ledger |
 
