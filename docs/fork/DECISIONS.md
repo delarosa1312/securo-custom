@@ -1203,3 +1203,17 @@ the user dragged wins) and the dashboard widgets keep their resize. Text size an
 Default Transactions column widths (before a user drags any) went from 105/320/180/160/160 (date, description,
 category, account, amount) to 105/200/140/fitted/140 so the Amount column fits at 1440 wide with the panel open; a
 long description shortens with an ellipsis there, and every saved width still wins.
+
+## D-051 MCP apply: server-checked proposals (2026-12-09, #159)
+
+An external client could execute any proposal with `apply=true` on its first call, with any arguments, as often as it
+was repeated; only the tool description said otherwise. Decision: the guarantee moves to the server, in one fork
+module (`app/fork/mcp_proposals.py`) that `mcp_server/registry.call_tool` runs for every `is_proposal` tool, so no
+tool changes. A preview hands out a `proposal_id` (Redis, 24 h, bound to tool, workspace, user, an arguments hash and
+a fingerprint of the preview); an apply needs it, reruns the preview without writes and compares, claims the id with
+`SET NX`, applies and stores the result, so a retry replays it. Without an id the apply is refused with the preview
+and a new id (one extra call for an old client). Every proposal result gets `status` and, when rejected,
+`error_code`; existing keys and `error` texts are untouched. Kept: combined preview and apply tools (names and
+schemas stay), preview tools `readOnlyHint` false, the internal runtime unchanged. Costs: an apply is two handler
+runs (the preview rerun, then the write), and a store outage stops applies (previews still work). A tool result's own
+`status` key (one tool) moves to `record_status`. Detail and error codes: `docs/fork/guides/mcp-apply.md`.
