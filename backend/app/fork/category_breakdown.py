@@ -10,7 +10,7 @@ nothing.
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 from typing import Optional
@@ -42,6 +42,8 @@ class Breakdown:
     currency: str
     income: list[CategoryLine]
     expenses: list[CategoryLine]
+    # Currencies left out of the totals for want of a rate (D-049).
+    unconverted_currencies: list[str] = field(default_factory=list)
 
     def total(self, side: str, figure: str) -> Decimal:
         return sum((getattr(line, figure) for line in getattr(self, side)), ZERO)
@@ -77,12 +79,13 @@ async def category_breakdown(
         line_category_id,
         line_primary_or_amount,
         reporting_date_col,
+        unconverted_currencies_in,
         user_pnl_parts,
         with_category_lines,
     )
     from app.services.admin_service import get_credit_card_accounting_mode
     from app.services.dashboard_service import _get_forecast_transactions, _get_recurring_projections
-    from app.services.fx_rate_service import convert
+    from app.services.fx_rate_service import convert_or_none
     from app.services.viewer_currency import viewer_currency
 
     today = app_today()
@@ -97,7 +100,19 @@ async def category_breakdown(
         return Breakdown(month_start, primary, [], [])
     acct_filter = [Transaction.account_id.in_(account_ids)] if account_ids is not None else []
 
-    amount = line_primary_or_amount(viewer)
+    amount = line_primary_or_amount(viewer, strict=True)
+    left_out: set[str] = set()
+    posted_filters = (
+        Transaction.workspace_id == workspace_id,
+        report_date >= month_start,
+        report_date < month_end,
+        report_date <= today,
+        Transaction.source != "opening_balance",
+        Transaction.status == "posted",
+        counts_as_user_pnl(line_category_id()),
+        *acct_filter,
+    )
+    left_out.update(await unconverted_currencies_in(session, posted_filters, viewer=viewer))
     posted = await session.execute(
         with_category_lines(
             select(
@@ -106,16 +121,7 @@ async def category_breakdown(
                 func.sum(case((Transaction.type == "credit", amount), else_=-amount)),
             ).select_from(Transaction)
         )
-        .where(
-            Transaction.workspace_id == workspace_id,
-            report_date >= month_start,
-            report_date < month_end,
-            report_date <= today,
-            Transaction.source != "opening_balance",
-            Transaction.status == "posted",
-            counts_as_user_pnl(line_category_id()),
-            *acct_filter,
-        )
+        .where(*posted_filters)
         .group_by(line_category_id(), Transaction.type)
     )
     for category_id, _type, signed in posted.all():
@@ -130,7 +136,10 @@ async def category_breakdown(
             continue
         stamped = await fork_fx.forecast_row(session, viewer, tx, fx_today)
         if stamped is None:
-            stamped, _ = await convert(session, abs(Decimal(str(tx.amount))), tx.currency, primary)
+            stamped, _ = await convert_or_none(session, abs(Decimal(str(tx.amount))), tx.currency, primary)
+            if stamped is None:
+                left_out.add(tx.currency.upper())
+                continue
         whole = abs(Decimal(str(stamped)))
         for category_id, _category, ratio in parts:
             part = money(whole * Decimal(str(ratio)))
@@ -139,7 +148,10 @@ async def category_breakdown(
     for proj in await _get_recurring_projections(
         session, workspace_id, month_start, month_end, account_ids, accounting_mode=accounting_mode,
     ):
-        converted, _ = await convert(session, Decimal(str(proj["amount"])), proj["currency"], primary)
+        converted, _ = await convert_or_none(session, Decimal(str(proj["amount"])), proj["currency"], primary)
+        if converted is None:
+            left_out.add(proj["currency"].upper())
+            continue
         part = money(abs(Decimal(str(converted))))
         net.add(proj["category_id"], part if proj["type"] == "credit" else -part, confirmed=False)
 
@@ -170,4 +182,4 @@ async def category_breakdown(
         if confirmed < 0 or projected < 0:
             expenses.append(line(-confirmed, -projected))
     key = lambda line: (-line.projected, -line.confirmed, (line.name or "").lower())  # noqa: E731
-    return Breakdown(month_start, primary, sorted(income, key=key), sorted(expenses, key=key))
+    return Breakdown(month_start, primary, sorted(income, key=key), sorted(expenses, key=key), sorted(left_out))

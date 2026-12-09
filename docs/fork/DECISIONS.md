@@ -1138,6 +1138,21 @@ occurrence skipped before the schedule became a provision still takes its share 
 (the ledger cannot tell a skipped one from a recorded one), and the unconverted-currency note is shown by the MCP
 provision preview only, not by the dashboard, forecast or calendar.
 
+## D-049 Missing exchange rate: left out of the total and named, never 1:1 (2026-12-09, #152)
+
+Two sibling SQL helpers disagreed (`line_amount_primary` kept a missing stamp NULL and the dashboard dropped the row;
+`line_primary_or_amount` counted it at its native amount, so Cash Flow and the category breakdown counted EUR 1,800.00
+as BRL 1,800.00), and Python paths fell back to rate 1. Decision, one rule for every total in the primary currency:
+a row counts at its stamp; a row with no stamp counts at its native amount only when it is already in the primary
+currency; a foreign row with no stamp and no rate is left out and its currency is named in `unconverted_currencies`
+(with `fx_fallback` true), additively, on the dashboard summary, income/expenses, cash flow and its summary, the
+category breakdown, the ledger, the month flow and the `aggregate` tool. `strict` is opt-in on
+`line_primary_or_amount`, so budgets and the other callers keep today's behaviour until they get an indicator (they
+are listed as a follow-up). The ledger and the month flow are balance walks: they keep their balance estimate and
+name the currencies that have no stored rate. `fx_rate_service` is unchanged; callers use `convert_or_none`. The
+dashboard summary's own `fx_fallback` stays about balances (its #1165 test), so clients read `unconverted_currencies`
+for the monthly totals. One notice component, with the existing words, in English and pt-BR.
+
 ## D-047 Readability: a text size setting, sign colours and action colours (2026-12-03, #146)
 
 Context: on large screens most text was 12 px and 376 places used 9 to 11 px, which a bigger root size cannot scale;

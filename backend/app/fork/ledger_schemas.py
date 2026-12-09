@@ -112,3 +112,6 @@ class LedgerResponse(BaseModel):
     hidden_rows: int  # rows of the selection the filters hide; balances still count them
     next_cursor: Optional[str] = None
     order: Literal["asc", "desc"]
+    # Currencies with no stored rate to `currency` (D-049); fx_fallback is its flag.
+    unconverted_currencies: list[str] = []
+    fx_fallback: bool = False

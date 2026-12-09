@@ -76,6 +76,7 @@ def response_out(ledger: service.Ledger, rows: list[LedgerRow]) -> LedgerRespons
         accounts=[LedgerAccount(**a) for a in ledger.accounts],
         unassigned_projected=ledger.unassigned_projected, rows=rows, total_rows=ledger.total_rows,
         hidden_rows=ledger.hidden_rows, next_cursor=ledger.next_cursor, order=ledger.order,
+        unconverted_currencies=ledger.unconverted_currencies, fx_fallback=bool(ledger.unconverted_currencies),
     ))
 
 

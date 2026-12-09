@@ -48,6 +48,7 @@ import { cashFlowBar, cashFlowTopSeries } from '@/lib/cash-flow-bars'
 import { EstimatePanel, EstimateSettingsButton, EstimateSettingsDialog, cashFlowWithEstimateAndBudgets, useEstimateCombinesWithBudgets, type CashFlowEstimateResponse } from '@/fork/discretionary-estimate'
 import { BUDGET_COLOR, BUDGET_RANGE_KEY, BUDGET_RANGE_OPTION, BudgetForecastPanel, BudgetForecastToggle, budgetCashFlowBar, cashFlowTooltip, cashFlowWithBudgets, isBudgetCompositionGroup, type CashFlowBudgetResponse } from '@/fork/cash-flow-budget'
 import { FxChangeRow, FxRuleLine } from '@/fork/fx-projection'
+import { MissingRateNotice } from '@/fork/dashboard-views/missing-rate-notice' // fork #152
 import { AccountScopeSelector, useAccountScope, VIEW_IDS } from '@/fork/account-scope' // fork #118
 import { EffectiveScopeLine } from '@/fork/account-scope/effective-scope-line'
 import { localDateString, todayInTimezone } from '@/lib/date-utils'
@@ -1117,6 +1118,7 @@ export default function ReportsPage() {
                   {mask(`${changePrefix}${formatCurrency(summary?.change_amount ?? 0, userCurrency, locale)}`)}
                   {' '}{t(meta?.type === 'cash_flow' ? 'reports.vsToday' : 'reports.vsStart')}
                 </p>
+                <MissingRateNotice currencies={meta?.unconverted_currencies} testId="fork-report-unconverted" />
               </div>
               <div className="flex flex-wrap gap-6">
                 {breakdownData.map((b) => (

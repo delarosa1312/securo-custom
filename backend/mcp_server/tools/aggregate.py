@@ -5,12 +5,15 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.models.transaction import Transaction
+from app.models.user import User
 from app.models.category import Category
 from app.services._query_filters import (
     is_not_transfer,
     line_category_id,
     line_primary_or_amount,
+    unconverted_row_filter,
     with_category_lines,
 )
 from mcp_server.auth import CallContext
@@ -24,7 +27,8 @@ from mcp_server.tools._helpers import num, parse_date, parse_uuid_list, resolve_
         "Aggregate transactions without writing custom SQL. Choose a metric "
         "(sum|count|avg) and a group_by (category|month|account|payee|day). "
         "Returns a list of {bucket, value, count} rows. Amounts use the "
-        "user's primary currency when available, falling back to native. "
+        "user's primary currency; a foreign row with no exchange rate is left out "
+        "and its currency is listed in unconverted_currencies. "
         "By default counts only POSTED transactions (already settled) — "
         "set status='all' or 'pending' to include scheduled/recurring rows."
     ),
@@ -74,7 +78,9 @@ async def aggregate(
     # Read category parts: a transaction split across categories becomes one
     # row per part, so every sum below takes the part's share and every
     # count is distinct per transaction.
-    amount_col = line_primary_or_amount()
+    user = await session.get(User, ctx.user_id)
+    primary = user.primary_currency if user else get_settings().default_currency
+    amount_col = line_primary_or_amount(primary_currency=primary, strict=True)
     category_col = line_category_id()
     tx_count = func.count(func.distinct(Transaction.id))
 
@@ -156,6 +162,12 @@ async def aggregate(
     q = q.group_by(bucket_id).order_by(value_expr.desc().nulls_last()).limit(int(limit))
 
     rows = (await session.execute(q)).mappings().all()
+    # Foreign rows with no stamp are left out of the values; name them (D-049).
+    left_out = (await session.execute(
+        with_category_lines(select(func.upper(Transaction.currency)).select_from(Transaction))
+        .where(q.whereclause, unconverted_row_filter(primary_currency=primary))
+        .distinct()
+    )).scalars().all()
     label_map: dict[Any, str] = {}
     if label_q is not None:
         for cid, cname in (await session.execute(label_q)).all():
@@ -177,4 +189,6 @@ async def aggregate(
         "to_date": td.isoformat() if td else None,
         "items": items,
         "total": len(items),
+        "unconverted_currencies": sorted(c for c in left_out if c),
+        "fx_fallback": bool(left_out),
     }

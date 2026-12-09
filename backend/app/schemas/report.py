@@ -55,6 +55,10 @@ class ReportMeta(BaseModel):
     runway_date: str | None = None
     lowest_balance: float | None = None
     lowest_balance_date: str | None = None
+    # Currencies of rows left out of the totals for want of an exchange rate
+    # (D-049). Empty when every row converted; `fx_fallback` is its flag.
+    unconverted_currencies: list[str] = []
+    fx_fallback: bool = False
 
 
 class CategoryTrendItem(BaseModel):

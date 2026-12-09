@@ -26,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.app_clock import app_today
 from app.fork.account_projection import ZERO, money, month_bounds
+from app.fork.missing_rates import missing_currencies
 
 
 @dataclass
@@ -80,6 +81,7 @@ class MonthFlow:
     lowest: Optional[Day]
     first_negative: Optional[date]
     days: list[Day]
+    unconverted_currencies: list[str] = field(default_factory=list)
 
 
 def _signed(item) -> Decimal:
@@ -325,4 +327,7 @@ async def month_flow(
         lowest=lowest,
         first_negative=first_negative,
         days=days,
+        unconverted_currencies=await missing_currencies(
+            session, [item.currency for cal_day in in_month for item in cal_day.items], calendar.currency,
+        ),
     )

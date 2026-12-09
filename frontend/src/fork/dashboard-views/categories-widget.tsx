@@ -11,6 +11,7 @@ import { AccountScopeSelector } from '@/fork/account-scope'
 import { dashboardViews, type CategoryBreakdown } from './api'
 import { CATEGORY_BASES, CATEGORY_FORMS, CATEGORY_SIDES, categoriesConfig, type WidgetConfig } from './config'
 import { Segmented, ViewBody, ViewCard } from './frame'
+import { MissingRateNotice } from './missing-rate-notice'
 import { useFormat, useViewSelection } from './hooks'
 import { categorySlices } from './logic'
 import { DASHBOARD_VIEW_IDS } from './view-ids'
@@ -128,6 +129,7 @@ export function CategoriesWidget({ month, currency, config, onConfig }: {
                   )
                 })}
               </ul>
+              <MissingRateNotice currencies={d.unconverted_currencies} />
             </div>
           )
         }}

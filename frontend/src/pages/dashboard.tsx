@@ -61,6 +61,7 @@ import { useAuth } from '@/contexts/auth-context'
 import { WorkspaceContext } from '@/contexts/workspace-context'
 import { useCollectionFilter } from '@/contexts/collection-filter-context'
 import { FxRuleLine } from '@/fork/fx-projection'
+import { MissingRateNotice } from '@/fork/dashboard-views/missing-rate-notice' // fork #152
 import { resolveDateFnsLocale } from '@/lib/date-fns-locale'
 import type { Rule, Transaction, TransactionApplyScope } from '@/types'
 import { formatCompactCurrency, formatCurrency, ltrAmount } from '@/lib/format'
@@ -1056,6 +1057,7 @@ export default function DashboardPage() {
                 <p className="text-xl font-bold tabular-nums text-amount-positive">
                   {mask(ltrAmount(`+${formatCurrency(income, primaryCurrency, locale)}`))}
                 </p>
+                <MissingRateNotice currencies={summary?.unconverted_currencies} testId="fork-summary-unconverted" />
                 {Math.abs(projectedIncome - income) >= 0.01 && (
                   <p className="text-xs text-muted-foreground tabular-nums mt-1">
                     {t('dashboard.projectedIncome')} {mask(formatCurrency(projectedIncome, primaryCurrency, locale))}

@@ -31,6 +31,7 @@ from app.fork import provisions as fork_provisions  # fork #99
 from app.fork import recurring_transfers as fork_transfers
 from app.services.admin_service import get_credit_card_accounting_mode
 from app.services.fx_rate_service import convert as fx_convert
+from app.services.fx_rate_service import convert_or_none
 from app.services.viewer_currency import ViewerCurrency, viewer_currency
 from app.services.recurring_transaction_service import (
     adjust_weekend_date,
@@ -424,8 +425,9 @@ async def _positive_primary_amount(
         return float(abs(amount))
     if stamped_primary is not None:
         return float(abs(Decimal(str(stamped_primary))))
-    converted, _ = await fx_convert(session, abs(amount), currency, primary_currency)
-    return float(converted)
+    # No rate: the amount counts nothing instead of 1:1; reports name the currency (D-049).
+    converted, _ = await convert_or_none(session, abs(amount), currency, primary_currency)
+    return float(converted) if converted is not None else 0.0
 
 
 async def _viewer_primary_amount(

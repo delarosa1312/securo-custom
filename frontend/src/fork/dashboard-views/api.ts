@@ -148,6 +148,7 @@ export interface MonthFlow {
   lowest: FlowDay | null
   first_negative: string | null
   days: FlowDay[]
+  unconverted_currencies?: string[] // #152
 }
 
 export interface CategoryLine {
@@ -166,6 +167,7 @@ export interface CategoryBreakdown {
   expenses: CategoryLine[]
   income_total: BalanceFigure
   expenses_total: BalanceFigure
+  unconverted_currencies?: string[] // #152
 }
 
 /** The selection as the routes take it: omitted for every account, `none` for an empty one. */
