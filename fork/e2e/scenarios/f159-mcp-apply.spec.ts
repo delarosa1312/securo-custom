@@ -79,4 +79,15 @@ test('F-159 server-checked proposals: preview, apply once, replay, stale, no id,
   const found = await payeesNamed(token, seedWs.id)
   saveEvidence('f159-rest-payees.json', found)
   expect(found).toHaveLength(1)
+
+  // Two applies at once with one id: one payee, whatever the answers (applied, replayed or in progress).
+  const race = { ...ARGS, name: `${NAME} Race` }
+  const racePreview = content(await personal.raw('propose_create_payee', race))
+  const answers = await Promise.all([1, 2, 3].map(async () =>
+    content(await personal.raw('propose_create_payee', { ...race, apply: true, proposal_id: racePreview.proposal_id }))))
+  saveEvidence('f159-race.json', answers)
+  expect(answers.filter((a) => a.status === 'applied' && !a.replayed)).toHaveLength(1)
+  expect(answers.every((a) => a.status === 'applied' || a.error_code === 'proposal_in_progress')).toBe(true)
+  const raced = (await rest<Payee[] | { items: Payee[] }>(token, 'GET', '/api/payees?limit=200', undefined, seedWs.id))
+  expect((Array.isArray(raced) ? raced : raced.items).filter((p) => p.name === race.name)).toHaveLength(1)
 })

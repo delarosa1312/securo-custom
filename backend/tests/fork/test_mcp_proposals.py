@@ -293,3 +293,87 @@ async def test_recurring_creation_through_the_protocol(session, test_user, test_
     assert done["status"] == "applied", done
     count = (await session.execute(select(func.count()).select_from(RecurringTransaction))).scalar_one()
     assert count == 1
+
+
+@pytest.mark.asyncio
+async def test_a_retry_of_an_applied_id_gets_the_stored_result_even_with_other_spelling(session, test_user, test_workspace, ext):
+    from app.models.recurring_transaction import RecurringTransaction
+
+    checking = await account(session, test_user, test_workspace, "Synthetic Checking")
+    await session.commit()
+    args = {"description": "Synthetic plan", "amount": 55, "type": "debit", "frequency": "monthly",
+            "day_of_month": 10, "account_id": str(checking.id)}
+    preview = await _call(session, ext, "propose_create_recurring_transaction", **args)
+    first = await _call(session, ext, "propose_create_recurring_transaction", **args, apply=True, proposal_id=preview["proposal_id"])
+    retry = await _call(session, ext, "propose_create_recurring_transaction", **{**args, "amount": 55.0, "currency": "BRL"},
+                        apply=True, proposal_id=preview["proposal_id"])
+    assert first["status"] == "applied" and retry["replayed"] is True and retry["id"] == first["id"]
+    assert (await session.execute(select(func.count()).select_from(RecurringTransaction))).scalar_one() == 1
+
+
+@pytest.mark.asyncio
+async def test_an_apply_the_server_lost_track_of_is_not_applied_again(session, test_workspace, ext, store):
+    preview = await _call(session, ext, "propose_create_payee", **PAYEE)
+    key = mp.KEY_PREFIX + preview["proposal_id"]
+    import json
+
+    record = json.loads(store.data[key])
+    record["state"] = "applying"  # the process died between the marker and the result
+    store.data[key] = json.dumps(record)
+    lost = await _call(session, ext, "propose_create_payee", **PAYEE, apply=True, proposal_id=preview["proposal_id"])
+    assert lost["error_code"] == "proposal_outcome_unknown" and lost["proposal_id"] != preview["proposal_id"]
+    assert key not in store.data and await _payees(session, test_workspace) == 0
+
+
+@pytest.mark.asyncio
+async def test_an_exception_while_applying_burns_the_id(session, ext, store):
+    from app.services import payee_service
+
+    preview = await _call(session, ext, "propose_create_payee", **PAYEE)
+    with patch.object(payee_service, "create_payee", side_effect=RuntimeError("boom")):
+        with pytest.raises(RuntimeError):
+            await _call(session, ext, "propose_create_payee", **PAYEE, apply=True, proposal_id=preview["proposal_id"])
+    assert mp.KEY_PREFIX + preview["proposal_id"] not in store.data
+
+
+@pytest.mark.asyncio
+async def test_a_late_call_cannot_release_a_later_holders_claim(store):
+    client = store
+    await mp._claim(client, "prp_x", "first")
+    store.data.pop(f"{mp.KEY_PREFIX}prp_x:claim")  # expired
+    assert await mp._claim(client, "prp_x", "second")
+    await mp._release(client, "prp_x", "first")  # the slow first call finishes
+    assert store.data[f"{mp.KEY_PREFIX}prp_x:claim"] == "second"
+
+
+@pytest.mark.asyncio
+async def test_apply_must_be_a_real_boolean(session, test_workspace, ext):
+    refused = await _call(session, ext, "propose_create_payee", **PAYEE, apply="false", proposal_id="prp_x")
+    assert refused["error_code"] == "validation" and await _payees(session, test_workspace) == 0
+
+
+@pytest.mark.asyncio
+async def test_another_user_of_the_same_workspace_cannot_use_the_id(session, test_user, test_workspace, ext):
+    from app.models.user import User
+    from app.models.workspace import WorkspaceMember
+
+    colleague = User(id=uuid.uuid4(), email="colleague@example.com", hashed_password="x", is_active=True)
+    session.add(colleague)
+    await session.flush()
+    session.add(WorkspaceMember(workspace_id=test_workspace.id, user_id=colleague.id, role="editor"))
+    await session.commit()
+    other = CallContext(user_id=colleague.id, workspace_id=test_workspace.id, external=True)
+    preview = await _call(session, ext, "propose_create_payee", **PAYEE)
+    refused = await _call(session, other, "propose_create_payee", **PAYEE, apply=True, proposal_id=preview["proposal_id"])
+    assert refused["error_code"] == "proposal_not_found" and await _payees(session, test_workspace) == 0
+
+
+def test_failure_fields_are_structured_for_external_proposal_calls():
+    from mcp_server.main import _failure_fields
+
+    external = CallContext(user_id=uuid.uuid4(), external=True)
+    internal = CallContext(user_id=uuid.uuid4(), external=False)
+    out = _failure_fields("propose_create_payee", external, "forbidden", "read-only")
+    assert out["structuredContent"] == {"status": "rejected", "error_code": "forbidden", "error": "read-only", "applied": False}
+    assert _failure_fields("propose_create_payee", internal, "forbidden", "x") == {}
+    assert _failure_fields("list_accounts", external, "validation", "x") == {}
