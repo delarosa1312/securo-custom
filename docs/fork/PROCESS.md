@@ -31,7 +31,8 @@ A brief's "done" never drops a step unless Matheus said so.
 3. **Build** in small commits on the issue branch. Push without asking.
 4. **Static checks**: `fork/tools/check.sh`. Then tests: `fork/tools/test.sh backend tests/fork/<area>` plus the
    upstream test files for every upstream file touched.
-5. **Review, sized to the change, before E2E**:
+5. **Review, sized to the change, at the same time as E2E** (step 6 starts right after the review is launched;
+   a review that leads to code fixes reruns only the affected E2E spec):
    - light: one pattern-fit review (does it follow upstream conventions, is the hook minimal);
    - deep: the `deep-review` agent, independent of the author, for anything that computes money, checks access or
      changes stored data. Fix or answer every finding in the pull request.
