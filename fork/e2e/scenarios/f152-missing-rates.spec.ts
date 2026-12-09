@@ -6,7 +6,7 @@ import { expect, test } from '@playwright/test'
 
 import { loginInBrowser, mcpClient, rest, restToken, saveEvidence, screenshot } from '../lib/stack'
 
-type Summary = { monthly_income_primary: number; unconverted_currencies: string[] }
+type Summary = { monthly_income_primary: number; unconverted_currencies: string[]; fx_fallback: boolean }
 type Breakdown = { income_total: { confirmed: number }; unconverted_currencies: string[]; fx_fallback: boolean }
 type Report = { trend: { date: string; breakdowns: Record<string, number> }[]; meta: { unconverted_currencies: string[]; fx_fallback: boolean } }
 
@@ -56,6 +56,9 @@ test('#152 foreign income with no rate is left out of every total and named the 
   expect(income.meta.unconverted_currencies).toEqual(['EUR'])
   expect(cashFlow.meta.unconverted_currencies).toEqual(['EUR'])
   expect(breakdown.fx_fallback).toBe(true)
+  expect(summary.fx_fallback).toBe(true)
+  expect(income.meta.fx_fallback).toBe(true)
+  expect(cashFlow.meta.fx_fallback).toBe(true)
   expect(Math.round(summary.monthly_income_primary * 100)).toBe(Math.round((incomeTotal ?? NaN) * 100))
   expect(Math.round(breakdown.income_total.confirmed * 100)).toBe(Math.round((incomeTotal ?? NaN) * 100))
 
