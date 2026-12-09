@@ -77,21 +77,21 @@ jobs:
       - name: Type check with ty
         run: uv run --no-sync ty check .
 
-  # The suite runs in four parallel shards, balanced by the per-test durations
+  # The suite runs in eight parallel shards, balanced by the per-test durations
   # in backend/.test_durations (pytest-split). duration_based_chunks cuts the
-  # suite, in collection order, into four contiguous runs of tests, so only the
-  # files at the three cut points are divided between shards and module setup
+  # suite, in collection order, into eight contiguous runs of tests, so only the
+  # files at the seven cut points are divided between shards and module setup
   # is rarely repeated. Each shard writes its own coverage data; the Backend
   # Tests job below combines them.
   backend-shard:
-    name: Backend Tests (shard ${{ matrix.group }}/4)
+    name: Backend Tests (shard ${{ matrix.group }}/8)
     needs: backend-changes
     if: needs.backend-changes.outputs.run_backend != 'false'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        group: [1, 2, 3, 4]
+        group: [1, 2, 3, 4, 5, 6, 7, 8]
     services:
       postgres:
         image: pgvector/pgvector:pg16
@@ -140,7 +140,7 @@ jobs:
           COVERAGE_FILE: .coverage.shard${{ matrix.group }}
         run: |
           uv run --no-sync pytest -n auto --dist loadfile \
-            --splits 4 --group ${{ matrix.group }} --splitting-algorithm duration_based_chunks \
+            --splits 8 --group ${{ matrix.group }} --splitting-algorithm duration_based_chunks \
             --cov=app --cov-report= -ra -W error --store-durations
 
       # This runner's timings for the tests the shard ran. When the shards
@@ -233,7 +233,7 @@ jobs:
       - name: Combine coverage and enforce the floor
         if: needs.backend-changes.outputs.run_backend != 'false'
         run: |
-          uv run --no-sync coverage combine .coverage.shard1 .coverage.shard2 .coverage.shard3 .coverage.shard4
+          uv run --no-sync coverage combine .coverage.shard*
           uv run --no-sync coverage xml
           uv run --no-sync coverage report --show-missing --fail-under=60
 

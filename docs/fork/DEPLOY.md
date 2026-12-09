@@ -56,6 +56,9 @@ know. An image and a database that disagree fail closed (rehearsed, step 4 below
    ghcr.io/delarosa1312/securo-backend:<version>` prints the digests.
 5. Commit the record: `fork/release/record.py <version> --registry > docs/fork/releases/<version>.md` (digests
    read anonymously from GHCR), in a small pull request.
+   The same pull request folds the CI durations of the release's last merged PR into `backend/.test_durations`
+   (`gh run download <run-id> --pattern 'test-durations-*'`, then `.github/ci/merge_test_durations.py` with the eight
+   copies), so the eight shards stay balanced as tests are added (D-052).
 
 A version is immutable: the workflow refuses a version that already has a release, and `build.sh --push` one
 whose images are already in GHCR; a failed or wrong release is followed by the next number. The GitHub release
