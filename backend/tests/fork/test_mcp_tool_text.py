@@ -113,7 +113,7 @@ def test_annotation_table_matches_the_reviewed_expectation():
             assert "destructiveHint" not in hints and "idempotentHint" not in hints, name
             continue
         assert hints["readOnlyHint"] is False, name
-        assert "idempotentHint" not in hints, name  # no replay guarantee yet
+        assert hints["idempotentHint"] is True, name  # fork #159: an apply with the same proposal_id replays
         if name in ADDITIVE:
             assert hints["destructiveHint"] is False, name
         else:
@@ -212,27 +212,37 @@ def test_tool_text_no_longer_carries_what_the_agent_prompt_now_holds():
     from mcp_server.tools.proposals import _APPLY_FIELD, _PROPOSAL_PREFACE
 
     assert "NEVER" not in _PROPOSAL_PREFACE and "MUST" not in _PROPOSAL_PREFACE
-    for needle in ("Preview by default", "nothing is written", "apply=true", "external MCP token with write access"):
+    for needle in (
+        "Preview by default", "nothing is written", "apply=true", "external MCP token with write access",
+        "`proposal_id`", "`status: preview`", "`status: rejected`", "`error_code`", "once", "current and unchanged",
+    ):
         assert needle in _PROPOSAL_PREFACE
-    for absent in ("proposal_id", "status:", "error_code", "once,"):
-        assert absent not in _PROPOSAL_PREFACE
     assert "external" in str(_APPLY_FIELD["description"]).lower()
 
 
+# Apply-only arguments the tool text and the code (`APPLY_ONLY`, fork #159) must list alike. A `strip` argument says
+# "Applies only with `apply=true`" in its description; the one exception also scopes the preview, so its text says
+# what the apply must send instead.
+PHRASE = "Applies only with `apply=true`"
+STRIP_TEXT_EXCEPTIONS = {("propose_cancel_installments", "transaction_ids"): "the apply must send the same ids"}
+
+
 def test_apply_only_arguments_say_so_and_the_preface_names_them():
+    from app.fork.mcp_proposals import APPLY_ONLY
     from mcp_server.tools.proposals import _PROPOSAL_PREFACE
 
     assert "apply-only arguments the tool's schema names (such as `allow_duplicate`)" in _PROPOSAL_PREFACE
-    named = {
-        "propose_create_transaction": ["allow_duplicate"],
-        "propose_create_installments": ["allow_duplicate"],
-        "propose_create_transfer": ["acknowledged"],
-        "propose_recognize_installments": ["transaction_ids", "estimated_total", "combine", "undo_series_id"],
-        "propose_migrate_imported_tags": ["transaction_ids"],
-        "propose_pay_off_installments": ["transaction_ids"],
-        "propose_settle_installments": ["transaction_ids"],
+    listed = {(tool, name) for tool, spec in APPLY_ONLY.items() for name in spec.get("strip", ())}
+    for tool_name, param in listed:
+        text = REGISTRY[tool_name].parameters["properties"][param].get("description", "")
+        needle = STRIP_TEXT_EXCEPTIONS.get((tool_name, param), PHRASE)
+        assert needle in text, f"{tool_name}.{param}"
+    said = {
+        (name, param)
+        for name, spec in REGISTRY.items()
+        for param, schema in spec.parameters.get("properties", {}).items()
+        if PHRASE in schema.get("description", "")
     }
-    for tool_name, params in named.items():
-        props = REGISTRY[tool_name].parameters["properties"]
-        for param in params:
-            assert "Applies only with `apply=true`" in props[param].get("description", ""), f"{tool_name}.{param}"
+    assert said == listed - set(STRIP_TEXT_EXCEPTIONS)
+    undo = REGISTRY["propose_recognize_installments"].parameters["properties"]["undo_series_id"]
+    assert PHRASE not in undo["description"] and ("propose_recognize_installments", "undo_series_id") not in listed

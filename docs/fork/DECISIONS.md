@@ -1216,11 +1216,25 @@ preface that states the server behaviour as it is (preview by default, nothing w
 own agent (a preview is not a completed change, the UI renders the diff card, never pass `apply`) moves to
 `_RUNTIME_GUARDRAIL`; (4) every tool gets a `title`; `destructiveHint: false` is a reviewed list
 (`ADDITIVE_PROPOSALS`: eleven proposals whose apply only inserts; `propose_create_transaction` is not one, because its save can pair the new row with an existing one as a transfer leg) and every other proposal keeps the spec default;
-proposals omit `idempotentHint`, because the server does not guarantee that a repeated apply is a no-op (a later change, #159, may add replay and the hint with it); every read tool is `readOnlyHint: true`, checked by a test that runs each one and fails on any write statement. Known limit (deep review): a read that converts currencies can fill the shared `fx_rates` cache and call the rate provider (`sync_rates`); that is a cache, not ledger data, and is left as is (D-036 covers only the ledger and the transfer preview).
+proposals omit `idempotentHint` until #159 (D-051), whose replay makes it true; every read tool is `readOnlyHint: true`, checked by a test that runs each one and fails on any write statement. Known limit (deep review): a read that converts currencies can fill the shared `fx_rates` cache and call the rate provider (`sync_rates`); that is a cache, not ledger data, and is left as is (D-036 covers only the ledger and the transfer preview).
 Not changed: names, parameters and schemas, `error` strings, the combined preview/apply
 design. Consequence: a test scans every description and parameter description for the banned patterns, so a new tool
 follows the convention. Not claimed: that ChatGPT is fixed; that needs Matheus's own check with the checklist in the
 guide.
+
+## D-051 MCP apply: server-checked proposals (2026-12-09, #159)
+
+An external client could execute any proposal with `apply=true` on its first call, with any arguments, as often as it
+was repeated; only the tool description said otherwise. Decision: the guarantee moves to the server, in one fork
+module (`app/fork/mcp_proposals.py`) that `mcp_server/registry.call_tool` runs for every `is_proposal` tool, so no
+tool changes. A preview hands out a `proposal_id` (Redis, 24 h, bound to tool, workspace, user, an arguments hash and
+a fingerprint of the preview); an apply needs it, reruns the preview without writes and compares, claims the id with
+`SET NX`, applies and stores the result, so a retry replays it. Without an id the apply is refused with the preview
+and a new id (one extra call for an old client). Every proposal result gets `status` and, when rejected,
+`error_code`; existing keys and `error` texts are untouched. Kept: combined preview and apply tools (names and
+schemas stay), preview tools `readOnlyHint` false, the internal runtime unchanged. Costs: an apply is two handler
+runs (the preview rerun, then the write), and a store outage stops applies (previews still work). A tool result's own
+`status` key (one tool) moves to `record_status`. Detail and error codes: `docs/fork/guides/mcp-apply.md`.
 
 ## D-052 Eight backend CI shards, folded after every release (2026-12-09, #162)
 

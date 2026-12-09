@@ -105,18 +105,30 @@ export async function mcpClient(restAuth: string, workspaceId?: string) {
     return payload.result
   }
   await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'fork-e2e', version: '0' } })
+  const structured = async (name: string, args: Record<string, unknown>) => {
+    const result = await rpc('tools/call', { name, arguments: args })
+    if (result?.isError) throw new Error(`MCP tool ${name} failed: ${JSON.stringify(result.content)}`)
+    if (result?.structuredContent) return result.structuredContent
+    const text = result?.content?.find((c: { type: string }) => c.type === 'text')?.text
+    return text ? JSON.parse(text) : result
+  }
   return {
     /** The server's tools/list (descriptions, schemas, annotations, titles). */
     async listTools(): Promise<Array<Record<string, any>>> {
       return (await rpc('tools/list', {})).tools
     },
-    /** Call a tool and return its structured result (the JSON text the tool returned). */
+    /** One tools/call exactly as sent: no protocol help. Returns the raw result (isError, structuredContent, ...). */
+    async raw(name: string, args: Record<string, unknown> = {}) {
+      return rpc('tools/call', { name, arguments: args })
+    },
+    /** Call a tool and return its structured result. An apply that the server answers with `preview_required`
+     * (#159) is repeated once with the proposal id it handed back, as an external client has to. */
     async call(name: string, args: Record<string, unknown> = {}) {
-      const result = await rpc('tools/call', { name, arguments: args })
-      if (result?.isError) throw new Error(`MCP tool ${name} failed: ${JSON.stringify(result.content)}`)
-      if (result?.structuredContent) return result.structuredContent
-      const text = result?.content?.find((c: { type: string }) => c.type === 'text')?.text
-      return text ? JSON.parse(text) : result
+      const first = await structured(name, args)
+      if (args.apply === true && first?.error_code === 'preview_required' && first.proposal_id) {
+        return structured(name, { ...args, proposal_id: first.proposal_id })
+      }
+      return first
     },
   }
 }

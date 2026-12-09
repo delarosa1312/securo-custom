@@ -837,6 +837,15 @@ async def test_update_no_changes_is_a_clear_error(
 
 
 async def _mcp_call(user_id, monkeypatch, name, arguments, *, external=False):
+    from tests.fork._proposal_store import call_like_an_external_client  # fork #159
+
+    async def send(args):
+        return await _mcp_call_once(user_id, monkeypatch, name, args, external=external)
+
+    return await call_like_an_external_client(send, arguments, external=external)
+
+
+async def _mcp_call_once(user_id, monkeypatch, name, arguments, *, external=False):
     import mcp_server.main as mcp_main
     from tests.conftest import TestSessionLocal
 
