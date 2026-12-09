@@ -187,7 +187,7 @@ async def list_tags(*, session: AsyncSession, ctx: CallContext) -> dict[str, Any
     parameters={
         "type": "object",
         "properties": {
-            "transaction_ids": {"type": "array", "items": _ID, "minItems": 1, "maxItems": 2000},
+            "transaction_ids": {"type": "array", "items": _ID, "minItems": 1, "maxItems": 2000, "description": "Applies only with `apply=true`: the transactions from the preview's apply_body."},
             "apply": _APPLY_FIELD,
         },
         "additionalProperties": False,

@@ -136,7 +136,7 @@ async def _available_effect(
             "acknowledged": {
                 "type": "array",
                 "items": {"type": "string", "format": "uuid"},
-                "description": "Ids from the preview's already_recorded the user confirmed adding another of",
+                "description": "Applies only with `apply=true`. Ids from the preview's already_recorded for which a second identical transfer is added.",
             },
             "apply": _APPLY_FIELD,
         },
