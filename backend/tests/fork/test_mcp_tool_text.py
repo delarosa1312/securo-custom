@@ -113,7 +113,7 @@ def test_annotation_table_matches_the_reviewed_expectation():
             assert "destructiveHint" not in hints and "idempotentHint" not in hints, name
             continue
         assert hints["readOnlyHint"] is False, name
-        assert hints["idempotentHint"] is True, name  # one proposal_id executes once (#159)
+        assert "idempotentHint" not in hints, name  # no replay guarantee yet
         if name in ADDITIVE:
             assert hints["destructiveHint"] is False, name
         else:
@@ -212,8 +212,10 @@ def test_tool_text_no_longer_carries_what_the_agent_prompt_now_holds():
     from mcp_server.tools.proposals import _APPLY_FIELD, _PROPOSAL_PREFACE
 
     assert "NEVER" not in _PROPOSAL_PREFACE and "MUST" not in _PROPOSAL_PREFACE
-    for needle in ("proposal_id", "status: preview", "apply=true", "status: rejected", "error_code"):
+    for needle in ("Preview by default", "nothing is written", "apply=true", "external MCP token with write access"):
         assert needle in _PROPOSAL_PREFACE
+    for absent in ("proposal_id", "status:", "error_code", "once,"):
+        assert absent not in _PROPOSAL_PREFACE
     assert "external" in str(_APPLY_FIELD["description"]).lower()
 
 

@@ -63,14 +63,12 @@ def tool_hints(name: str, *, is_proposal: bool) -> dict[str, Any]:
     - A proposal can write when an external token applies it, so it is never
       read-only. `destructiveHint` is false exactly for `ADDITIVE_PROPOSALS`;
       every other proposal omits it, which the spec reads as true.
-    - A proposal is idempotent: the server executes a given `proposal_id`
-      once, and a repeated apply returns the recorded result (#159).
     - Nothing reaches outside Securo's own ledger: `openWorldHint` false.
     """
     hints: dict[str, Any] = {"title": tool_title(name), "openWorldHint": False}
     if not is_proposal:
         return {**hints, "readOnlyHint": True}
-    hints.update(readOnlyHint=False, idempotentHint=True)
+    hints["readOnlyHint"] = False
     if name in ADDITIVE_PROPOSALS:
         hints["destructiveHint"] = False
     return hints

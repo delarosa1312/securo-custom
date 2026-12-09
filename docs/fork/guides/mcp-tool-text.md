@@ -25,8 +25,7 @@ Safety facts stay, phrased as server behaviour: "the server executes only a curr
 of "never apply without confirmation". A fact about the data may use "never" in lower case ("never below zero", "is
 never touched"). Hints about tool order ("Call list_budgets first to find the budget_id") are allowed: they describe a
 data dependency. Behaviour guidance for Securo's own agent goes in `_RUNTIME_GUARDRAIL`
-(`backend/app/agents/runtime/executor.py`), never in tool text. `error` values keep their wording; #159 adds
-`error_code`.
+(`backend/app/agents/runtime/executor.py`), never in tool text. `error` values keep their wording.
 
 `backend/tests/fork/test_mcp_tool_text.py` scans every tool description and parameter description for these patterns
 and fails the build, so a new tool follows the convention.
@@ -46,7 +45,7 @@ Apply-only arguments (`allow_duplicate`, `acknowledged`, the `transaction_ids` o
 | `readOnlyHint` | true for every tool that is not a `propose_*`; a test runs each one and fails on any INSERT, UPDATE or DELETE (limit: a read that converts currencies can fill the shared exchange-rate cache; no ledger row changes) |
 | `readOnlyHint` false | every `propose_*`: it executes with `apply=true` for an external token. A preview-by-default tool still writes, so it is never marked read-only |
 | `destructiveHint` false | only the proposals in `ADDITIVE_PROPOSALS` (their apply only inserts rows; `propose_create_transaction` is not one, its save can pair the new row with an existing one as a transfer leg); every other proposal omits it, which the spec reads as true. `propose_create_rule` is not additive: it can overwrite categories of existing transactions |
-| `idempotentHint` true | every proposal: the server executes one `proposal_id` once and a repeated apply returns the recorded result (#159) |
+| `idempotentHint` | omitted: the server does not guarantee that a repeated apply is a no-op |
 | `openWorldHint` false | every tool; nothing reaches outside Securo's ledger |
 
 Annotations are hints for clients. They never replace server-side authorization.
@@ -61,7 +60,7 @@ Before:
 
 After:
 
-> Preview by default: returns the proposed change, a `proposal_id` and `status: preview`; nothing is written. Execution: the same tool with `apply=true` and that `proposal_id`, together with any apply-only arguments the tool's schema names (such as `allow_duplicate`), once the user has approved the previewed change. The server executes only a current, unchanged preview, once, for an external MCP token with write access to this workspace; anything else returns `status: rejected` with an `error_code`.
+> Preview by default: returns the proposed change; nothing is written. Execution: the same tool with `apply=true`, together with any apply-only arguments the tool's schema names (such as `allow_duplicate`), once the user has approved the previewed change; it runs only for an external MCP token with write access to this workspace.
 
 ### propose_create_payee (the first tool ChatGPT blocked)
 
@@ -69,13 +68,13 @@ Before: the old paragraph, then "Build a preview for adding a payee (counterpart
 Annotations before: `readOnlyHint` false, `openWorldHint` false (destructive by default).
 
 After: the new paragraph, then the same tool sentence.
-Annotations after: `title` "Create payee", `readOnlyHint` false, `destructiveHint` false, `idempotentHint` true, `openWorldHint` false.
+Annotations after: `title` "Create payee", `readOnlyHint` false, `destructiveHint` false, `openWorldHint` false.
 
 ### propose_update_transaction (the second)
 
 Before: the old paragraph, then the tool sentence (unchanged).
 Annotations before: `readOnlyHint` false, `openWorldHint` false.
-After: the new paragraph, then the same tool sentence. Annotations: `title` "Update transaction", `readOnlyHint` false, `idempotentHint` true, `openWorldHint` false; `destructiveHint` stays at the spec default (true) because it edits existing rows.
+After: the new paragraph, then the same tool sentence. Annotations: `title` "Update transaction", `readOnlyHint` false, `openWorldHint` false; `destructiveHint` stays at the spec default (true) because it edits existing rows.
 
 ### propose_categorize
 
@@ -100,7 +99,7 @@ After: "... which is enough to propose a transaction with equal/exact/percent sp
 ### The `apply` parameter
 
 Before: "External clients only. When true (and the call is authenticated with an external MCP token), executes the change instead of returning a preview. Ignored by Securo's internal runtime."
-After: "External MCP tokens only. When true, executes the previewed change identified by `proposal_id` instead of returning a preview. Securo's built-in agent never sets it."
+After: "External MCP tokens only. When true, executes the change instead of returning a preview. Securo's built-in agent never sets it."
 
 ### propose_create_goal, parameter `initial_amount`
 
