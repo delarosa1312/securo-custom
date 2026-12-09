@@ -106,6 +106,10 @@ export async function mcpClient(restAuth: string, workspaceId?: string) {
   }
   await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'fork-e2e', version: '0' } })
   return {
+    /** The server's tools/list (descriptions, schemas, annotations, titles). */
+    async listTools(): Promise<Array<Record<string, any>>> {
+      return (await rpc('tools/list', {})).tools
+    },
     /** Call a tool and return its structured result (the JSON text the tool returned). */
     async call(name: string, args: Record<string, unknown> = {}) {
       const result = await rpc('tools/call', { name, arguments: args })
