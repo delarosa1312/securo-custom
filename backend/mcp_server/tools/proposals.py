@@ -106,12 +106,15 @@ NOTES_MAX_LENGTH: int = cast(int, cast(String, Transaction.__table__.c.notes.typ
 # in tool metadata as prompt injection. The behaviour guidance for Securo's
 # own agent lives in its system prompt (app/agents/runtime/executor.py).
 _PROPOSAL_PREFACE = (
-    "Preview by default: returns the proposed change; nothing is written. "
-    "Execution: the same tool with `apply=true`, together with any "
-    "apply-only arguments the tool's schema names (such as "
-    "`allow_duplicate`), once the user has approved the previewed change; "
-    "it runs only for an external MCP token with write access to this "
-    "workspace. "
+    "Preview by default: returns the proposed change with `status: preview` "
+    "and a `proposal_id`; nothing is written. "
+    "Execution: the same tool with `apply=true`, that `proposal_id` and the "
+    "same arguments, together with any apply-only arguments the tool's "
+    "schema names (such as `allow_duplicate`), once the user has approved "
+    "the previewed change; it runs for an external MCP token with write "
+    "access to this workspace, once, and only while that preview is current "
+    "and unchanged. Otherwise nothing is written and the result carries "
+    "`status: rejected`, an `error_code` and a fresh preview. "
 )
 
 # Apply flag, attached to every propose_* tool's parameters. Default false.

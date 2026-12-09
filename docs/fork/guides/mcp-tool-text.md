@@ -35,7 +35,7 @@ and fails the build, so a new tool follows the convention.
 Every `propose_*` description opens with the one shared paragraph (`_PROPOSAL_PREFACE` in `proposals.py`), followed by
 the tool's own sentence. Do not write a second paragraph about confirmation in a tool.
 
-Apply-only arguments (`allow_duplicate`, `acknowledged`, the `transaction_ids` of an apply body and similar) say "Applies only with `apply=true`" in their own description; a test pins the list.
+Apply-only arguments say "Applies only with `apply=true`" in their own description. The list is `APPLY_ONLY` in `backend/app/fork/mcp_proposals.py` (the arguments the stale check ignores, #159); a test pins the descriptions to it. `propose_cancel_installments.transaction_ids` also scopes the preview, so its text says the apply must send the same ids; `undo_series_id` selects the undo preview and is not apply-only.
 
 ## Annotations
 
@@ -45,7 +45,7 @@ Apply-only arguments (`allow_duplicate`, `acknowledged`, the `transaction_ids` o
 | `readOnlyHint` | true for every tool that is not a `propose_*`; a test runs each one and fails on any INSERT, UPDATE or DELETE (limit: a read that converts currencies can fill the shared exchange-rate cache; no ledger row changes) |
 | `readOnlyHint` false | every `propose_*`: it executes with `apply=true` for an external token. A preview-by-default tool still writes, so it is never marked read-only |
 | `destructiveHint` false | only the proposals in `ADDITIVE_PROPOSALS` (their apply only inserts rows; `propose_create_transaction` is not one, its save can pair the new row with an existing one as a transfer leg); every other proposal omits it, which the spec reads as true. `propose_create_rule` is not additive: it can overwrite categories of existing transactions |
-| `idempotentHint` | omitted: the server does not guarantee that a repeated apply is a no-op |
+| `idempotentHint` true | every `propose_*`: an apply with the same `proposal_id` returns the stored result and writes nothing more (D-051, `mcp-apply.md`); reads omit it |
 | `openWorldHint` false | every tool; nothing reaches outside Securo's ledger |
 
 Annotations are hints for clients. They never replace server-side authorization.
@@ -60,7 +60,7 @@ Before:
 
 After:
 
-> Preview by default: returns the proposed change; nothing is written. Execution: the same tool with `apply=true`, together with any apply-only arguments the tool's schema names (such as `allow_duplicate`), once the user has approved the previewed change; it runs only for an external MCP token with write access to this workspace.
+> Preview by default: returns the proposed change with `status: preview` and a `proposal_id`; nothing is written. Execution: the same tool with `apply=true`, that `proposal_id` and the same arguments, together with any apply-only arguments the tool's schema names (such as `allow_duplicate`), once the user has approved the previewed change; it runs for an external MCP token with write access to this workspace, once, and only while that preview is current and unchanged. Otherwise nothing is written and the result carries `status: rejected`, an `error_code` and a fresh preview.
 
 ### propose_create_payee (the first tool ChatGPT blocked)
 
@@ -68,13 +68,13 @@ Before: the old paragraph, then "Build a preview for adding a payee (counterpart
 Annotations before: `readOnlyHint` false, `openWorldHint` false (destructive by default).
 
 After: the new paragraph, then the same tool sentence.
-Annotations after: `title` "Create payee", `readOnlyHint` false, `destructiveHint` false, `openWorldHint` false.
+Annotations after: `title` "Create payee", `readOnlyHint` false, `destructiveHint` false, `idempotentHint` true, `openWorldHint` false.
 
 ### propose_update_transaction (the second)
 
 Before: the old paragraph, then the tool sentence (unchanged).
 Annotations before: `readOnlyHint` false, `openWorldHint` false.
-After: the new paragraph, then the same tool sentence. Annotations: `title` "Update transaction", `readOnlyHint` false, `openWorldHint` false; `destructiveHint` stays at the spec default (true) because it edits existing rows.
+After: the new paragraph, then the same tool sentence. Annotations: `title` "Update transaction", `readOnlyHint` false, `idempotentHint` true, `openWorldHint` false; `destructiveHint` stays at the spec default (true) because it edits existing rows.
 
 ### propose_categorize
 
