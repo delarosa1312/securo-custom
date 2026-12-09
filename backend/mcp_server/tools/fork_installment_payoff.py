@@ -49,7 +49,7 @@ def _uuid(value: Any) -> uuid.UUID | None:
             "transaction_id": _ID,
             "amount": {"type": "number", "exclusiveMinimum": 0, "description": "The amount actually paid"},
             "paid_on": {"type": "string", "format": "date", "description": "Not after today"},
-            "transaction_ids": {"type": "array", "items": _ID},
+            "transaction_ids": {"type": "array", "items": _ID, "description": "Applies only with `apply=true`: the parcels to remove, from the preview's apply_body."},
             "apply": _APPLY_FIELD,
         },
         "required": ["transaction_id"],

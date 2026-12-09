@@ -42,12 +42,12 @@ _ID = {"type": "string", "format": "uuid"}
     parameters={
         "type": "object",
         "properties": {
-            "transaction_ids": {"type": "array", "items": _ID, "minItems": 1},
-            "estimated_total": {"type": "number"},
-            "combine": {"type": "boolean"},
+            "transaction_ids": {"type": "array", "items": _ID, "minItems": 1, "description": "Applies only with `apply=true`: the rows of one candidate, from its apply_body."},
+            "estimated_total": {"type": "number", "description": "Applies only with `apply=true`: the candidate's estimated_total."},
+            "combine": {"type": "boolean", "description": "Applies only with `apply=true`: combines candidates listed in combine_with into one series."},
             "cross_account": {"type": "boolean"},
             "purchase_total": {"type": "number", "exclusiveMinimum": 0},
-            "undo_series_id": _ID,
+            "undo_series_id": {**_ID, "description": "Applies only with `apply=true`: the recognized series to undo."},
             "apply": _APPLY_FIELD,
         },
         "additionalProperties": False,

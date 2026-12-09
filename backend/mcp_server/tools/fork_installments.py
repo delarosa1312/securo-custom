@@ -106,7 +106,7 @@ async def _account(session: AsyncSession, ws_id: uuid.UUID, account_id: uuid.UUI
             "notes": {"type": "string", "maxLength": NOTES_MAX_LENGTH},
             "frequency": {"type": "string", "enum": _FREQUENCIES, "default": "monthly"},
             "first_installment_status": {"type": "string", "enum": ["posted", "pending"], "default": "posted"},
-            "allow_duplicate": {"type": "boolean", "default": False},
+            "allow_duplicate": {"type": "boolean", "default": False, "description": "Applies only with `apply=true`. Adds the purchase although the preview lists an exact repeat of its first parcel."},
             "apply": _APPLY_FIELD,
         },
         "required": ["account_id", "description", "amount", "installments", "date"],

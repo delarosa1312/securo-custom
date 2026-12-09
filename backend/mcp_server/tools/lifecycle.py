@@ -131,9 +131,9 @@ async def list_recurring_transactions(
         "For totals across holdings use `current_value_primary` and "
         "`gain_loss_primary`, already converted to the user's "
         "`primary_currency` (returned alongside the items). They are null "
-        "when no exchange rate is available: report those holdings "
-        "separately in their own currency, never add their native amounts "
-        "to a primary-currency total."
+        "when no exchange rate is available; those holdings are valued "
+        "in their own currency only, and their native amounts are not "
+        "part of any primary-currency total."
     ),
     parameters={
         "type": "object",
@@ -205,7 +205,7 @@ async def list_assets(
         "before treating the list as complete. There is no offset: if a "
         "single day alone holds more than 500 matching rows, the rest of "
         "that day cannot be listed. Dividends and staking rewards are "
-        "NOT here: the ledger only records buys, sells and splits, and any other "
+        "not here: the ledger only records buys, sells and splits, and any other "
         "`kind` is rejected. For the resulting position and cost basis use "
         "list_assets."
     ),
