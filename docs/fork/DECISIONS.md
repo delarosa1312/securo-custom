@@ -1203,3 +1203,23 @@ the user dragged wins) and the dashboard widgets keep their resize. Text size an
 Default Transactions column widths (before a user drags any) went from 105/320/180/160/160 (date, description,
 category, account, amount) to 105/200/140/fitted/140 so the Amount column fits at 1440 wide with the panel open; a
 long description shortens with an ellipsis there, and every saved width still wins.
+
+## D-050 MCP tool text states facts; the in-app agent's wording rules live in its own prompt (2026-12-09, #158)
+
+ChatGPT warned about "potentially unsafe instructions within MCP tool content" and intermittently blocked calls to
+`propose_create_payee` and `propose_update_transaction`. Every one of the 52 `propose_*` descriptions opened with
+upstream's `_PROPOSAL_PREFACE`: "The user MUST confirm", "Never set apply=true on the first call", "Describe results
+as ... NEVER as 'I created'". That is the Securo agent's behaviour guidance, written into metadata every client
+reads. Decision: (1) one convention for all 91 tools: what the tool does, reads, changes, how it is authorized;
+declarative, no wording or behaviour rules for the reader (`docs/fork/guides/mcp-tool-text.md`); (2) one shared
+preface that states the server behaviour (preview by default, `proposal_id`, execution only of a current, unchanged
+preview, once, for an external token with write access), matching what #159 enforces; (3) the guidance for Securo's
+own agent (a preview is not a completed change, the UI renders the diff card, never pass `apply`) moves to
+`_RUNTIME_GUARDRAIL`; (4) every tool gets a `title`; `destructiveHint: false` is a reviewed list
+(`ADDITIVE_PROPOSALS`: twelve proposals whose apply only inserts) and every other proposal keeps the spec default;
+proposals carry `idempotentHint: true` because a repeated apply with the same `proposal_id` returns the recorded result
+(#159); every read tool is `readOnlyHint: true`, proven by a test that runs each one and fails on any write statement.
+Not changed: names, parameters and schemas, `error` strings (#159 adds `error_code`), the combined preview/apply
+design. Consequence: a test scans every description and parameter description for the banned patterns, so a new tool
+follows the convention. Not claimed: that ChatGPT is fixed; that needs Matheus's own check with the checklist in the
+guide.
