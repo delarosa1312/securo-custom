@@ -23,6 +23,7 @@ from app.core.auth import current_active_user
 from app.core.database import get_async_session
 from app.core.row_security import bind_workspace
 from app.core.shared_scope import bound_to_workspace
+from app.fork.workspace_currency import bound_to_currency_workspace
 from app.models.user import User
 from app.models.workspace import Workspace, WorkspaceMember
 from app.services.workspace_service import (
@@ -104,6 +105,7 @@ async def current_workspace(
     with (
         use_resolved_timezone(workspace_timezone(ctx.workspace.timezone)),
         bound_to_workspace(ctx.workspace.id if access_token is not None else None),
+        bound_to_currency_workspace(ctx.workspace.id),  # fork #151
     ):
         yield ctx
 

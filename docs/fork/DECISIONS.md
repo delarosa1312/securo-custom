@@ -1138,6 +1138,27 @@ occurrence skipped before the schedule became a provision still takes its share 
 (the ledger cannot tell a skipped one from a recorded one), and the unconverted-currency note is shown by the MCP
 provision preview only, not by the dashboard, forecast or calendar.
 
+## D-048 Primary currency per workspace; a transfer keeps what was exchanged (2026-12-09, #151)
+
+Upstream keeps one primary currency per user, so a person with a EUR workspace and a BRL workspace saw the last one
+saved in both, and saving one restamped the other's rows, including both legs of cross-currency transfers (each leg
+was revalued on its own, so the Cash Flow FX adjustment moved). Decision (no migration): a person's currency in a
+workspace is `preferences.workspace_currency[<workspace id>]` when set, else `currency_display` (upstream's value,
+unchanged, so a single-workspace user resolves as before). `User.primary_currency` reads a context variable holding
+the workspace being served, bound by `current_workspace` (REST), `registry.call_tool` (MCP), the stamp functions (the
+row's own workspace) and the loops of the background jobs; every other reader follows without edits. Saving a
+workspace (`PATCH /workspaces/{id}`) or a currency in the profile (`PATCH /users/me` with `X-Workspace-Id`) sets only
+that workspace's entry and restamps only that user's rows in that workspace; `currency_display` and the stored map
+are never replaced by a client's copy (a form that never saw the map cannot erase it). `GET /users/me` overlays the
+resolved currency on `currency_display`, and the workspace switch refetches it. Transfers: both legs of a
+cross-currency pair carry one primary amount, the first of a typed amount, the native amount of the leg already in
+the primary currency, the debit leg's market conversion, in creation, recurring generation, the restamp and the FX
+healers. Missing rates in reports are #152 (D-049). Existing data is repaired only by `repair-workspace-currency`
+(dry run by default, `--set <workspace>=<CUR>`, `--apply`, idempotent, scoped to the named workspaces), applied in
+production only on Matheus's yes. Settings audit: forecast settings are keyed by workspace already; the credit card
+accounting mode and the number format are instance-wide app settings by upstream's design and stay global; language,
+date format, text size and theme are per person. No other workspace setting leaked.
+
 ## D-047 Readability: a text size setting, sign colours and action colours (2026-12-03, #146)
 
 Context: on large screens most text was 12 px and 376 places used 9 to 11 px, which a bigger root size cannot scale;

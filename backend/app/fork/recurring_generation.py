@@ -136,7 +136,10 @@ async def occurrence(
     # Upstream's on-demand rate sync commits the session. It runs here, before the savepoint, so
     # the pair below is stamped from stored rates and stays one unit. A commit releases the
     # schedule lock early; the claim's unique key still keeps the occurrence single.
-    await _warm_rates(session, user_id, effective_date, source.currency, destination.currency)
+    await _warm_rates(
+        session, user_id, effective_date, source.currency, destination.currency,
+        workspace_id=recurring.workspace_id,
+    )
     try:
         async with session.begin_nested():
             claimed = await claim(session, recurring, nominal)
@@ -154,17 +157,23 @@ async def occurrence(
 
 
 async def _warm_rates(
-    session: AsyncSession, user_id: uuid.UUID, on: date, *currencies: str
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    on: date,
+    *currencies: str,
+    workspace_id: uuid.UUID | None = None,
 ) -> None:
+    from app.fork.workspace_currency import currency_in
     from app.models.user import User
     from app.services.fx_rate_service import _resolve_rate
 
     user = await session.get(User, user_id)
-    if user is None or not user.primary_currency:
+    primary = currency_in(user, workspace_id) if user is not None else None
+    if not primary:
         return
     for currency in set(currencies):
-        if currency and currency != user.primary_currency:
-            await _resolve_rate(session, currency, user.primary_currency, on)
+        if currency and currency != primary:
+            await _resolve_rate(session, currency, primary, on)
 
 
 async def _write_pair(
@@ -186,6 +195,7 @@ async def _write_pair(
     replace the schedule's figures for one occurrence edited on its own (F-005).
     """
     from app.services.credit_card_service import apply_effective_date
+    from app.fork.transfer_valuation import settle_pair_amount
     from app.services.fx_rate_service import stamp_primary_amount
     from app.services.rule_service import apply_rules_to_transaction
 
@@ -225,10 +235,7 @@ async def _write_pair(
         # Never fetch inside the pair: the fetch commits (see `_warm_rates`).
         await stamp_primary_amount(session, user_id, leg, allow_fetch=False)
     # Both legs of a cross-currency pair show the same primary amount, as create_transfer does.
-    if source.currency != destination.currency and debit.amount_primary is not None:
-        credit.amount_primary = debit.amount_primary
-        if credit.amount:
-            credit.fx_rate_used = debit.amount_primary / Decimal(str(credit.amount))
+    await settle_pair_amount(session, user_id, recurring.workspace_id, debit, credit)
     for leg in legs:
         if leg.status == "pending":
             # Same as upstream's pending placeholders: never hidden from the user by a rule.

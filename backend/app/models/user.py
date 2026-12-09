@@ -87,4 +87,6 @@ class User(SQLAlchemyBaseUserTableUUID, Base):
     def primary_currency(self) -> str:
         """Return the user's configured primary currency."""
         from app.core.config import get_settings
-        return (self.preferences or {}).get("currency_display", get_settings().default_currency)
+        from app.fork.workspace_currency import resolve_currency  # fork #151
+
+        return resolve_currency(self.preferences, get_settings().default_currency)

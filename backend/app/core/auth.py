@@ -20,6 +20,10 @@ from starlette._utils import get_route_path
 from app.core.auth_policy import require_local_auth_enabled
 from app.core.config import get_settings
 from app.core.database import get_async_session
+from app.fork.workspace_currency import (
+    bound_workspace,
+    normalize_preferences_update,
+)
 from app.models.user import User
 
 settings = get_settings()
@@ -132,6 +136,34 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         new_currency = _requested_currency(user_update)
         if new_currency is None:
             return await super().update(user_update, user, safe=safe, request=request)
+        # fork #151: a currency saved here is the bound workspace's own.
+        workspace_id = bound_workspace()
+        fields = user_update.model_dump(exclude_unset=True)
+        sent = fields.get("preferences")
+        clears = workspace_id is not None and "preferences" in fields and sent is None
+        if isinstance(sent, dict) or clears:
+            # Reload the row under its lock, like the legacy path below: the
+            # update compares against what is stored, not a stale object.
+            locked_prefs = (
+                await self.db_session.execute(
+                    select(User)
+                    .where(User.id == user.id)
+                    .with_for_update()
+                    .execution_options(populate_existing=True)
+                )
+            ).scalar_one().preferences
+            # `null` clears the preferences: this workspace falls back to the
+            # default currency like upstream, the other workspaces keep theirs.
+            incoming = sent if isinstance(sent, dict) else {}
+            merged, changed = normalize_preferences_update(
+                incoming, locked_prefs, workspace_id, settings.default_currency
+            )
+            user_update = user_update.model_copy(update={"preferences": merged})
+            if changed is None:
+                return await super().update(user_update, user, safe=safe, request=request)
+            return await self._update_and_restamp(
+                user_update, user, changed, safe=safe, request=request, workspace_id=workspace_id
+            )
         # Compare with the committed currency, under the row lock the restamp
         # also takes: a switch another request committed meanwhile must not
         # let this one change the currency without restamping. The lock lasts
@@ -158,6 +190,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         *,
         safe: bool,
         request: Request | None,
+        workspace_id: uuid.UUID | None = None,
     ) -> User:
         """Change the display currency and the stored amounts in one commit.
 
@@ -179,7 +212,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         self.user_db = _FlushingUserDatabase(session, User)
         try:
             updated = await super().update(user_update, user, safe=safe, request=request)
-            await restamp_user_primary_amounts(session, updated.id)
+            await restamp_user_primary_amounts(session, updated.id, workspace_id)
             await session.commit()
         except Exception:
             await session.rollback()

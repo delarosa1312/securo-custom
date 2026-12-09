@@ -46,21 +46,23 @@ async def _restamp_recurring_fx_in(session_maker) -> int:
 
     from app.models.recurring_transaction import RecurringTransaction
     from app.models.user import User
+    from app.fork.workspace_currency import currency_in
     from app.services.fx_rate_service import stamp_primary_amount
 
     async with session_maker() as session, use_timezone(session, fresh=True):
         users = (await session.execute(select(User))).scalars().all()
         count = 0
         for user in users:
-            primary = user.primary_currency
             result = await session.execute(
                 select(RecurringTransaction).where(
                     RecurringTransaction.user_id == user.id,
                     RecurringTransaction.is_active == True,
-                    RecurringTransaction.currency != primary,
                 )
             )
             for rec in result.scalars().all():
+                # fork #151: each schedule against its own workspace's currency.
+                if rec.currency == currency_in(user, rec.workspace_id):
+                    continue
                 try:
                     await stamp_primary_amount(
                         session, user.id, rec, date_field="start_date",
@@ -97,15 +99,14 @@ async def _restamp_fallback_transactions_in(session_maker) -> int:
     from sqlalchemy import or_, select
 
     from app.models.transaction import Transaction
+    from app.fork.transfer_valuation import settle_pair_of
+    from app.fork.workspace_currency import currency_in
     from app.models.user import User
     from app.services.fx_rate_service import stamp_primary_amount
 
     settings = get_settings()
     async with session_maker() as session, use_timezone(session, fresh=True):
-        users = {
-            u.id: u.primary_currency
-            for u in (await session.execute(select(User))).scalars().all()
-        }
+        users = {u.id: u for u in (await session.execute(select(User))).scalars().all()}
         result = await session.execute(
             select(Transaction).where(
                 or_(
@@ -116,7 +117,8 @@ async def _restamp_fallback_transactions_in(session_maker) -> int:
         )
         count = 0
         for tx in result.scalars().all():
-            primary = users.get(tx.user_id, settings.default_currency)
+            owner = users.get(tx.user_id)
+            primary = currency_in(owner, tx.workspace_id) if owner else settings.default_currency
             if tx.currency == primary:
                 continue  # genuine same-currency row — never touch
             before = (tx.amount_primary, tx.fx_rate_used)
@@ -124,6 +126,7 @@ async def _restamp_fallback_transactions_in(session_maker) -> int:
                 await stamp_primary_amount(session, tx.user_id, tx, allow_fetch=False)
             except MoneyOutOfRange:
                 continue  # converts past the column: left as it was (#422)
+            await settle_pair_of(session, tx)  # fork #151: a transfer keeps one amount
             if (tx.amount_primary, tx.fx_rate_used) != before:
                 count += 1
         await session.commit()

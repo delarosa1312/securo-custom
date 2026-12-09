@@ -31,6 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.currency import normalize_currency_code
+from app.fork.workspace_currency import resolve_currency
 from app.models.fx_rate import FxRate
 from app.models.transaction import Transaction
 from app.models.user import User
@@ -190,7 +191,8 @@ async def viewer_currency(
     currency = _code(currency)
     owners: dict[str, list[uuid.UUID]] = {}
     for user_id, prefs in (await session.execute(select(User.id, User.preferences))).all():
-        stamp = _code((prefs or {}).get("currency_display"))
+        # fork #151: the owner's currency in the bound workspace.
+        stamp = _code(resolve_currency(prefs, get_settings().default_currency))
         if stamp != currency:
             owners.setdefault(stamp, []).append(user_id)
     return ViewerCurrency(

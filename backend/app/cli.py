@@ -90,11 +90,14 @@ async def _restamp_in(session_maker, email: str | None) -> None:
             sys.exit(1)
         failed = 0
         for user_id, user_email, preferences in users:
-            currency = (preferences or {}).get(
-                "currency_display", get_settings().default_currency
-            )
+            # fork #151: every currency this person has in a workspace.
+            currencies = {
+                (preferences or {}).get("currency_display", get_settings().default_currency),
+                *(v for v in ((preferences or {}).get("workspace_currency") or {}).values() if v),
+            }
             try:
-                await fetch_missing_today_rates(session, user_id, currency)
+                for currency in sorted(currencies):
+                    await fetch_missing_today_rates(session, user_id, currency)
                 stats = await restamp_user_primary_amounts(session, user_id)
                 await session.commit()
             except Exception as error:
@@ -152,12 +155,17 @@ def main() -> None:
         asyncio.run(generate_recurring())
     elif command == "restamp-primary-amounts":
         asyncio.run(restamp_primary_amounts(sys.argv[2] if len(sys.argv) > 2 else None))
+    elif command == "repair-workspace-currency":  # fork #151
+        from app.fork.currency_repair import run as repair_workspace_currency
+
+        asyncio.run(repair_workspace_currency(sys.argv[2:]))
     elif command == "apply-row-security" and len(sys.argv) == 3:
         asyncio.run(apply_row_security(sys.argv[2]))
     else:
         print(f"Unknown command: {command}")
         print(
             "Available commands: create-user, generate-recurring, restamp-primary-amounts, "
+            "repair-workspace-currency, "
             "apply-row-security <role>"
         )
         sys.exit(1)

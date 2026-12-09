@@ -9,8 +9,10 @@ import type { Workspace, WorkspaceRole } from '@/types'
 import { createTestQueryClient } from '@/test/utils'
 
 const workspacesApi = vi.hoisted(() => ({ list: vi.fn() }))
+const authApi = vi.hoisted(() => ({ me: vi.fn() }))
 vi.mock('@/lib/api', () => ({
   workspaces: workspacesApi,
+  auth: authApi,
   WORKSPACE_STORAGE_KEY: 'workspace_id',
 }))
 
@@ -42,11 +44,14 @@ async function renderWorkspace() {
   return rendered
 }
 
+const updateUser = vi.hoisted(() => vi.fn())
+
 function signedIn() {
   useAuth.mockReturnValue({
     user: { id: 'u1' },
     token: 'jwt',
     isLoading: false,
+    updateUser,
   })
 }
 
@@ -304,6 +309,39 @@ describe('switchWorkspace', () => {
     })
 
     expect(localStorage.getItem('workspace_id')).toBe('ws-b')
+    expect(result.current.current?.id).toBe('ws-b')
+  })
+
+  it('reads the profile again, so the currency shown is the new workspace\'s (fork #151)', async () => {
+    workspacesApi.list.mockResolvedValue([
+      makeWorkspace({ id: 'ws-a' }),
+      makeWorkspace({ id: 'ws-b' }),
+    ])
+    const profile = { id: 'u1', preferences: { currency_display: 'EUR' } }
+    authApi.me.mockResolvedValue(profile)
+
+    const { result } = await renderWorkspace()
+    await act(async () => {
+      await result.current.switchWorkspace('ws-b')
+    })
+
+    expect(authApi.me).toHaveBeenCalledTimes(1)
+    expect(updateUser).toHaveBeenCalledWith(profile)
+  })
+
+  it('keeps the cached profile when the profile read fails', async () => {
+    workspacesApi.list.mockResolvedValue([
+      makeWorkspace({ id: 'ws-a' }),
+      makeWorkspace({ id: 'ws-b' }),
+    ])
+    authApi.me.mockRejectedValue(new Error('offline'))
+
+    const { result } = await renderWorkspace()
+    await act(async () => {
+      await result.current.switchWorkspace('ws-b')
+    })
+
+    expect(updateUser).not.toHaveBeenCalled()
     expect(result.current.current?.id).toBe('ws-b')
   })
 

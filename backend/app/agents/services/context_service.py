@@ -16,6 +16,7 @@ from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.app_clock import app_timezone, app_today
+from app.fork.workspace_currency import resolve_currency  # fork #151
 from app.models.user import User
 
 
@@ -54,7 +55,8 @@ async def build_context_primer(
     from app.services import account_service
 
     prefs = getattr(user, "preferences", None) or {}
-    primary_currency = prefs.get("currency_display") or "USD"
+    # fork #151: the person's currency in this workspace
+    primary_currency = resolve_currency(prefs, "USD", workspace_id) or "USD"
     language = prefs.get("language") or "en"
     timezone_label = str(app_timezone())
     today = app_today().isoformat()

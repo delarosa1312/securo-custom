@@ -75,6 +75,7 @@ from app.services.asset_group_service import (
 )
 from app.services.credit_card_service import apply_effective_date
 from app.fork.bank_settle import keep_posted_payload, take_bank_date  # fork #39 (B3)
+from app.fork.workspace_currency import currency_in  # fork #151
 from app.services.rule_engine import merge_notes
 from app.services.rule_service import (
     apply_rules_to_settled_transaction,
@@ -2237,7 +2238,7 @@ async def handle_oauth_callback(
     await session.flush()
 
     user = await session.get(User, user_id)
-    user_currency = user.primary_currency if user else get_settings().default_currency
+    user_currency = currency_in(user, workspace_id) if user else get_settings().default_currency
 
     use_provider_cats = await admin_service.use_provider_categories(session)
 
@@ -2955,7 +2956,7 @@ async def _refresh_account_charge(
         return
     if user_currency is None:
         owner = await session.get(User, transaction.user_id)
-        user_currency = owner.primary_currency if owner else get_settings().default_currency
+        user_currency = currency_in(owner, transaction.workspace_id) if owner else get_settings().default_currency
     converted = _bank_converted_amount(txn_data, account_currency, user_currency)
     await _stamp_synced_primary_amount(
         session, transaction.user_id, transaction, converted, charged,
@@ -4914,7 +4915,9 @@ async def sync_connection(
 
         # Update accounts
         user = await session.get(User, user_id)
-        user_currency = user.primary_currency if user else get_settings().default_currency
+        user_currency = (
+            currency_in(user, connection.workspace_id) if user else get_settings().default_currency
+        )
         new_tx_ids: list[uuid.UUID] = []
         # Accounts whose balance and whole transaction feed this run read.
         # One skipped, throttled or cut short may be missing rows (a card

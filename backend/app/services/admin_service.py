@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import UserManager
 from app.core.config import get_settings
+from app.fork.workspace_currency import keep_workspace_currencies  # fork #151
 from app.models.admin_access_log import AdminAccessLog, AdminAccessLogViewer
 from app.models.app_settings import AppSetting
 from app.models.user import User
@@ -201,7 +202,7 @@ async def update_user(
         user.is_superuser = data.is_superuser
     if data.preferences is not None:
         changes["preferences"] = {"changed": True}
-        user.preferences = data.preferences
+        user.preferences = keep_workspace_currencies(user.preferences, data.preferences)  # fork #151
 
     await _record_admin_access(
         session,

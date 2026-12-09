@@ -832,17 +832,22 @@ async def _display_currency_of(
     session: AsyncSession,
     user_id: Any,
     cache: dict[str, str],
+    workspace_id: Any = None,
 ) -> str:
-    """The currency a person sees their money in, cached for one restore."""
-    key = str(user_id)
+    """The currency a person sees their money in, cached for one restore.
+
+    In the restored workspace's own currency for them (fork #151)."""
+    key = f"{user_id}:{workspace_id}"
     if key not in cache:
         # The User import lives in the restore path; keep it local so the
         # module's import graph stays free of the auth model.
         from app.models.user import User
 
-        user = await session.get(User, uuid.UUID(key))
+        from app.fork.workspace_currency import currency_in
+
+        user = await session.get(User, uuid.UUID(str(user_id)))
         cache[key] = (
-            user.primary_currency if user is not None else get_settings().default_currency
+            currency_in(user, workspace_id) if user is not None else get_settings().default_currency
         )
     return cache[key]
 
@@ -2174,6 +2179,7 @@ async def restore_backup_bytes(
                             session,
                             prepared.get("user_id"),
                             currency_cache,
+                            target_workspace.id,
                         )
                     if model is Rule:
                         await rule_service.validate_rule_definition(

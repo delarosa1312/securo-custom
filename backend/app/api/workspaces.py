@@ -18,6 +18,10 @@ from app.core.auth_policy import local_auth_enabled, require_local_auth_enabled
 from app.core.database import get_async_session
 from app.core.row_security import bind_workspace
 from app.core.workspace_context import WorkspaceContext, current_workspace
+from app.fork.workspace_currency import (
+    currency_in,
+    with_workspace_currency,
+)
 from app.models.user import User
 from app.models.workspace import Workspace, WorkspaceMember
 from app.schemas.workspace import (
@@ -121,6 +125,11 @@ async def create_workspace_endpoint(
         color=body.color,
         self_membership=body.self_membership,
     )
+    # fork #151: a workspace created in a currency of its own opens in it for its
+    # creator (here and not in the service, which a backup restore also uses).
+    if body.default_currency and currency_in(user, workspace.id) != body.default_currency:
+        user.preferences = with_workspace_currency(user.preferences, workspace.id, body.default_currency)
+        session.add(user)
     await session.commit()
     return _workspace_read(workspace, "owner" if body.self_membership else "manager")
 
@@ -149,24 +158,24 @@ async def update_workspace(
     if timezone is not None and not is_valid_timezone(timezone):
         raise HTTPException(status_code=400, detail="Invalid IANA timezone")
     new_currency = updates.get("default_currency")
-    restamp = bool(new_currency) and (user.preferences or {}).get("currency_display") != new_currency
+    if new_currency:
+        # Two saves in two tabs must not drop each other's entry of the map.
+        await session.refresh(user, with_for_update=True)
+    # fork #151: the currency is the acting owner's for THIS workspace; the
+    # person's other workspaces and `currency_display` are never touched.
+    restamp = bool(new_currency) and currency_in(user, workspace_id) != new_currency
     if restamp:
         # Commits on its own, so it runs before any change below.
         await fetch_missing_today_rates(session, user.id, new_currency)
     for key, value in updates.items():
         setattr(workspace, key, value)
-    # Changing the workspace currency follows through to the acting
-    # owner's display currency, so the whole app re-renders in the new
-    # currency (display is driven by user.currency_display, not the
-    # workspace). Other members keep their own currency_display override.
-    if restamp:
-        prefs = dict(user.preferences or {})
-        prefs["currency_display"] = new_currency
-        user.preferences = prefs
+    if new_currency:
+        user.preferences = with_workspace_currency(user.preferences, workspace_id, new_currency)
         session.add(user)
-        # The owner's stored primary amounts follow, or their totals would
-        # keep the old currency's numbers under the new symbol (#1381).
-        await restamp_user_primary_amounts(session, user.id)
+    if restamp:
+        # The owner's stored primary amounts in this workspace follow, or its
+        # totals would keep the old currency's numbers under the new symbol (#1381).
+        await restamp_user_primary_amounts(session, user.id, workspace_id)
     await session.commit()
     await session.refresh(workspace)
     return _workspace_read(workspace, member.role)

@@ -15,6 +15,7 @@ from app.core.app_clock import app_today
 from app.core.config import get_settings
 from app.core.currency import same_currency
 from app.core.money import MoneyOutOfRange, bounded_conversion
+from app.fork.workspace_currency import currency_in
 from app.models.account import Account
 from app.models.fx_rate import FxRate
 from app.models.transaction import Transaction
@@ -650,7 +651,11 @@ async def stamp_account_amount(
     ):
         return
     user = await session.get(User, transaction.user_id)
-    primary = user.primary_currency if user else get_settings().default_currency
+    primary = (
+        currency_in(user, transaction.workspace_id)  # fork #151
+        if user
+        else get_settings().default_currency
+    )
     if same_currency(account.currency, primary):
         if transaction.amount_primary is not None:
             transaction.amount_account = transaction.amount_primary
@@ -770,7 +775,7 @@ async def _stamp_primary_fields(
 
     stamp = await resolve_primary_stamp(
         session,
-        user.primary_currency,
+        currency_in(user, getattr(obj, "workspace_id", None)),  # fork #151
         obj_amount,
         getattr(obj, currency_field, get_settings().default_currency),
         getattr(obj, date_field, None),

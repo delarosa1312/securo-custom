@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { isAxiosError } from 'axios'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '@/contexts/auth-context'
-import { workspaces as workspacesApi, WORKSPACE_STORAGE_KEY } from '@/lib/api'
+import { auth as authApi, workspaces as workspacesApi, WORKSPACE_STORAGE_KEY } from '@/lib/api'
 import type { ModuleId } from '@/lib/modules'
 import { reconnectDelay } from '@/lib/reconnect-delay'
 import type { Workspace } from '@/types'
@@ -10,7 +10,7 @@ import { WorkspaceContext } from '@/contexts/workspace-context'
 
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
-  const { user, token, isLoading: authLoading } = useAuth()
+  const { user, token, isLoading: authLoading, updateUser } = useAuth()
   const [list, setList] = useState<Workspace[]>([])
   const [currentId, setCurrentId] = useState<string | null>(() => localStorage.getItem(WORKSPACE_STORAGE_KEY))
   const [loadingList, setLoadingList] = useState(true)
@@ -134,8 +134,16 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       // triggering refetches (mounted components kept their previous
       // render until a manual reload).
       await queryClient.resetQueries()
+      // The currency shown comes from the user's preferences, which the server
+      // resolves per workspace: fetch them again for the one now selected
+      // (fork #151), or the old workspace's currency stays on screen.
+      try {
+        updateUser(await authApi.me())
+      } catch {
+        // keep the cached user; the next /users/me read corrects it
+      }
     },
-    [currentId, queryClient],
+    [currentId, queryClient, updateUser],
   )
 
   const current = useMemo(
