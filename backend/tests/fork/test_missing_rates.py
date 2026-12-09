@@ -77,6 +77,7 @@ async def test_no_rate_leaves_the_euro_out_and_names_it(session, test_user, test
 
     assert summary.monthly_income_primary == float(BRL_ONLY)
     assert summary.unconverted_currencies == ["EUR"]
+    assert summary.fx_fallback is True
     assert breakdown.total("income", "confirmed") == BRL_ONLY
     assert breakdown.unconverted_currencies == ["EUR"]
     income = next(b for b in income_expenses.summary.breakdowns if b.key == "income")

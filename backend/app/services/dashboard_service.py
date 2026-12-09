@@ -832,7 +832,7 @@ async def get_summary(
         investment_accounts=investment_accounts,
         investment_accounts_primary=round(investment_accounts_primary, 2),
         primary_currency=primary_currency,
-        fx_fallback=fx_fallback,
+        fx_fallback=fx_fallback or bool(left_out),
         unconverted_currencies=sorted(left_out),
         pending_shares_net=round(pending_shares_net, 2),
     )
@@ -941,7 +941,7 @@ async def get_spending_by_category(
                 Category.name,
                 Category.icon,
                 Category.color,
-                func.sum(line_primary_or_amount(viewer, strict=True)),
+                func.sum(line_primary_or_amount(viewer)),
             ).select_from(Transaction)
         )
         .outerjoin(Category, line_category_id() == Category.id)
@@ -957,7 +957,7 @@ async def get_spending_by_category(
             *acct_filter,
         )
         .group_by(Category.id, Category.name, Category.icon, Category.color)
-        .order_by(func.sum(line_primary_or_amount(viewer, strict=True)).desc())
+        .order_by(func.sum(line_primary_or_amount(viewer)).desc())
     )
 
     # Build a dict of category_id -> {name, icon, color, total}
@@ -1159,7 +1159,7 @@ async def get_monthly_trend(
     user = await session.get(User, user_id)
     primary_currency = user.primary_currency if user else get_settings().default_currency
     viewer = await viewer_currency(session, primary_currency)
-    primary_amt = line_primary_or_amount(viewer, strict=True)
+    primary_amt = line_primary_or_amount(viewer)
     result = await session.execute(
         with_category_lines(
             select(

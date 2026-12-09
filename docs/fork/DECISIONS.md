@@ -1150,8 +1150,9 @@ category breakdown, the ledger, the month flow and the `aggregate` tool. `strict
 `line_primary_or_amount`, so budgets and the other callers keep today's behaviour until they get an indicator (they
 are listed as a follow-up). The ledger and the month flow are balance walks: they keep their balance estimate and
 name the currencies that have no stored rate. `fx_rate_service` is unchanged; callers use `convert_or_none`. The
-dashboard summary's own `fx_fallback` stays about balances (its #1165 test), so clients read `unconverted_currencies`
-for the monthly totals. One notice component, with the existing words, in English and pt-BR.
+dashboard summary's `fx_fallback` is true for a missing balance rate or a left-out row, so a partial total never reads
+as complete. The dashboard's spending-by-category and monthly-trend lists are plain arrays with no place for a flag:
+they stay as they were and are a follow-up. One notice component, with the existing words, in English and pt-BR.
 
 ## D-047 Readability: a text size setting, sign colours and action colours (2026-12-03, #146)
 

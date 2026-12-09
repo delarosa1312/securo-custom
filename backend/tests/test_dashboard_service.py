@@ -557,6 +557,7 @@ async def test_get_summary_zero_foreign_balance_without_rate_is_not_flagged(
         id=uuid.uuid4(), user_id=test_user.id, account_id=abroad.id,
         description="Spent it all", amount=Decimal("50"), date=app_today(),
         type="debit", source="manual", currency="EUR", status="posted",
+        amount_primary=Decimal("250"),  # stamped: only the balance is under test
     ))
     await session.commit()
 

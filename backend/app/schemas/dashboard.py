@@ -37,7 +37,7 @@ class DashboardSummary(BaseModel):
     fx_fallback: bool = False
     # Currencies of income/expense rows left out of the monthly *_primary totals
     # for want of a rate (D-049); empty when every row converted. `fx_fallback`
-    # above stays about the balances, as before.
+    # above is also true then, so a partial total never reads as complete.
     unconverted_currencies: list[str] = Field(default_factory=list)
     # Net pending balance from group splits (in primary currency).
     # Negative = the user is a net debtor (others paid for them, debt
