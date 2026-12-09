@@ -125,6 +125,11 @@ async def create_workspace_endpoint(
         color=body.color,
         self_membership=body.self_membership,
     )
+    # fork #151: a workspace created in a currency of its own opens in it for its
+    # creator (here and not in the service, which a backup restore also uses).
+    if body.default_currency and currency_in(user, workspace.id) != body.default_currency:
+        user.preferences = with_workspace_currency(user.preferences, workspace.id, body.default_currency)
+        session.add(user)
     await session.commit()
     return _workspace_read(workspace, "owner" if body.self_membership else "manager")
 

@@ -59,7 +59,8 @@ async def _request_workspace_id(
 current_user = fastapi_users.current_user(active=True)
 
 
-@router.get("", response_model=UserRead, name="users:current_user")
+# Hidden from the schema: the library route of the same name stays the documented one.
+@router.get("", response_model=UserRead, include_in_schema=False)
 async def read_me(
     user: User = Depends(current_user),
     session: AsyncSession = Depends(get_async_session),
