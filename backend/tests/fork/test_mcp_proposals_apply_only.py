@@ -2,7 +2,6 @@
 `allow_duplicate`). A preview without them followed by an apply with them is the flow; the stale check allows it, and
 the tools still validate them on the apply. Synthetic data."""
 
-import uuid
 from datetime import timedelta
 
 import pytest
