@@ -698,27 +698,27 @@ async def get_summary(
     # Use amount_primary sums for more accurate multi-currency income/expenses.
     # Same posted-only rule as the native-currency totals above. Another
     # member's stamp is in their currency, so it is read in the viewer's.
-    month_filters = (
-        Transaction.workspace_id == workspace_id,
-        report_date >= month_start,
-        report_date < month_end,
-        report_date <= today,
-        Transaction.source != "opening_balance",
-        Transaction.status == "posted",
-        counts_as_user_pnl(line_category_id()),
-        *acct_filter,
-    )
+
+    def month_rows(*columns):
+        return with_category_lines(select(*columns).select_from(Transaction)).where(
+            Transaction.workspace_id == workspace_id,
+            report_date >= month_start,
+            report_date < month_end,
+            report_date <= today,
+            Transaction.source != "opening_balance",
+            Transaction.status == "posted",
+            counts_as_user_pnl(line_category_id()),
+            *acct_filter,
+        )
+
     # A foreign row with no stamp is left out of the sum below, and its
     # currency is listed so the total never passes as complete (D-049).
-    left_out = set(await unconverted_currencies_in(session, month_filters, viewer=viewer))
+    left_out = set(await unconverted_currencies_in(session, month_rows, viewer=viewer))
     primary_result = await session.execute(
-        with_category_lines(
-            select(
-                func.sum(case((Transaction.type == "credit", line_amount_primary(viewer)), else_=0)),
-                func.sum(case((Transaction.type == "debit", line_amount_primary(viewer)), else_=0)),
-            ).select_from(Transaction)
-        )
-        .where(*month_filters, Transaction.amount_primary.isnot(None))
+        month_rows(
+            func.sum(case((Transaction.type == "credit", line_amount_primary(viewer)), else_=0)),
+            func.sum(case((Transaction.type == "debit", line_amount_primary(viewer)), else_=0)),
+        ).where(Transaction.amount_primary.isnot(None))
     )
     primary_row = primary_result.one()
     if primary_row[0] is not None or primary_row[1] is not None:

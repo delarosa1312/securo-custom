@@ -102,27 +102,26 @@ async def category_breakdown(
 
     amount = line_primary_or_amount(viewer, strict=True)
     left_out: set[str] = set()
-    posted_filters = (
-        Transaction.workspace_id == workspace_id,
-        report_date >= month_start,
-        report_date < month_end,
-        report_date <= today,
-        Transaction.source != "opening_balance",
-        Transaction.status == "posted",
-        counts_as_user_pnl(line_category_id()),
-        *acct_filter,
-    )
-    left_out.update(await unconverted_currencies_in(session, posted_filters, viewer=viewer))
-    posted = await session.execute(
-        with_category_lines(
-            select(
-                line_category_id(),
-                Transaction.type,
-                func.sum(case((Transaction.type == "credit", amount), else_=-amount)),
-            ).select_from(Transaction)
+
+    def posted_rows(*columns):
+        return with_category_lines(select(*columns).select_from(Transaction)).where(
+            Transaction.workspace_id == workspace_id,
+            report_date >= month_start,
+            report_date < month_end,
+            report_date <= today,
+            Transaction.source != "opening_balance",
+            Transaction.status == "posted",
+            counts_as_user_pnl(line_category_id()),
+            *acct_filter,
         )
-        .where(*posted_filters)
-        .group_by(line_category_id(), Transaction.type)
+
+    left_out.update(await unconverted_currencies_in(session, posted_rows, viewer=viewer))
+    posted = await session.execute(
+        posted_rows(
+            line_category_id(),
+            Transaction.type,
+            func.sum(case((Transaction.type == "credit", amount), else_=-amount)),
+        ).group_by(line_category_id(), Transaction.type)
     )
     for category_id, _type, signed in posted.all():
         net.add(category_id, money(signed), confirmed=True)

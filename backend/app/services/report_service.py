@@ -761,7 +761,8 @@ async def get_income_expenses_report(
     # below: this query already groups the same rows by period and category,
     # and the summary's totals are its rollup (issue #584). The window used to
     # be aggregated twice, once for each of them.
-    cat_trend_filters = (
+    def cat_trend_query(*columns):
+        return with_category_lines(select(*columns).select_from(Transaction)).where(
             Transaction.workspace_id == workspace_id,
             report_date >= start,
             report_date <= axis_end,
@@ -774,21 +775,19 @@ async def get_income_expenses_report(
             Transaction.status == "posted",
             counts_as_user_pnl(line_category_id()),
             *acct_filter,
-    )
-    left_out.update(await unconverted_currencies_in(session, cat_trend_filters, viewer=viewer))
+        )
+
+    left_out.update(await unconverted_currencies_in(session, cat_trend_query, viewer=viewer))
     cat_trend_result = await session.execute(
-        with_category_lines(
-            select(
-                label_expr,
-                Category.id,
-                Category.name,
-                Category.color,
-                Transaction.type,
-                func.sum(amount_expr),
-            ).select_from(Transaction)
+        cat_trend_query(
+            label_expr,
+            Category.id,
+            Category.name,
+            Category.color,
+            Transaction.type,
+            func.sum(amount_expr),
         )
         .outerjoin(Category, line_category_id() == Category.id)
-        .where(*cat_trend_filters)
         .group_by(label_expr, Category.id, Category.name, Category.color, Transaction.type)
     )
     cat_trend_rows = list(cat_trend_result.all())

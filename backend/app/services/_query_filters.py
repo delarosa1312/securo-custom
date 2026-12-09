@@ -262,21 +262,20 @@ def unconverted_row_filter(
 
 async def unconverted_currencies_in(
     session: AsyncSession,
-    filters: Iterable,
+    scoped,
     *,
     viewer: Optional["ViewerCurrency"] = None,
     primary_currency: Optional[str] = None,
 ) -> list[str]:
-    """The currencies of rows matching `filters` that no stamp converts, sorted.
+    """The currencies of rows that no stamp converts, sorted.
 
-    `filters` are the same WHERE clauses the total used, so the list names
-    exactly what the total left out.
+    `scoped(*columns)` is the query the total itself reads (category lines
+    joined, the report's WHERE clauses applied), so the list names exactly
+    what the total left out.
     """
     rows = await session.execute(
-        with_category_lines(
-            select(func.upper(Transaction.currency)).select_from(Transaction)
-        )
-        .where(*filters, unconverted_row_filter(viewer, primary_currency))
+        scoped(func.upper(Transaction.currency))
+        .where(unconverted_row_filter(viewer, primary_currency))
         .distinct()
     )
     return sorted(code for (code,) in rows.all() if code)
