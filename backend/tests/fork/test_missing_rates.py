@@ -155,3 +155,33 @@ async def test_mcp_aggregate_and_report_tools_carry_the_indicator(session, test_
     assert income_expenses["meta"]["unconverted_currencies"] == ["EUR"]
     breakdown = await REGISTRY["get_category_breakdown"].handler(session=session, ctx=ctx, month="2026-11-01")
     assert breakdown["unconverted_currencies"] == ["EUR"] and breakdown["fx_fallback"] is True
+
+
+@pytest.mark.asyncio
+async def test_an_ignored_row_is_not_named(session, test_user, test_workspace, today):
+    brl = await data.account(session, test_user, test_workspace)
+    await data.txn(session, test_user, test_workspace, brl, "100.00", DAY, "credit", amount_primary="100.00")
+    ledger_rows = await build_ledger(session, test_workspace.id, "BRL", start=MONTH, end=date(2026, 11, 30))
+    flow = await month_flow(session, test_workspace.id, test_user.id, MONTH)
+    assert ledger_rows.unconverted_currencies == flow.unconverted_currencies == []
+
+
+@pytest.mark.asyncio
+async def test_a_foreign_account_with_no_rate_is_named_by_the_balance_reports(session, test_user, test_workspace, today):
+    eur = await data.account(session, test_user, test_workspace, "Synthetic EUR", currency="EUR")
+    await data.txn(session, test_user, test_workspace, eur, "10000.00", date(2026, 1, 1), "credit", source="opening_balance")
+    cash_flow = await report_service.get_cash_flow_report(session, test_workspace.id, test_user.id, months=1, currency="BRL")
+    flow = await month_flow(session, test_workspace.id, test_user.id, MONTH)
+    assert cash_flow.meta.unconverted_currencies == flow.unconverted_currencies == ["EUR"]
+    assert cash_flow.meta.fx_fallback is True
+
+
+@pytest.mark.asyncio
+async def test_mcp_aggregate_average_ignores_left_out_rows_and_count_has_no_flag(session, test_user, test_workspace, today):
+    await _income(session, test_user, test_workspace, rated=False)
+    ctx = CallContext(user_id=test_user.id, workspace_id=test_workspace.id, conversation_id=uuid.uuid4(), agent_id=None)
+    period = {"group_by": "month", "from_date": "2026-11-01", "to_date": "2026-11-30", "tx_type": "income"}
+    average = await REGISTRY["aggregate"].handler(session=session, ctx=ctx, metric="avg", **period)
+    assert [item["value"] for item in average["items"]] == [float(BRL_ONLY)]
+    count = await REGISTRY["aggregate"].handler(session=session, ctx=ctx, metric="count", **period)
+    assert count["unconverted_currencies"] == [] and count["fx_fallback"] is False

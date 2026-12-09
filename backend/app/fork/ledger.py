@@ -500,7 +500,7 @@ async def build_ledger(
     unassigned = sum((e.effect for e in walked if e.kind == "invoice"), ZERO)
     unconverted = await missing_currencies(
         session,
-        [c for e in walked for c in (e.currency, getattr(all_accounts.get(e.account_id), "currency", None))],
+        [c for e in walked if not e.is_ignored for c in (e.currency, getattr(all_accounts.get(e.account_id), "currency", None))],
         primary,
     )
     return Ledger(

@@ -29,6 +29,7 @@ from app.services._query_filters import (
     line_category_id,
     line_primary_or_amount,
     unconverted_currencies_in,
+    unconverted_row_filter,
     reporting_date_col,
     user_pnl_parts,
     user_pnl_ratio,
@@ -829,6 +830,9 @@ async def get_income_expenses_report(
         Transaction.source != "opening_balance",
         Transaction.status == "posted",
         counts_as_user_pnl(Transaction.category_id),
+        # A share comes off only for a row the sums above counted: a foreign
+        # row with no stamp was left out of them (D-049).
+        ~unconverted_row_filter(viewer),
     )
     owner_filters = (Transaction.user_id == user_id, *split_filters)
     owner_offset_rows = [] if filtered else [
@@ -1474,11 +1478,22 @@ async def get_income_expenses_report(
                     group=group,
                 ))
 
+    left_out.update(await _missing_balance_currencies(session, workspace_id, account_ids, primary_currency))
     meta.unconverted_currencies = sorted(left_out)
     meta.fx_fallback = bool(left_out)
     return ReportResponse(
         summary=summary, trend=trend, meta=meta,
         composition=composition, category_trend=category_trend,
+    )
+
+
+async def _missing_balance_currencies(session, workspace_id, account_ids, primary_currency) -> list[str]:
+    """Account currencies with no stored rate: the balances in the report read them at 1:1 (D-049)."""
+    from app.fork.fx_projection_hooks import view_currencies
+    from app.fork.missing_rates import missing_currencies
+
+    return await missing_currencies(
+        session, await view_currencies(session, workspace_id, account_ids), primary_currency
     )
 
 
@@ -2120,6 +2135,7 @@ async def get_cash_flow_report(
         ],
     )
 
+    left_out.update(await _missing_balance_currencies(session, workspace_id, account_ids, primary_currency))
     meta = ReportMeta(
         type="cash_flow",
         series_keys=["balance"],

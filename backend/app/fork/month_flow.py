@@ -26,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.app_clock import app_today
 from app.fork.account_projection import ZERO, money, month_bounds
+from app.fork.fx_projection_hooks import view_currencies
 from app.fork.missing_rates import missing_currencies
 
 
@@ -328,6 +329,11 @@ async def month_flow(
         first_negative=first_negative,
         days=days,
         unconverted_currencies=await missing_currencies(
-            session, [item.currency for cal_day in in_month for item in cal_day.items], calendar.currency,
+            session,
+            [
+                *(item.currency for cal_day in in_month for item in cal_day.items if not item.is_ignored),
+                *await view_currencies(session, workspace_id, account_ids),
+            ],
+            calendar.currency,
         ),
     )

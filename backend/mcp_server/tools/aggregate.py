@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
@@ -107,7 +107,8 @@ async def aggregate(
         value_expr = func.sum(amount_col)
     elif metric == "avg":
         # Per transaction, not per part.
-        value_expr = func.sum(amount_col) / func.nullif(tx_count, 0)
+        counted = func.count(func.distinct(case((amount_col.is_not(None), Transaction.id))))
+        value_expr = func.sum(amount_col) / func.nullif(counted, 0)
     else:  # count
         value_expr = tx_count
 
@@ -163,7 +164,7 @@ async def aggregate(
 
     rows = (await session.execute(q)).mappings().all()
     # Foreign rows with no stamp are left out of the values; name them (D-049).
-    left_out = (await session.execute(
+    left_out = [] if metric == "count" else (await session.execute(
         with_category_lines(select(func.upper(Transaction.currency)).select_from(Transaction))
         .where(q.whereclause, unconverted_row_filter(primary_currency=primary))
         .distinct()
