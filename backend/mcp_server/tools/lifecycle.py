@@ -205,7 +205,7 @@ async def list_assets(
         "before treating the list as complete. There is no offset: if a "
         "single day alone holds more than 500 matching rows, the rest of "
         "that day cannot be listed. Dividends and staking rewards are "
-        "NOT here: the ledger only records buys, sells and splits, and any other "
+        "not here: the ledger only records buys, sells and splits, and any other "
         "`kind` is rejected. For the resulting position and cost basis use "
         "list_assets."
     ),

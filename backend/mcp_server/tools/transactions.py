@@ -58,7 +58,7 @@ def _normalize_tx_type(tx_type: str | None) -> str | None:
         "null`; no extra tool call needed. Separately, `category_lines` is "
         "non-null when ONE transaction's amount is divided across several "
         "categories (e.g. a supermarket receipt: 120 groceries + 80 "
-        "household): its `category_id` is then null on purpose, it is NOT "
+        "household): its `category_id` is then null on purpose, it is not "
         "uncategorized, and each part is {category_id, category_name, "
         "amount, share_pct}. Reports count each part in its own category. "
         "Filtering by a category returns a split row when any part matches, "
