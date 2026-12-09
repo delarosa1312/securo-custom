@@ -24,7 +24,11 @@ heals such transactions once a rate arrives; an asset's
 the asset, or by running `restamp-primary-amounts` again.
 
 Rows are matched by `user_id`, the same owner `stamp_primary_amount` converts
-for, so a member's switch leaves rows other members created alone.
+for, so a member's switch leaves rows other members created alone, and by
+`workspace_id` (fork #151): each workspace is valued in the currency its owner
+has there, and a switch in one workspace never touches another's rows. The two
+legs of a cross-currency transfer carry the amount actually exchanged
+(`app.fork.transfer_valuation`), not a market conversion each.
 
 The restamp only reads stored rates and never commits. Fetching today's quotes
 from the provider commits the session, so callers do it first, with
@@ -45,6 +49,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.app_clock import app_today
 from app.core.currency import same_currency
 from app.core.money import MoneyOutOfRange, bounded_conversion
+from app.fork.transfer_valuation import (
+    apply_pair_amount,
+    is_cross_currency_pair,
+    pair_primary_amount,
+    typed_pair_amount,
+)
+from app.fork.workspace_currency import currency_in
 from app.models.account import Account
 from app.models.asset import Asset
 from app.models.recurring_transaction import RecurringTransaction
@@ -67,6 +78,7 @@ class RestampStats:
     recurring: int = 0
     assets: int = 0
     unconverted: int = 0
+    pairs: int = 0
     _rates: dict[tuple[str, Optional[date]], Optional[Decimal]] = field(
         default_factory=dict, repr=False
     )
@@ -78,6 +90,7 @@ class RestampStats:
             "recurring": self.recurring,
             "assets": self.assets,
             "unconverted": self.unconverted,
+            "pairs": self.pairs,
         }
 
 
@@ -204,56 +217,85 @@ async def fetch_missing_today_rates(
         logger.warning("FX rate fetch before a restamp failed for %s", today, exc_info=True)
 
 
-async def restamp_user_primary_amounts(
-    session: AsyncSession, user_id: uuid.UUID
-) -> dict:
-    """Rewrite the user's stored primary amounts in their current currency.
-
-    Flushes but does not commit; the caller owns the transaction.
-    """
-    # Rows are read from the database, not from objects this session already
-    # holds, so "unchanged" is judged against what is stored.
-    # Lock the owner's row until the caller commits, so a currency switch
-    # committed meanwhile cannot leave rows stamped in the one read here. A
-    # pending switch in this same session is flushed first, so the reload
-    # sees it. Call it after `fetch_missing_today_rates`, which commits.
-    await session.flush()
-    user = (
-        await session.execute(
-            select(User)
-            .where(User.id == user_id)
-            .with_for_update()
-            .execution_options(populate_existing=True)
+async def _workspace_ids(session: AsyncSession, user_id: uuid.UUID) -> list[uuid.UUID]:
+    found: set[uuid.UUID] = set()
+    for model in (Transaction, RecurringTransaction, Asset):
+        rows = await session.execute(
+            select(model.workspace_id).where(model.user_id == user_id).distinct()
         )
-    ).scalar_one_or_none()
-    if user is None:
-        return {}
-    stats = RestampStats(currency=user.primary_currency)
+        found.update(w for w in rows.scalars() if w is not None)
+    return sorted(found, key=str)
+
+
+async def restamp_workspace_primary_amounts(
+    session: AsyncSession, user: User, workspace_id: uuid.UUID
+) -> RestampStats:
+    """Restamp one workspace's rows of `user` in the currency `user` has there."""
+    stats = RestampStats(currency=currency_in(user, workspace_id))
+    user_id = user.id
 
     transactions = (
         await session.execute(
             select(Transaction, Account.currency)
             .join(Account, Account.id == Transaction.account_id)
-            .where(Transaction.user_id == user_id)
+            .where(Transaction.user_id == user_id, Transaction.workspace_id == workspace_id)
             .execution_options(populate_existing=True)
         )
     ).all()
     recurring = (
         await session.execute(
             select(RecurringTransaction)
-            .where(RecurringTransaction.user_id == user_id)
+            .where(
+                RecurringTransaction.user_id == user_id,
+                RecurringTransaction.workspace_id == workspace_id,
+            )
             .execution_options(populate_existing=True)
         )
     ).scalars().all()
     assets = (
         await session.execute(
             select(Asset)
-            .where(Asset.user_id == user_id, Asset.purchase_price.is_not(None))
+            .where(
+                Asset.user_id == user_id,
+                Asset.workspace_id == workspace_id,
+                Asset.purchase_price.is_not(None),
+            )
             .execution_options(populate_existing=True)
         )
     ).scalars().all()
 
+    # Cross-currency transfer pairs: both legs, one amount (fork #151).
+    legs_by_pair: dict[uuid.UUID, dict[str, Transaction]] = {}
+    for tx, _ in transactions:
+        if tx.transfer_pair_id is not None:
+            legs_by_pair.setdefault(tx.transfer_pair_id, {}).setdefault(tx.type, tx)
+    pair_legs: dict[uuid.UUID, tuple[Transaction, Transaction]] = {}
+    for pair_id, legs in legs_by_pair.items():
+        debit, credit = legs.get("debit"), legs.get("credit")
+        if debit is not None and credit is not None and is_cross_currency_pair(debit, credit):
+            pair_legs[pair_id] = (debit, credit)
+    settled_pairs: set[uuid.UUID] = set()
+
     for tx, account_currency in transactions:
+        pair = pair_legs.get(tx.transfer_pair_id) if tx.transfer_pair_id else None
+        if pair is not None:
+            if tx.transfer_pair_id in settled_pairs:
+                continue
+            settled_pairs.add(tx.transfer_pair_id)
+            debit, credit = pair
+            before = [(leg.amount_primary, leg.fx_rate_used) for leg in pair]
+            typed = typed_pair_amount(debit, credit, stats.currency)
+            value = pair_primary_amount(debit, credit, stats.currency, typed=typed)
+            if value is None:
+                market, _ = await _converted(session, stats, debit.amount, debit.currency, debit.date)
+                value = pair_primary_amount(debit, credit, stats.currency, market=market)
+            apply_pair_amount(debit, credit, value)
+            changed = [
+                (leg.amount_primary, leg.fx_rate_used) != old for leg, old in zip(pair, before)
+            ]
+            stats.transactions += sum(changed)
+            stats.pairs += 1 if any(changed) else 0
+            continue
         charged = typed_primary_amount(tx, stats.currency) or _charged_in_primary(
             stats, tx, account_currency
         )
@@ -281,7 +323,67 @@ async def restamp_user_primary_amounts(
         if asset.purchase_price_primary != primary:
             asset.purchase_price_primary = primary
             stats.assets += 1
+    return stats
 
+
+async def restamp_user_workspaces(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    workspace_id: Optional[uuid.UUID] = None,
+) -> dict[uuid.UUID, RestampStats]:
+    """Restamp the named workspace of a user, or each workspace they have rows in.
+
+    Flushes but does not commit; the caller owns the transaction. Each
+    workspace is valued in its own currency, so one is never revalued by what
+    was saved in another (fork #151).
+    """
+    # Rows are read from the database, not from objects this session already
+    # holds, so "unchanged" is judged against what is stored.
+    # Lock the owner's row until the caller commits, so a currency switch
+    # committed meanwhile cannot leave rows stamped in the one read here. A
+    # pending switch in this same session is flushed first, so the reload
+    # sees it. Call it after `fetch_missing_today_rates`, which commits.
     await session.flush()
-    logger.info("Restamped primary amounts for user %s: %s", user_id, stats.as_dict())
-    return stats.as_dict()
+    user = (
+        await session.execute(
+            select(User)
+            .where(User.id == user_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
+    if user is None:
+        return {}
+    workspaces = [workspace_id] if workspace_id is not None else await _workspace_ids(session, user_id)
+    result: dict[uuid.UUID, RestampStats] = {}
+    for ws in workspaces:
+        result[ws] = await restamp_workspace_primary_amounts(session, user, ws)
+    await session.flush()
+    for ws, stats in result.items():
+        logger.info(
+            "Restamped primary amounts for user %s in workspace %s: %s", user_id, ws, stats.as_dict()
+        )
+    return result
+
+
+async def restamp_user_primary_amounts(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    workspace_id: Optional[uuid.UUID] = None,
+) -> dict:
+    """Rewrite the user's stored primary amounts in their current currency.
+
+    With a `workspace_id` only that workspace's rows are written. Returns the
+    counts; `currency` is the one of the last workspace restamped.
+    """
+    per_workspace = await restamp_user_workspaces(session, user_id, workspace_id)
+    if not per_workspace:
+        return {}
+    total = RestampStats(currency=list(per_workspace.values())[-1].currency)
+    for stats in per_workspace.values():
+        total.transactions += stats.transactions
+        total.recurring += stats.recurring
+        total.assets += stats.assets
+        total.unconverted += stats.unconverted
+        total.pairs += stats.pairs
+    return total.as_dict()

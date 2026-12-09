@@ -538,7 +538,9 @@ async def record(
     # Upstream's on-demand rate sync commits; it runs before anything is written, then the lock
     # is taken again and the row is stamped from stored rates (as F-004 generation does).
     currencies = [account.currency, rec.currency] + ([destination.currency] if destination else [])
-    await recurring_generation._warm_rates(session, rec.user_id, day, *currencies)
+    await recurring_generation._warm_rates(
+        session, rec.user_id, day, *currencies, workspace_id=rec.workspace_id
+    )
     rec = await lock(session, workspace_id, recurring_id)
     _check_open(rec, nominal)
     await _check_unhandled(session, rec, nominal)

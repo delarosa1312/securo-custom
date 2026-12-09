@@ -113,5 +113,8 @@ async def call_tool(
     if ctx.external and (arguments or {}).get("apply") and not ctx.can_write:
         raise ToolAccessDenied("Your role in this workspace is read-only, so changes can't be applied.")
     await bind_workspace(session, workspace_id, None if ctx.external else ctx.user_id)
-    async with use_timezone(session, workspace_id):
-        return await spec.handler(session=session, ctx=ctx, **(arguments or {}))
+    from app.fork.workspace_currency import bound_to_currency_workspace  # fork #151
+
+    with bound_to_currency_workspace(workspace_id):
+        async with use_timezone(session, workspace_id):
+            return await spec.handler(session=session, ctx=ctx, **(arguments or {}))

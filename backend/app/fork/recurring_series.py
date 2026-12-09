@@ -312,7 +312,9 @@ async def _warm(session: AsyncSession, rec: RecurringTransaction, on: date, *cur
 
     ids = [rec.account_id, rec.destination_account_id]
     found = (await session.execute(select(Account.currency).where(Account.id.in_([i for i in ids if i])))).scalars().all()
-    await _warm_rates(session, rec.user_id, on, *{rec.currency, *currencies, *found})
+    await _warm_rates(
+        session, rec.user_id, on, *{rec.currency, *currencies, *found}, workspace_id=rec.workspace_id
+    )
 
 
 async def _split_plan(

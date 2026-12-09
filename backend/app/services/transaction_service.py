@@ -31,6 +31,7 @@ from app.core.money import (
     check_zero_rate,
 )
 from app.fork import deferred_files as fork_deferred_files  # fork #27
+from app.fork.transfer_valuation import settle_pair_amount  # fork #151
 from app.fork import installment_lifecycle as fork_installments
 from app.fork import installment_recognition as fork_installment_recognition  # fork #28
 from app.core.shared_scope import (
@@ -1767,11 +1768,8 @@ async def create_transfer(
     await stamp_primary_amount(session, user_id, debit_tx)
     await stamp_primary_amount(session, user_id, credit_tx)
 
-    # For cross-currency transfers, both sides should show the same primary amount
-    if from_account.currency != to_account.currency and debit_tx.amount_primary is not None:
-        credit_tx.amount_primary = debit_tx.amount_primary
-        if credit_tx.amount and Decimal(str(credit_tx.amount)):
-            credit_tx.fx_rate_used = debit_tx.amount_primary / Decimal(str(credit_tx.amount))
+    # For cross-currency transfers, both sides carry the amount actually exchanged (fork #151)
+    await settle_pair_amount(session, user_id, workspace_id, debit_tx, credit_tx)
 
     await session.commit()
     await session.refresh(debit_tx, ["category"])
@@ -2033,13 +2031,10 @@ async def create_transfer_counterpart(
     await session.flush()
     await stamp_primary_amount(session, user_id, counterpart_tx)
 
-    # Cross-currency: keep both sides on the same primary amount.
-    if anchor.currency != to_account.currency and anchor.amount_primary is not None:
-        counterpart_tx.amount_primary = anchor.amount_primary
-        if counterpart_tx.amount and Decimal(str(counterpart_tx.amount)):
-            counterpart_tx.fx_rate_used = Decimal(str(anchor.amount_primary)) / Decimal(
-                str(counterpart_tx.amount)
-            )
+    # Cross-currency: both sides carry the amount actually exchanged (fork #151).
+    debit_leg = anchor if anchor.type == "debit" else counterpart_tx
+    credit_leg = counterpart_tx if anchor.type == "debit" else anchor
+    await settle_pair_amount(session, user_id, workspace_id, debit_leg, credit_leg)
 
     await session.commit()
     await session.refresh(anchor, ["category"])

@@ -26,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.app_clock import app_timezone, app_today
 from app.core.feature_flags import feature_flag
+from app.fork.workspace_currency import bound_to_currency_workspace, currency_in  # fork #151
 from app.models.bank_connection import BankConnection
 from app.models.budget import Budget
 from app.models.group import Group, GroupMember
@@ -467,7 +468,7 @@ async def _check_budgets(session: AsyncSession, workspace: Workspace) -> None:
         # Read for each member: the amounts are in their display currency and
         # count only their share of what they split.
         for user_id in await _recipients(session, workspace.id, BUDGET_THRESHOLD):
-            with stored_rates_only():
+            with stored_rates_only(), bound_to_currency_workspace(workspace.id):
                 rows = await budget_service.get_budget_vs_actual(session, workspace.id, user_id, month)
             user = await session.get(User, user_id)
             if user is None:
@@ -487,7 +488,7 @@ async def _check_budgets(session: AsyncSession, workspace: Workspace) -> None:
                             "threshold": threshold,
                             "actual": str(row.actual_amount.quantize(Decimal("0.01"))),
                             "budget": str(row.budget_amount.quantize(Decimal("0.01"))),
-                            "currency": user.primary_currency,
+                            "currency": currency_in(user, workspace.id),  # fork #151
                         },
                     )
                 )
