@@ -1,7 +1,7 @@
 # Upstream synchronization
 
 Upstream: `securo-finance/securo`, AGPL-3.0, releases every few days (eight between 2026-10-21 and 2026-11-24).
-Our base: `v0.23.0` (`2d13bc5f`), synced from `v0.22.0` on 2026-11-29 (#25, record below). The fork must stay cheap to upgrade, so the patch inventory below is the
+Our base: `v0.28.0`, synced from `v0.23.0` on 2026-12-29 (#172, record below). The fork must stay cheap to upgrade, so the patch inventory below is the
 budget: every row is something to carry through each sync until its removal condition is met.
 
 ## Branches
@@ -200,6 +200,48 @@ workflow's default token open and approve pull requests; the app makes it unnece
 
 ## Sync records
 
+### v0.23.0 to v0.28.0 (#172, 2026-12-29, D-053)
+
+Upstream `v0.24.0` to `v0.28.0` (423 commits): refunds counted as money back, reimbursement links, recurring
+schedules that follow business days and are detected from transactions, a longer-lived assistant with routines and
+memory, workspace invitations. "Before you update", what applies to us:
+
+- Every browser signs in again once (`v0.24.0`); access tokens keep working.
+- Refunds lower spending instead of adding to income, so **past months change** (`v0.27.0`). Review query in
+  `DEPLOY.md`. Upstream also links card refunds to their purchase by itself on a sync, which moves those refunds to the
+  purchase's month.
+- Detected recurring schedules: paused in the fork until reviewed (D-053).
+- Installed rule packs follow their updates; rules someone edited or deleted stay as they are (`v0.26.0`).
+- Two accounts with the same bank id on one connection: the upgrade keeps one linked and sets the other aside with
+  its transactions (`v0.26.0`).
+
+New migrations `136` to `171`: none touches a table or column of ours. `docker-compose*.yml`: environment lines and
+`working_dir`, no new service on our images; Coolify files rendered again.
+
+63 files conflicted. Resolved keeping both sides' intent; the ones that decide a figure:
+
+| Where | Upstream changed | Fork | Resolution |
+| --- | --- | --- | --- |
+| Category breakdown, ledger totals, month results | a credit counts by its category's income mark (ADR 0086); linked refunds count in the purchase's month (ADR 0033) | net by sign per category (Q9, Q21) | upstream's rule on every screen (Matheus, D-053) |
+| `recurring_detection_service` | creates detected schedules active | a payment is projected only when someone set it up | created paused (Matheus, D-053); installment parcels and stopped patterns skipped |
+| Dashboard projection, Cash Flow start | card installments the bank already holds leave the starting balance and count when billed (#2280) | transfer-like rows move balances (F-006), rows ahead at today's rate (#20) | upstream's rule with the fork's walk, so the start and the ending agree; 5 upstream tests in `test_forecast_held_installments.py` expect it |
+| Balance Evolution | a switch that nets linked refunds | `chart_past` (#20) | the chart's past days take the netting |
+| `transaction_service` scoped edit and delete | a bank parcel with no series id stands alone | #44 keep posted and paid parcels | upstream's rule for the row, the fork's for the series; the preview and the delete name the same rows |
+| Predictive forecast | a pattern's amount is the median, not the mean | #84 parcels left | upstream's median |
+
+Retired: the page-level scope dialog for deletes made from the edit dialog (F-007, upstream asks now), the frontend part
+of the split-part refusal (#58, upstream shows the reason), the fork's Pluggy date reader (#39, upstream has one).
+Candidate, kept for now: the Budgets page hook (#38), since upstream's page nets refunds too.
+
+Upstream behaviour kept as is: the dashboard's spending chart shows a category at zero when refunds exceed its
+spending, while the card and the fork's breakdown show it below zero.
+
+Migration matrix on a throwaway PostgreSQL with synthetic rows (a fingerprint of every table's old columns before and
+after): empty database, stock `v0.23.0` (`135`), `v0.23.0-custom.10` (`135` and `f010`): each ends at `171` and
+`f010`. Only `categories` and `category_groups` differ, by the source keys migration `158` fills in.
+`alembic downgrade 135` from there gives back every table of `custom.10` equal, and `upgrade heads` runs again.
+Balances, net worth and account totals were equal before and after; the one month with a refund changed by the refund.
+
 ### v0.22.0 to v0.23.0 (#25, 2026-11-29, D-018)
 
 Upstream `v0.23.0` (`2d13bc5f`, 78 commits): goal history, portfolio performance, in-app notifications, password
@@ -270,7 +312,7 @@ stock and `f003` rows unchanged (the `f004` tables are dropped by its downgrade,
 
 ## Migrations
 
-Upstream keeps one numbered line in `backend/alembic/versions/` (ADR 0010; `135` at our base `v0.23.0`; the fork
+Upstream keeps one numbered line in `backend/alembic/versions/` (ADR 0010; `171` at our base `v0.28.0`; the fork
 root `f000` still sits on `131`). A numbered file of ours would collide with the next upstream release and force us to rewrite
 applied migrations. So ours live in `backend/alembic/fork_versions/` as a second Alembic branch (label `fork`,
 ids `f001`, `f002`, ...), each depending only on the upstream revision it needs. The migrate job runs
@@ -413,3 +455,4 @@ the same change in `charts/securo/templates/backend/job-migration.yaml`.
 | MCP apply protocol: server-checked proposal ids and a status on every proposal result (backend) | #159 | `mcp_server/registry.py` (`call_tool` routes every `is_proposal` tool through `run_proposal`; `list_tools` adds the `proposal_id` input), `mcp_server/main.py` (`_failure_fields`: status and error code as structured content on a refused proposal call); fork code in `app/fork/mcp_proposals.py` | #158 | an external token executed any `apply=true` on its first call, with any arguments, as often as it was repeated (D-051) | upstream adds a server-side preview and apply guard: drop the hooks and the module |
 | Detected recurring items start paused (D-053) | #172 | `backend/app/services/recurring_detection_service.py` (`detect_and_create_recurring` path: `fork_detected.reviewable` drops installment parcels and stopped patterns, `is_active=fork_detected.STARTS_ACTIVE`; `matches_record` reads an every-N-periods schedule's cadence through `fork_interval.detected_as`), `backend/app/services/recurring_transaction_service.py` (`update_recurring_transaction`: `fork_detected.resume_from` when one is switched on); fork code `app/fork/detected_recurring.py`, `app/fork/recurring_series.py` (`purge` dismisses the pattern) | upstream ADR 0077, #88 (interval), #121 (stopped patterns) | upstream creates them active, so an inferred payment moves every forecast before anyone reviews it | upstream lets a workspace choose to review detected items first: use its setting and drop the hooks |
 | Refund rule and linked refunds in the fork's views (D-053) | #172 | none (`app/fork/linked_refunds.py`, `category_breakdown.py`, `ledger.py`, `ledger_calc.py`, `month_flow.py`) | upstream ADR 0086 (`_query_filters.pnl_direction`, `money_back_ids`) and ADR 0033 (`reimbursement_netting`) | the breakdown, the ledger's totals and the month results add up to the dashboard card | with those views |
+| Upstream tests adapted to fork rules at the v0.28.0 sync | #172 | `tests/test_forecast_held_installments.py` (F-006, #20: transfer-like rows are in the walk, rows ahead at today's rate), `tests/test_transaction_installments.py` (#44: parcels still to come), `tests/test_category_income_flag.py` (F-005: dated tomorrow), `tests/test_recurring_schedule_edges.py` (#88 `interval`), `tests/test_workspace_status.py` (#151), `tests/test_proposal_kinds_frontend.py` (fork tools that build their kind in `app/fork`), `frontend/src/pages/recurring.test.tsx` and the `transaction-dialog*.test.tsx` files (More section, row menu, "from when?" dialog) | the features named | the expectation differs on purpose | with each feature |

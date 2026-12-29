@@ -119,6 +119,27 @@ A service over its memory limit is killed and restarted by Docker. Production ke
 limits) until staging has run on these numbers; adopting them later is a separate change to the production
 override.
 
+### Refund rule review (once, for the upgrade to `v0.28.0`)
+
+The upgrade marks categories as income from their names and history, and refunds in every other category stop
+counting as income (D-053). Before the deploy, with the old release still running, print what it will mark and which
+past months change (read-only; `c` as in the production check, the file is `fork/deploy/refund_rule_review.sql`):
+
+```bash
+docker exec -i "$(c db)" psql -U postgres -d securo < refund_rule_review.sql
+```
+
+Look for "only credits" and "credits outweigh debits" on a category that is really spending: one large refund is
+enough. After the upgrade open it in Categories and turn its income mark off, before relying on a past month; turn it
+on for an income category the list misses. Balances and net worth never depend on the mark.
+
+Then open Recurring with the detected filter: every detected schedule is paused. Resume the ones you want; delete the
+others, which dismisses them for good.
+
+Rollback for this release: B, or `alembic downgrade 135` (not `fork@`: the fork line does not move) and the
+`v0.23.0-custom.10` images, which keeps later entries but drops what only `v0.28.0` stores (income marks, refund links,
+detected-schedule dismissals, assistant memory and routines).
+
 ## Rehearsal (local, synthetic, before every release that changes migrations)
 
 `fork/deploy/rehearse.sh` runs one Compose project, `securo-custom-rehearsal`, whose volumes survive every switch of
