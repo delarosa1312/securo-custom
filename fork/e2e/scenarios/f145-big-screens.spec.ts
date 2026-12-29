@@ -48,7 +48,9 @@ test('#145 full width toggle, transactions, panel, dashboard, rules', async ({ p
 
   // Transactions full width, at 1920 and 1440: no column cut (the table's scroll box has nothing to scroll).
   for (const size of [{ width: 1920, height: 1080 }, { width: 1440, height: 900 }]) {
-    await page.setViewportSize(size)
+    // The size is the page's own: the app reserves the scrollbar's space beside it (scrollbar-gutter), shown or not.
+    const gutter = await page.evaluate(() => Math.round(window.innerWidth - document.body.getBoundingClientRect().width))
+    await page.setViewportSize({ width: size.width + gutter, height: size.height })
     await page.goto('/transactions')
     await page.waitForLoadState('networkidle')
     // The Amount header is the last cell: it must end inside the table's scroll box (nothing hidden to its right).
