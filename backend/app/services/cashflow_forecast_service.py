@@ -24,6 +24,7 @@ from app.schemas.forecast import (
 )
 from app.core.config import get_settings
 from app.fork.available_balance import counts_as_available, left_out_account_ids
+from app.fork import detected_recurring as fork_detected  # fork #172
 from app.fork import predictive_scheduled as fork_scheduled
 from app.fork import predictive_commitments as fork_commitments
 from app.fork import recurring_interval as fork_interval  # fork #88
@@ -384,6 +385,8 @@ async def generate_cashflow_forecast(
         exclude_account_ids=left_out | await fork_scheduled.uncovered_account_ids(session, workspace_id, covered),
     )
     unconverted_currencies.update(detected_res.unconverted_currencies)
+    detected_res.items = await fork_detected.without_deleted(session, workspace_id, detected_res.items)  # fork #172
+    detected_patterns = await fork_detected.pattern_keys(session, workspace_id)  # fork #172
 
     # Manual recurrings follow the same schedule the dashboard projects:
     # frequency, end date, intended day and weekend adjustment all apply.
@@ -425,6 +428,7 @@ async def generate_cashflow_forecast(
                 "cadence": fork_interval.cadence(r.frequency, r.interval, _FREQUENCY_TO_CADENCE),  # fork #88
                 "account_id": r.account_id,
                 "category_id": r.category_id,
+                "detected_key": detected_patterns.get(r.id),  # fork #172
             }
         )
         if amount is None:
@@ -497,7 +501,10 @@ async def generate_cashflow_forecast(
             for tx_id in item.sample_transaction_ids
             for category_id in sample_categories.get(tx_id, ())
         }
-        if any(_matches_manual_rule(item, rule, category_ids) for rule in manual_rules):
+        if any(
+            fork_detected.came_from(item, rule) or _matches_manual_rule(item, rule, category_ids)  # fork #172
+            for rule in manual_rules
+        ):
             continue
         if item.status == SubscriptionStatusEnum.PENDING:
             if item.direction != FlowDirectionEnum.OUTFLOW:

@@ -51,11 +51,65 @@ def resume_from(rec: RecurringTransaction, today: date) -> Optional[date]:
 
     Its pointer stood still while it was paused, and the bank's rows already hold what was charged meanwhile, so
     catching up from there would project every one of those charges again. None when the pointer stays."""
+    from app.fork.recurring_lifecycle import effective, intended_day
     from app.services.recurring_detection_service import SOURCE_DETECTED
-    from app.services.recurring_transaction_service import _first_occurrence_on_or_after
+    from app.services.recurring_transaction_service import _advance_date
 
-    if rec.source != SOURCE_DETECTED or rec.next_occurrence >= today:
+    if rec.source != SOURCE_DETECTED:
         return None
-    return _first_occurrence_on_or_after(
-        rec.next_occurrence, rec.frequency, rec.day_of_month or rec.start_date.day, today, interval=rec.interval,
+    pointer = rec.next_occurrence
+    while effective(rec, pointer) < today:  # the day it is due, after the weekend and business-day rules
+        pointer = _advance_date(pointer, rec.frequency, intended_day=intended_day(rec), interval=rec.interval)
+    return None if pointer == rec.next_occurrence else pointer
+
+
+async def without_deleted(session: AsyncSession, workspace_id: uuid.UUID, items: Sequence[Any]) -> list[Any]:
+    """The patterns the predictive forecast may project: not those whose detected schedule the user deleted, whose
+    charges then count as ordinary spending."""
+    from app.models.recurring_detection import RecurringDismissal
+    from app.services.recurring_detection_service import SOURCE_DETECTED, _record_type, pattern_key
+
+    if not items:
+        return []
+    deleted = {tuple(row) for row in (await session.execute(
+        select(RecurringDismissal.merchant_key, RecurringDismissal.direction)
+        .where(RecurringDismissal.workspace_id == workspace_id)
+    )).all()} | {tuple(row) for row in (await session.execute(
+        select(RecurringTransaction.detected_key, RecurringTransaction.type).where(
+            RecurringTransaction.workspace_id == workspace_id, RecurringTransaction.source == SOURCE_DETECTED,
+            RecurringTransaction.detected_key.is_not(None), RecurringTransaction.deleted_at.is_not(None),
+        )
+    )).all()}
+    return [
+        item for item in items if (pattern_key(item.merchant_name), _record_type(item.direction)) not in deleted
+    ]
+
+
+async def pattern_keys(session: AsyncSession, workspace_id: uuid.UUID) -> dict[uuid.UUID, str]:
+    """The pattern each detected schedule came from, by schedule; a part made by a change "from a date" has the
+    pattern of the part before it."""
+    rows = {row.id: row for row in (await session.execute(
+        select(RecurringTransaction.id, RecurringTransaction.predecessor_id, RecurringTransaction.detected_key)
+        .where(RecurringTransaction.workspace_id == workspace_id)
+    )).all()}
+    found = {}
+    for start in rows:
+        at, seen = rows.get(start), set()
+        while at is not None and at.detected_key is None and at.id not in seen:
+            seen.add(at.id)
+            at = rows.get(at.predecessor_id)
+        if at is not None and at.detected_key is not None:
+            found[start] = at.detected_key
+    return found
+
+
+def came_from(item: Any, rule: dict) -> bool:
+    """Whether a rule is the reviewed schedule of this pattern, whatever its name, amount and cadence are now."""
+    from app.services.recurring_detection_service import pattern_key
+
+    return (
+        rule["detected_key"] is not None
+        and item.direction == rule["direction"]
+        and pattern_key(item.merchant_name) == rule["detected_key"]
+        and (rule["account_id"] is None or item.account_id == rule["account_id"])
     )

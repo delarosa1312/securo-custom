@@ -444,7 +444,8 @@ export function AppLayout() {
           <span
             className={cn(
               'font-bold text-sidebar-foreground',
-              chatAvailable ? 'max-[24rem]:hidden' : 'max-[21rem]:hidden',
+              // fork #146: wider limits, since the root text size scales the targets up to 125%.
+              chatAvailable ? 'max-[29rem]:hidden' : 'max-[26rem]:hidden',
             )}
           >
             {t('app.name')}

@@ -17,11 +17,17 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_async_session
+from app.core.module_gate import require_module
 from app.core.workspace_context import WorkspaceContext, current_workspace, current_writable_workspace
 from app.fork import transfer_conversion
 from app.schemas.recurring_transaction import RecurringTransactionRead
+from app.services.module_service import ModuleId
 
-router = APIRouter(prefix="/api/recurring-transactions", tags=["recurring-transactions"])
+router = APIRouter(
+    prefix="/api/recurring-transactions",
+    tags=["recurring-transactions"],
+    dependencies=[Depends(require_module(ModuleId.RECURRING))],
+)
 
 
 class ConversionAccount(BaseModel):

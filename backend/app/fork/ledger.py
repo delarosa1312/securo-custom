@@ -516,7 +516,12 @@ async def build_ledger(
     )
     links: list[linked_refunds.Offset] = []
     if seed_ids is None:
-        links = await linked_refunds.posted_by_bank_date(session, workspace_id, primary, start, end + timedelta(days=1))
+        listed = {e.transaction.id for e in walked if e.transaction is not None}  # not a closed account's rows
+        links = [
+            link for link in await linked_refunds.posted_by_bank_date(
+                session, workspace_id, primary, start, end + timedelta(days=1),
+            ) if link.transaction_id in listed
+        ]
         ahead = [e for e in walked if e.transaction is not None and e.state != "confirmed"]
         shares = await linked_refunds.forecast_shares(session, [e.transaction for e in ahead], primary)
         for entry in ahead:

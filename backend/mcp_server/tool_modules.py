@@ -8,6 +8,7 @@ across modules, and are not gated.
 from __future__ import annotations
 
 from app.services.module_service import ModuleId
+from mcp_server.tools.fork_tool_modules import FORK_TOOL_MODULES  # fork #172
 
 TOOL_MODULES: dict[str, ModuleId] = {
     # Budgets
@@ -46,4 +47,5 @@ TOOL_MODULES: dict[str, ModuleId] = {
     "list_assets": ModuleId.ASSETS,
     "list_asset_transactions": ModuleId.ASSETS,
     "get_portfolio_performance": ModuleId.ASSETS,
+    **FORK_TOOL_MODULES,  # fork #172
 }

@@ -266,10 +266,39 @@ async def _linked_apart(session, workspace_id, account_ids, calendar, month_star
         rows = (await session.execute(
             select(Transaction).where(Transaction.workspace_id == workspace_id, Transaction.id.in_(ahead))
         )).scalars().all()
+        from app.services._query_filters import user_pnl_parts
+
         shares = await linked_refunds.forecast_shares(session, rows, calendar.currency)
+        counts = {row.id: sum((ratio for _, _, ratio in user_pnl_parts(row)), ZERO) for row in rows}
         for tx_id, share in shares.items():
             item = ahead[tx_id]
-            found.append((item.date, money(_signed(item) * (1 - share)), False))
+            found.append((item.date, money(_signed(item) * counts[tx_id] * (1 - share)), False))
+    return found
+
+
+async def _held_apart(session, workspace_id, account_ids, calendar, month_start, month_end):
+    """``(amount, confirmed)`` of the installments a card's provider balance holds (#2280): the whole purchase moves
+    the balance on its own day, while each parcel is an expense of its month and moves nothing then."""
+    from sqlalchemy import select
+    from sqlalchemy.orm import joinedload
+
+    from app.models.transaction import Transaction
+    from app.services.dashboard_service import _installment_purchase_effects_by_date, _is_held_installment
+
+    effects = await _installment_purchase_effects_by_date(
+        session, workspace_id, month_start, month_end, primary_currency_hint=calendar.currency, account_ids=account_ids,
+    )
+    found = [(money(sum(effects.values())), True)]
+    listed = {
+        item.id: item for day in calendar.days if day.in_month for item in day.items
+        if item.id is not None and item.kind == "projected" and not item.is_ignored
+    }
+    if listed:
+        rows = (await session.execute(
+            select(Transaction).options(joinedload(Transaction.account))
+            .where(Transaction.workspace_id == workspace_id, Transaction.id.in_(listed))
+        )).scalars().all()
+        found += [(-money(_signed(listed[row.id])), False) for row in rows if _is_held_installment(row)]
     return found
 
 
@@ -415,6 +444,11 @@ async def month_flow(
             day.expenses += moved.expenses
     for _, apart, is_confirmed in await _linked_apart(
         session, workspace_id, account_ids, calendar, month_start, month_end, special, today,
+    ):
+        for figures in [projected] + ([confirmed] if is_confirmed else []):
+            figures.other += apart
+    for apart, is_confirmed in await _held_apart(
+        session, workspace_id, account_ids, calendar, month_start, month_end,
     ):
         for figures in [projected] + ([confirmed] if is_confirmed else []):
             figures.other += apart

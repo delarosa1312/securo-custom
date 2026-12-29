@@ -307,6 +307,7 @@ async def _create_successor(
         is_active=active,
         next_occurrence=data.start_date,
         predecessor_id=rec.id,
+        source=rec.source,  # #172: a detected one still resumes from today
     )
     session.add(successor)
     await session.flush()

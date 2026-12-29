@@ -74,9 +74,8 @@ test('MCP tool text is declarative and annotations are accurate', async () => {
   expect(payee.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false })
   const update = byName.get('propose_update_transaction')!
   expect(update.title).toBe('Update transaction')
-  expect(update.annotations).toMatchObject({ readOnlyHint: false })
+  expect(update.annotations).toMatchObject({ readOnlyHint: false, idempotentHint: true }) // #159 replays a repeated apply
   expect(update.annotations).not.toHaveProperty('destructiveHint')
-  expect(update.annotations).not.toHaveProperty('idempotentHint')
   expect(byName.get('list_transactions')!.annotations).toMatchObject({ readOnlyHint: true })
 
   // Names and the apply parameter are unchanged; a preview still writes nothing.

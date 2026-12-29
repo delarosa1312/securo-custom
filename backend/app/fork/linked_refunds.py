@@ -28,6 +28,7 @@ class Offset:
     side: str
     amount: Decimal
     on: Any = None
+    transaction_id: Optional[uuid.UUID] = None
 
 
 async def sided(session: AsyncSession, parts: Iterable[Any]) -> list[Offset]:
@@ -40,11 +41,11 @@ async def sided(session: AsyncSession, parts: Iterable[Any]) -> list[Offset]:
     found = []
     for part in parts:
         if part.type != "credit":
-            found.append(Offset(part.category_id, EXPENSE, part.amount, part.label))
+            found.append(Offset(part.category_id, EXPENSE, part.amount, part.label, part.transaction_id))
         elif part.row_type == "credit" and part.category_id in money_back:
-            found.append(Offset(part.category_id, EXPENSE, -part.amount, part.label))
+            found.append(Offset(part.category_id, EXPENSE, -part.amount, part.label, part.transaction_id))
         else:
-            found.append(Offset(part.category_id, INCOME, part.amount, part.label))
+            found.append(Offset(part.category_id, INCOME, part.amount, part.label, part.transaction_id))
     return found
 
 
@@ -65,6 +66,22 @@ async def forecast_shares(session: AsyncSession, rows: Iterable[Any], primary: s
     """The share of each pending or future row its links leave to count; a row missing counts whole."""
     from app.services.reimbursement_netting import reimbursement_share_fractions
 
+    return await reimbursement_share_fractions(session, rows, clamp=True, in_primary=True, primary_currency=primary)
+
+
+async def counted_shares(
+    session: AsyncSession, workspace_id: uuid.UUID, primary: Optional[str] = None,
+) -> dict[uuid.UUID, Decimal]:
+    """The share its links leave to count of every linked row of the workspace, posted or not, for a view that reads
+    spending row by row (provisions, the spending estimate); a row missing counts whole."""
+    from sqlalchemy import select
+
+    from app.models.transaction import Transaction
+    from app.services.reimbursement_netting import on_a_live_link, reimbursement_share_fractions
+
+    rows = (await session.execute(
+        select(Transaction).where(Transaction.workspace_id == workspace_id, on_a_live_link(workspace_id))
+    )).scalars().all()
     return await reimbursement_share_fractions(session, rows, clamp=True, in_primary=True, primary_currency=primary)
 
 

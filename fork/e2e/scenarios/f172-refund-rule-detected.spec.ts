@@ -28,15 +28,15 @@ test('#172 a refund lowers spending in the card, the breakdown and MCP, and the 
   const before = await figures()
   const category = await rest<Category>(token, 'POST', '/api/categories', { name: NAME, icon: 'circle', color: '#0EA5E9' })
   await rest(token, 'POST', '/api/transactions', {
-    account_id: checking.id, category_id: category.id, description: 'Synthetic F-172 refund', amount: '120.00',
+    account_id: checking.id, category_id: category.id, description: 'Synthetic F-172 refund', amount: '123.47',
     date: iso(new Date()), type: 'credit', currency: checking.currency, status: 'posted',
   })
 
   const refunded = await figures()
   saveEvidence('f172-01-refund.json', { before, refunded })
   expect(cents(refunded.card.monthly_income_primary)).toBe(cents(before.card.monthly_income_primary))
-  expect(cents(refunded.card.monthly_expenses_primary)).toBe(cents(before.card.monthly_expenses_primary) - 12000)
-  expect(refunded.split.expenses.find((l) => l.name === NAME)?.confirmed).toBe(-120)
+  expect(cents(refunded.card.monthly_expenses_primary)).toBe(cents(before.card.monthly_expenses_primary) - 12347)
+  expect(refunded.split.expenses.find((l) => l.name === NAME)?.confirmed).toBe(-123.47)
   expect(cents(refunded.split.expenses_total.confirmed)).toBe(cents(refunded.card.monthly_expenses_primary))
   expect(cents(refunded.split.income_total.confirmed)).toBe(cents(refunded.card.monthly_income_primary))
   const mcp = await mcpClient(token)
@@ -46,14 +46,14 @@ test('#172 a refund lowers spending in the card, the breakdown and MCP, and the 
   // The review: the income mark is on the category, and turning it on moves the same money to income.
   await loginInBrowser(page)
   await page.goto('/categories')
-  await page.getByText(NAME).first().click()
+  await page.locator('div', { has: page.getByText(NAME, { exact: true }) }).filter({ has: page.getByRole('button') }).last().getByTitle('Edit').click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByText('When on, credits in this category are income.')).toBeVisible()
   await screenshot(page, 'f172-01-income-mark')
   await rest(token, 'PATCH', `/api/categories/${category.id}`, { is_income: true })
   const marked = await figures()
   saveEvidence('f172-02-marked.json', marked)
-  expect(cents(marked.card.monthly_income_primary)).toBe(cents(before.card.monthly_income_primary) + 12000)
+  expect(cents(marked.card.monthly_income_primary)).toBe(cents(before.card.monthly_income_primary) + 12347)
   expect(cents(marked.card.monthly_expenses_primary)).toBe(cents(before.card.monthly_expenses_primary))
 })
 
@@ -63,7 +63,10 @@ test('#172 a payment detected from an import starts paused and moves no forecast
   const NAME = 'Synthetic F-172 Streaming'
   const checking = (await rest<Account[]>(token, 'GET', '/api/accounts')).find((a) => a.name === 'Synthetic Checking')!
   const today = new Date()
-  const back = (months: number) => iso(new Date(today.getFullYear(), today.getMonth() - months, 12))
+  // Charged on the same day every month, the last one five days ago.
+  const last = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 5)
+  const day = Math.min(last.getDate(), 28)
+  const back = (months: number) => iso(new Date(last.getFullYear(), last.getMonth() - months, day))
   const schedules = async () => (await rest<Schedule[]>(token, 'GET', '/api/recurring-transactions')).filter((r) => r.description.includes('F-172 Streaming'))
   const ending = async () =>
     (await rest<Report>(token, 'GET', '/api/reports/cash-flow?months=6&interval=monthly')).summary.breakdowns
@@ -73,10 +76,10 @@ test('#172 a payment detected from an import starts paused and moves no forecast
       account_id: checking.id, filename, detected_format: 'csv', detect_duplicates: true,
       transactions: rows.map((r) => ({ ...r, type: 'debit', currency: checking.currency })),
     })
-  const rows = [4, 3, 2, 1].map((n) => ({ description: NAME, amount: '30.00', date: back(n) }))
+  const rows = [3, 2, 1, 0].map((n) => ({ description: NAME, amount: '30.00', date: back(n) }))
   // An installment purchase imported beside it must not be read as a monthly payment.
-  const parcels = [4, 3, 2, 1].map((n) => ({
-    description: `Synthetic F-172 Sofa PARC ${String(13 - n).padStart(2, '0')}/21`, amount: '50.00', date: back(n),
+  const parcels = [3, 2, 1, 0].map((n) => ({
+    description: `Synthetic F-172 Sofa PARC ${String(12 - n).padStart(2, '0')}/21`, amount: '50.00', date: back(n),
   }))
   await bring([...rows, ...parcels], 'synthetic-f172.csv')
 

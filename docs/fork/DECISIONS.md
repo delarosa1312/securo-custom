@@ -1262,13 +1262,20 @@ Upstream v0.28.0 counts a credit by its category (ADR 0086, `categories.is_incom
   always spending. This replaces the per-category sign netting (Q9, Q21) in the category breakdown and the ledger's
   totals, and the breakdown now adds up to the dashboard card. Rows excluded from the reports stay excluded.
 - **Linked refunds count once, in the purchase's month**, in every fork view without an account filter; balances keep
-  the real dates. The ledger and the month results show the money moved outside that month under "other". With an
-  account filter both rows count whole, as on upstream's dashboard.
+  the real dates, also in the dashboard's balance chart (upstream moves the refund to the purchase's day there; the
+  fork asks for its `netting=false`). The ledger and the month results show the money moved outside that month under
+  "other". Provisions and the spending estimate read the same links. With an account filter both rows count whole, as
+  on upstream's dashboard.
 - **The inferred income categories are reviewed before deploying.** Upstream's migrations mark them from names,
   groups and history, so a category holding only refunds can be marked as income. The mark is a checkbox on the
   category; the review lists the marks and the past months they move.
 - **Detected schedules start paused** (`app/fork/detected_recurring.py`), in every workspace: they are in no projection
-  and take no bank charge until resumed, and then start from today. Parcels of an installment purchase and patterns
+  and take no bank charge until resumed, and then start from today. The predictive forecast still reads patterns from
+  the transactions themselves, as before; it drops a pattern whose detected schedule was deleted, and counts a
+  reviewed one once, by its schedule. Parcels of an installment purchase and patterns
   the user stopped projecting (#121) are never proposed. Deleting one permanently dismisses its pattern.
+- **Installments a card's provider balance already holds** move the balance on the purchase day (upstream #2280) and are
+  an expense of their own month. The month results show the difference under "Other movements", not as an exchange
+  rate; the ledger shows it on its "Exchange-rate and bank adjustment" lines.
 - **No automatic grouping** of several payments into one schedule: payments that happen to add up to its amount are not
   evidence that they pay it.

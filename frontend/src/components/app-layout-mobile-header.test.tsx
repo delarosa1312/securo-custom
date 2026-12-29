@@ -104,13 +104,13 @@ it("hides the app's name on a narrow phone to make room for the targets", () => 
   const header = mobileHeader()
   const home = header.getByRole('link', { name: t('app.name') })
   // Five targets with the assistant's button need more room than four.
-  expect(within(home).getByText(t('app.name'))).toHaveClass('max-[24rem]:hidden')
+  expect(within(home).getByText(t('app.name'))).toHaveClass('max-[29rem]:hidden') // fork #146
 })
 
-it("keeps the app's name down to 336 px without the assistant's button", () => {
+it("keeps the app's name down to 416 px without the assistant's button", () => {
   state.agentsEnabled = false
   const header = mobileHeader()
   const name = within(header.getByRole('link', { name: t('app.name') })).getByText(t('app.name'))
-  expect(name).toHaveClass('max-[21rem]:hidden')
-  expect(name).not.toHaveClass('max-[24rem]:hidden')
+  expect(name).toHaveClass('max-[26rem]:hidden') // fork #146
+  expect(name).not.toHaveClass('max-[29rem]:hidden')
 })

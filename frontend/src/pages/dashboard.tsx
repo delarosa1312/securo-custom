@@ -360,9 +360,8 @@ export default function DashboardPage() {
   })
 
 
-  // The balance chart always counts rows linked by reimbursements for the
-  // user's share only. The switch to show the gross balance is not offered
-  // in the interface; it may come back later as a setting.
+  // fork #172 (D-053): the real balance. A linked refund counts in the
+  // purchase's month for spending; the money still moves on its own date.
   const requestedMonths = validComparisonMonths.length > 0 ? validComparisonMonths : defaultMonths
   const { data: balanceHistory, isLoading: balanceHistoryLoading } = useQuery({
     queryKey: [
@@ -375,7 +374,7 @@ export default function DashboardPage() {
       !defaultComparison && requestedMonths.length > 0
         ? requestedMonths.map((value) => `${value}-01`)
         : undefined,
-      true,
+      false,
     ),
     enabled: balanceFlowScope.ready && !balanceFlowScope.isNone && (defaultComparison || !comparisonMonthsLoading) && shows('balance-flow'),
   })

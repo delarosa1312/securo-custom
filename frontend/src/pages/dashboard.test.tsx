@@ -565,18 +565,18 @@ describe('Dashboard balance netting switch', () => {
 
   const lastHistoryCall = () => api.dashboard.balanceHistory.mock.calls.at(-1)
 
-  it('always asks for the netted balance and offers no switch', async () => {
+  it('fork #172: always asks for the real balance and offers no switch', async () => {
     renderDashboard()
 
-    await waitFor(() => expect(lastHistoryCall()?.[3]).toBe(true))
+    await waitFor(() => expect(lastHistoryCall()?.[3]).toBe(false))
     expect(screen.queryByRole('switch')).not.toBeInTheDocument()
   })
 
-  it('asks for the netted balance with a collection too', async () => {
+  it('asks for the real balance with a collection too', async () => {
     collectionFilter.activeAccountIds = ['checking']
     renderDashboard()
 
-    await waitFor(() => expect(lastHistoryCall()?.[3]).toBe(true))
+    await waitFor(() => expect(lastHistoryCall()?.[3]).toBe(false))
     expect(screen.queryByRole('switch')).not.toBeInTheDocument()
   })
 })
@@ -662,7 +662,7 @@ describe('Dashboard balance comparisons', () => {
     // The legend shows the month itself, not the median wording.
     expect(screen.getAllByText(month('2026-02')).some((el) => !el.closest('button'))).toBe(true)
     expect(screen.queryByText(t('dashboard.balanceMedianLegend'))).not.toBeInTheDocument()
-    expect(api.dashboard.balanceHistory).toHaveBeenCalledWith('2026-04-01', undefined, ['2026-02-01'], true)
+    expect(api.dashboard.balanceHistory).toHaveBeenCalledWith('2026-04-01', undefined, ['2026-02-01'], false)
   })
 
   it('does not carry a comparison month past its last known day', async () => {
@@ -918,7 +918,7 @@ describe('Dashboard balance comparisons', () => {
     })
     // The server picks the same default, so the chart is asked for once, without months.
     expect(api.dashboard.balanceHistory).toHaveBeenCalledTimes(1)
-    expect(api.dashboard.balanceHistory).toHaveBeenCalledWith('2026-04-01', undefined, undefined, true)
+    expect(api.dashboard.balanceHistory).toHaveBeenCalledWith('2026-04-01', undefined, undefined, false)
   })
 
   it('compares to the months the chart came with when the list of months differs', async () => {
@@ -958,7 +958,7 @@ describe('Dashboard balance comparisons', () => {
     renderDashboard('/?month=2026-04')
 
     await waitFor(() => {
-      expect(api.dashboard.balanceHistory).toHaveBeenCalledWith('2026-04-01', undefined, undefined, true)
+      expect(api.dashboard.balanceHistory).toHaveBeenCalledWith('2026-04-01', undefined, undefined, false)
     })
     await waitFor(() => {
       expect(screen.getByRole('button', { name: (name) => name.startsWith(t('dashboard.compareMonths')) }))
@@ -1002,7 +1002,7 @@ describe('Dashboard balance comparisons', () => {
     await user.click(screen.getByRole('button', { name: 'Compare April with March' }))
 
     expect(await screen.findByRole('heading', { name: 'April 2026' })).toBeInTheDocument()
-    await waitFor(() => expect(api.dashboard.balanceHistory).toHaveBeenCalledWith('2026-04-01', undefined, ['2026-03-01'], true))
+    await waitFor(() => expect(api.dashboard.balanceHistory).toHaveBeenCalledWith('2026-04-01', undefined, ['2026-03-01'], false))
     expect(screen.getByTestId('location-search')).toHaveTextContent('comparison_month=2026-03')
   })
 
@@ -1036,7 +1036,7 @@ describe('Dashboard balance comparisons', () => {
       expect(api.dashboard.balanceHistory).toHaveBeenLastCalledWith(
         '2026-04-01',
         undefined,
-        ['2026-02-01', '2026-03-01'], true,
+        ['2026-02-01', '2026-03-01'], false,
       )
     })
     expect(await selectorButton()).toHaveTextContent(`${t('dashboard.compareMonths')} (2)`)
@@ -1053,7 +1053,7 @@ describe('Dashboard balance comparisons', () => {
       expect(api.dashboard.balanceHistory).toHaveBeenLastCalledWith(
         '2026-04-01',
         undefined,
-        ['2026-02-01'], true,
+        ['2026-02-01'], false,
       )
     })
     expect(await selectorButton('2026-02')).toHaveTextContent(month('2026-02'))
@@ -1154,7 +1154,7 @@ describe('Dashboard refresh button', () => {
     )
 
     await waitFor(() => expect(api.dashboard.balanceHistory).toHaveBeenLastCalledWith(
-      '2026-04-01', undefined, ['2026-02-01'], true,
+      '2026-04-01', undefined, ['2026-02-01'], false,
     ))
     const historyCalls = api.dashboard.balanceHistory.mock.calls.length
     const monthOptionsCalls = api.dashboard.balanceHistoryMonths.mock.calls.length
@@ -1166,7 +1166,7 @@ describe('Dashboard refresh button', () => {
       expect(api.dashboard.balanceHistoryMonths.mock.calls.length).toBeGreaterThan(monthOptionsCalls)
     })
     expect(api.dashboard.balanceHistory).toHaveBeenLastCalledWith(
-      '2026-04-01', undefined, ['2026-02-01'], true,
+      '2026-04-01', undefined, ['2026-02-01'], false,
     )
     expect(screen.getByTestId('location-search')).toHaveTextContent('comparison_month=2026-02')
   })

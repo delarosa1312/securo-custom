@@ -23,6 +23,7 @@ from sqlalchemy.orm import lazyload
 
 from app.core.app_clock import app_today
 from app.fork import discretionary_estimate as est
+from app.fork import linked_refunds
 from app.fork.budget_forecast import ZERO, BudgetForecastPlan, to_cents
 from app.fork.fx_projection import code
 from app.fork.discretionary_estimate_schemas import (
@@ -49,6 +50,7 @@ from app.services._query_filters import (
     line_amount,
     line_amount_primary,
     line_category_id,
+    money_back_ids,
     with_category_lines,
 )
 from app.services.viewer_currency import ViewerCurrency, viewer_currency
@@ -576,6 +578,10 @@ async def read_history(
     ).scalar_one_or_none()
     history = History(lines=[], first_spending=first_spending, rows=[])
     running_series = await running_installment_series(session, workspace_id, today)
+    # Refunds linked to their purchase count in its month, once (D-053); like the cards, not with an account filter.
+    linked = {} if scope.account_ids is not None else await linked_refunds.counted_shares(
+        session, workspace_id, viewer.currency if viewer is not None else None,
+    )
 
     async def collect(*where, ahead: bool = False) -> list[_Row]:
         result = await session.execute(
@@ -599,9 +605,13 @@ async def read_history(
         )
         found = result.all()
         shares = await _share_fractions(session, user_id, found, ahead)
+        shares.update({r[0]: linked[r[0]] for r in found if r[0] in linked})
+        money_back = await money_back_ids(session, [r[6] for r in found if r[2] == "credit"])
         by_transaction: dict[uuid.UUID, list[_Row]] = {}
         for (tx_id, on, tx_type, amount, amount_primary, currency, category_id, rule_id, series_id, description, payee,
              acct_currency, _split) in found:
+            if tx_type == "credit" and category_id is not None and category_id not in money_back:
+                continue  # income, not money back (D-053)
             native = abs(Decimal(str(amount or 0)))
             primary = abs(Decimal(str(amount_primary))) if amount_primary is not None else None
             converted = None
