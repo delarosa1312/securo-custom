@@ -107,9 +107,9 @@ class Seed:
         self.api.workspace = workspace_id
         self.categories = {c["name"]: c["id"] for c in self.api.call("GET", "/api/categories")}  # type: ignore[union-attr]
 
-    def category(self, name: str) -> str:
+    def category(self, name: str, **extra) -> str:
         if name not in self.categories:
-            self.categories[name] = self.api.call("POST", "/api/categories", {"name": name})["id"]  # type: ignore[index]
+            self.categories[name] = self.api.call("POST", "/api/categories", {"name": name, **extra})["id"]  # type: ignore[index]
         return self.categories[name]
 
     def account(self, name: str, kind: str, balance: str, currency: str = "USD", **extra) -> str:
@@ -141,7 +141,7 @@ class Seed:
         self.account("Staging Reserve", "savings", "2000.00")
         card = self.account("Staging Card", "credit_card", "0.00",
                             credit_limit="4000.00", statement_close_day=5, payment_due_day=15)
-        salary, rent, groceries = self.category("Salary"), self.category("Rent"), self.category("Groceries")
+        salary, rent, groceries = self.category("Salary", is_income=True), self.category("Rent"), self.category("Groceries")
         dining, insurance, home = self.category("Restaurants"), self.category("Insurance"), self.category("Home")
         utilities = self.category("Utilities")
 

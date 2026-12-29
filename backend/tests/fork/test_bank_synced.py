@@ -300,11 +300,17 @@ async def test_accrual_card_placeholder_counts_once(scenario):
     placeholder = next(t for t in await s.rows() if t.description == "Synthetic Streaming" and t.status == "pending")
     assert placeholder.date.isoformat() == "2026-11-15"
     chart = f"/api/dashboard/balance-history?month=2026-12-01&account_ids={s.ids['card']}"
-    with_placeholder = (await s.get(DAILY))["trend"], await s.get(chart)
+
+    async def december():
+        # The earlier months of comparison are left out: their past balance still backs the placeholder out.
+        history = await s.get(chart)
+        return (await s.get(DAILY))["trend"], history["opening_balance"], history["current"]
+
+    with_placeholder = await december()
     await s.session.execute(update(Transaction).where(Transaction.id == placeholder.id).values(is_ignored=True))
     await s.session.commit()
     # The Cash Flow and the Balance Evolution chart (December, card only) read as if the placeholder was not there.
-    assert ((await s.get(DAILY))["trend"], await s.get(chart)) == with_placeholder
+    assert await december() == with_placeholder
 
 
 @pytest.mark.asyncio

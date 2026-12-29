@@ -236,6 +236,12 @@ Candidate, kept for now: the Budgets page hook (#38), since upstream's page nets
 Upstream behaviour kept as is: the dashboard's spending chart shows a category at zero when refunds exceed its
 spending, while the card and the fork's breakdown show it below zero.
 
+Known and not new, left for their own issues: six fork proposal tools draw no card in the in-app assistant, so they are
+applied over an external MCP client or the screens (`create_installments`, `update_installments`, `post_installment`,
+`create_transfer`, `update_forecast_settings`, `exclude_transaction_from_forecast`; upstream's new
+`test_proposal_kinds_frontend.py` found them); Balance Evolution's comparison line for a past month still backs a
+schedule's past placeholder out of a connected account (#39 fixed the current month only).
+
 Migration matrix on a throwaway PostgreSQL with synthetic rows (a fingerprint of every table's old columns before and
 after): empty database, stock `v0.23.0` (`135`), `v0.23.0-custom.10` (`135` and `f010`): each ends at `171` and
 `f010`. Only `categories` and `category_groups` differ, by the source keys migration `158` fills in.

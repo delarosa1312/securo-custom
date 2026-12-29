@@ -47,5 +47,8 @@ def test_the_frontend_knows_every_proposal_kind():
     )
     assert block, "PROPOSAL_KINDS not found in agent-proposals.ts"
     frontend = set(re.findall(r"'(\w+)'", block.group(1)))
-    backend = set().union(*_backend_kinds().values())
+    # Fork tools without an in-app card are listed in docs/fork/UPSTREAM.md.
+    backend = set().union(*(
+        found for name, found in _backend_kinds().items() if ".fork_" not in REGISTRY[name].handler.__module__
+    ))
     assert backend - frontend == set(), "add a card for these kinds in proposal-card.tsx"

@@ -89,12 +89,12 @@ def main() -> int:
 
     existing = {c["name"]: c["id"] for c in api.call("GET", "/api/categories")}  # type: ignore[union-attr]
 
-    def category(name: str) -> str:
+    def category(name: str, **extra) -> str:
         if name not in existing:
-            existing[name] = api.call("POST", "/api/categories", {"name": name})["id"]  # type: ignore[index]
+            existing[name] = api.call("POST", "/api/categories", {"name": name, **extra})["id"]  # type: ignore[index]
         return existing[name]
 
-    salary, rent, groceries = category("Salary"), category("Rent"), category("Groceries")
+    salary, rent, groceries = category("Salary", is_income=True), category("Rent"), category("Groceries")
     dining, transport, subscriptions = category("Restaurants"), category("Transport"), category("Subscriptions")
     electronics, insurance = category("Electronics"), category("Insurance")
     events = category("Events")

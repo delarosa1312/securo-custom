@@ -39,13 +39,13 @@ test('#38 Budgets page and MCP spending net of refunds', async ({ page }) => {
   }
   const dining = categories.find((c) => c.name === DINING)!.id
 
-  // 1. REST: the comparison projects 70.00 (100.00 less the 30.00 refund); the donut keeps the gross 100.00.
+  // 1. REST: the comparison projects 70.00 (100.00 less the 30.00 refund); and so does the donut (upstream nets refunds since v0.28.0, D-053).
   const comparison = await rest<Comparison[]>(token, 'GET', `/api/budgets/comparison?month=${month}`)
   saveEvidence('f038-comparison.rest.json', comparison)
   const row = comparison.find((c) => c.category_id === dining)!
   expect([cents(row.budget_amount!), cents(row.actual_amount), cents(row.projected_amount)]).toEqual([20000, 7000, 7000])
   const donut = await rest<Slice[]>(token, 'GET', `/api/dashboard/spending-by-category?month=${month}`)
-  expect(cents(donut.find((s) => s.category_id === dining)!.projected_total)).toBe(10000)
+  expect(cents(donut.find((s) => s.category_id === dining)!.projected_total)).toBe(7000)
 
   // 2. MCP: the same figures, percentage used 35, remaining 130.00 (the budget less the projection).
   const mcp = await mcpClient(token)
@@ -55,7 +55,7 @@ test('#38 Budgets page and MCP spending net of refunds', async ({ page }) => {
   expect([item.budget_amount, item.actual_amount, item.projected_amount, item.percentage_used, item.remaining])
     .toEqual([200, 70, 70, 35, 130])
 
-  // 3. Screen: the Budgets page, every account, shows 70.00 spent for the category, not the donut's 100.00.
+  // 3. Screen: the Budgets page, every account, shows 70.00 spent for the category, not the gross 100.00.
   await loginInBrowser(page)
   // /budgets also loads six earlier months for its history bars: wait for this month's.
   const loaded = page.waitForResponse((r) => r.url().includes(`/api/budgets/comparison?month=${month}`) && r.ok())
