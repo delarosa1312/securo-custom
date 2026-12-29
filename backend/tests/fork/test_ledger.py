@@ -288,7 +288,7 @@ async def test_transfer_against_the_selection(session, test_user, test_workspace
 async def test_refund_nets_the_category_expense(session, test_user, test_workspace, today):
     checking = await _opened(session, test_user, test_workspace, "Synthetic Checking", "1000")
     food = await data.category(session, test_user, test_workspace, "Synthetic Restaurants")
-    salary = await data.category(session, test_user, test_workspace, "Synthetic Salary")
+    salary = await data.category(session, test_user, test_workspace, "Synthetic Salary", is_income=True)
     await data.txn(session, test_user, test_workspace, checking, "100", date(2026, 11, 4), cat=food)
     await data.txn(session, test_user, test_workspace, checking, "30", date(2026, 11, 6), "credit", cat=food)
     await data.txn(session, test_user, test_workspace, checking, "900", date(2026, 11, 5), "credit", cat=salary)

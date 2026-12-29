@@ -35,7 +35,7 @@ class Scenario:
     async def build(self, session, user, ws):
         self.checking = await data.account(session, user, ws, "Synthetic Checking")
         self.savings = await data.account(session, user, ws, "Synthetic Savings", acct_type="savings")
-        self.salary_cat = await data.category(session, user, ws, "Synthetic Salary")
+        self.salary_cat = await data.category(session, user, ws, "Synthetic Salary", is_income=True)
         self.home_cat = await data.category(session, user, ws, "Synthetic Household")
         await data.txn(session, user, ws, self.checking, "1000", date(2026, 9, 1), "credit", source="opening_balance")
         self.salary = await data.txn(

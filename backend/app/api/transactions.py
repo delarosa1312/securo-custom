@@ -8,30 +8,32 @@ from typing import List, Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.app_clock import app_today
 from app.core.currency import UnsupportedCurrency, normalize_currency_code
 from app.core.database import get_async_session
-from app.core.money import MoneyOutOfRange
+from app.core.module_gate import require_module_write
+from app.core.money import MoneyOutOfRange, as_stored_amount
 from app.core.workspace_context import (
     WorkspaceContext,
     current_workspace,
     current_writable_workspace,
 )
-from app.models.account import Account
+from app.models.account import Account, account_shown_name
 from app.models.transaction import Transaction
 from app.schemas.transaction import BulkAddToGroupRequest, BulkCategorizeRequest, DescriptionSuggestion, BulkFlagRequest, BulkTagsRequest, CreateCounterpartRequest, FlaggedSummary, InstallmentSeriesCreate, LinkTransferRequest, TransactionBulkDeleteRequest, TransactionCreate, TransactionRead, TransactionTransferCounterpart, TransactionUpdate, TransferCreate, TransferRead
 from app.schemas.transaction_calendar import TransactionCalendarResponse
 from app.services import transaction_service
-from app.services.transaction_service import FlagDue
+from app.services.transaction_service import FlagDue, ReimbursementFilter
 from app.services.category_line_service import csv_export_parts
 from app.services.csv_safety import csv_safe as _csv_safe
 from app.services.admin_service import get_credit_card_accounting_mode
 from app.services.transaction_calendar_service import get_transaction_calendar
 from app.services._query_filters import reporting_date_value
 from app.services.viewer_currency import viewer_currency
+from app.services.module_service import ModuleId
 from app.fork import installment_series as fork_installment_series  # fork #26
 
 router = APIRouter(prefix="/api/transactions", tags=["transactions"])
@@ -102,7 +104,7 @@ async def _attach_transfer_counterparts(
             Transaction.account_id,
             # The name the rest of the UI shows: the user's override, or
             # the provider's name when there is none.
-            func.coalesce(Account.display_name, Account.name),
+            account_shown_name(),
         )
         .join(Account, Account.id == Transaction.account_id)
         .where(
@@ -153,10 +155,12 @@ async def _in_viewer_currency(
     Only the response objects change; the stored stamp stays the owner's.
     """
     viewer = await viewer_currency(session, primary_currency)
-    if not viewer.foreign_owners:
+    if not viewer.has_foreign_owners:
         return items
+    await viewer.load_stamps(session, (item.user_id for item in items))
     for item in items:
-        if viewer.stamp_currency(item.user_id) == viewer.currency:
+        stamp = await viewer.stamp_currency(session, item.user_id)
+        if stamp == viewer.currency:
             continue
         own_amount = (
             normalize_currency_code(item.currency) == viewer.currency
@@ -167,17 +171,40 @@ async def _in_viewer_currency(
             # a legacy 1:1 stamp scales it and rewrites `fx_rate_used`, which
             # would hide the warning. A row read as its own amount needs no
             # rate, so it carries no warning.
-            _tag_fx_fallback(item, viewer.stamp_currency(item.user_id))
+            _tag_fx_fallback(item, stamp)
         ratio = await viewer.ratio(session, item.user_id, item.date)
         converted = await viewer.convert(
             session, item.user_id, item.amount_primary, item.date,
             currency=item.currency, amount=item.amount,
         )
+        if item.reimbursed_part_primary is not None and item.amount_primary:
+            # At the rate the row itself is read at.
+            item.reimbursed_part_primary = (
+                as_stored_amount(
+                    item.reimbursed_part_primary
+                    * abs(converted / Decimal(str(item.amount_primary)))
+                )
+                if converted is not None
+                else None
+            )
+        if (
+            item.matched_amount_primary is not None
+            and item.amount_primary
+            and converted is not None
+            and not own_amount
+        ):
+            # At the rate the row itself is read at too, so an excess lands
+            # on the card's cents: USD 1.01 read as BRL 4.55 at 4.5.
+            item.matched_amount_primary = as_stored_amount(
+                Decimal(str(item.matched_amount_primary))
+                * abs(converted / Decimal(str(item.amount_primary)))
+            )
+        else:
+            item.matched_amount_primary = await viewer.convert(
+                session, item.user_id, item.matched_amount_primary, item.date,
+                currency=item.currency, amount=item.matched_amount,
+            )
         item.amount_primary = float(converted) if converted is not None else None
-        item.matched_amount_primary = await viewer.convert(
-            session, item.user_id, item.matched_amount_primary, item.date,
-            currency=item.currency, amount=item.matched_amount,
-        )
         if item.amount_primary is not None and item.amount:
             item.fx_rate_used = float(
                 abs(Decimal(str(item.amount_primary)) / Decimal(str(item.amount)))
@@ -198,9 +225,10 @@ async def _read_all_in_viewer_currency(
     # The warning is judged on each row as it was stored, in its owner's
     # currency: a converted row's rate is rewritten, and a 1.0 it lands on
     # by chance is not the legacy fallback.
+    await viewer.load_stamps(session, (item.user_id for item in items))
     converted = {
         item.id for item in items
-        if viewer.stamp_currency(item.user_id) != viewer.currency
+        if await viewer.stamp_currency(session, item.user_id) != viewer.currency
     }
     for item in items:
         if item.id not in converted:
@@ -274,20 +302,25 @@ async def list_transactions(
     q: Optional[str] = Query(None),
     uncategorized: bool = Query(False),
     shared_as_uncategorized: bool = Query(False, description="With `uncategorized`, also list the viewer's shares of expenses from other workspaces, as the reports count them"),
-    type: Optional[str] = Query(None),
+    type: Optional[str] = Query(None, description="credit|debit, `transfer` for the transfer family, or `income`/`expense` for the total a row counts in: a credit filed in a spending category lists with the expenses (#1177)"),
     status: Optional[str] = Query(None, description="Filter by transaction status (posted|pending)"),
     page: int = Query(1, ge=1),
     limit: int = Query(50, ge=1, le=500),
-    include_opening_balance: bool = Query(False),
+    include_opening_balance: bool = Query(
+        False,
+        description="Include synthetic opening_balance rows in items and `total`; excluded by default so counts and lists omit account-seeding rows unless true",
+    ),
     include_running_balance: bool = Query(False, description="Fill running_balance per row (issue #1202): one account, `from` set, include_opening_balance, default order, and no filter beyond a credit card's statement window (`bill_id`/`unbilled_only`); null otherwise"),
     exclude_transfers: bool = Query(False),
     user_pnl_only: bool = Query(False, description="Return only rows that count toward dashboard/user income/expense totals"),
     workspace_only: bool = Query(False, description="Only rows of this workspace: drop the viewer's shares of group expenses that live in another workspace (queue views, #469)"),
+    open_accounts_only: bool = Query(False, description="Drop rows of closed accounts, as the dashboard's categorize counter does (#2172)"),
     exclude_ignored: bool = Query(False, description="Drop rows the user marked ignored, or whose category is ignored"),
     flagged: bool = Query(False, description="Return only rows the user flagged"),
     unpaid_only: bool = Query(False, description="Return only rows not yet marked as paid (issue #15)"),
     flag_due: Optional[FlagDue] = Query(None, description="Flagged rows past their reminder date (overdue) or due within a week (soon)"),
     unread_only: bool = Query(False, description="Only rows nobody has reviewed yet (issue #636)"),
+    reimbursement: Optional[ReimbursementFilter] = Query(None, description="Rows by their place in a reimbursement link: `linked` (either side), `anchor` (has reimbursements linked to it), `counterpart` (is a reimbursement of another row) or `unlinked`"),
     tags: Optional[List[str]] = Query(None),
     min_amount: Optional[float] = Query(None, ge=0, description="Filter to transactions with absolute amount >= this value (primary currency)."),
     max_amount: Optional[float] = Query(None, ge=0, description="Filter to transactions with absolute amount <= this value (primary currency)."),
@@ -313,6 +346,7 @@ async def list_transactions(
         flag_due=flag_due,
         unpaid_only=unpaid_only,
         unread_only=unread_only,
+        reimbursement=reimbursement,
         status=status,
         accounting_mode=accounting_mode,
         tags=tags,
@@ -328,6 +362,7 @@ async def list_transactions(
         include_running_balance=include_running_balance,
         primary_currency=ctx.user.primary_currency,
         workspace_only=workspace_only,
+        open_accounts_only=open_accounts_only,
         transaction_ids=await fork_installment_series.parcel_ids(session, ctx.workspace.id, installments_of),  # fork #26
     )
     primary_currency = ctx.user.primary_currency
@@ -413,6 +448,7 @@ async def export_transactions(
     unpaid_only: bool = Query(False, description="Export only rows not yet marked as paid (issue #15)"),
     flag_due: Optional[FlagDue] = Query(None, description="Flagged rows past their reminder date (overdue) or due within a week (soon)"),
     unread_only: bool = Query(False, description="Export only rows nobody has reviewed yet (issue #636)"),
+    reimbursement: Optional[ReimbursementFilter] = Query(None, description="Rows by their place in a reimbursement link: `linked` (either side), `anchor` (has reimbursements linked to it), `counterpart` (is a reimbursement of another row) or `unlinked`"),
     tags: Optional[List[str]] = Query(None),
     transaction_ids: Optional[List[uuid.UUID]] = Query(None, description="If set, exports exactly these rows (scoped to the workspace); other filters are ignored."),
     ctx: WorkspaceContext = Depends(current_workspace),
@@ -442,6 +478,7 @@ async def export_transactions(
             flag_due=flag_due,
             unpaid_only=unpaid_only,
             unread_only=unread_only,
+            reimbursement=reimbursement,
             tags=tags,
         )
 
@@ -462,7 +499,7 @@ async def export_transactions(
                 tx.type,
                 tx.currency,
                 _csv_safe(category.name if category else ""),
-                _csv_safe(tx.account.name if tx.account else ""),
+                _csv_safe(tx.account.shown_name if tx.account else ""),
                 _csv_safe(tx.payee),
                 _csv_safe(getattr(tx, "payee_name", "")),
                 _csv_safe(tx.notes),
@@ -544,7 +581,9 @@ async def bulk_remove_tags(
 @router.patch("/bulk-add-to-group")
 async def bulk_add_to_group(
     data: BulkAddToGroupRequest,
-    ctx: WorkspaceContext = Depends(current_writable_workspace),
+    # It writes split rows into a group, so it is part of split_groups even
+    # though it sits on the transactions router.
+    ctx: WorkspaceContext = Depends(require_module_write(ModuleId.SPLIT_GROUPS)),
     session: AsyncSession = Depends(get_async_session),
 ):
     try:

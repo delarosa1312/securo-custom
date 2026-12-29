@@ -161,7 +161,7 @@ describe('Row menu', () => {
     const { user } = renderWithProviders(<RowMenu rt={current} canWrite onAction={() => {}} />)
     await user.click(screen.getByTestId('recurring-row-menu'))
     const items = await screen.findAllByRole('menuitem')
-    expect(items.map((item) => item.textContent)).toEqual(['Edit', 'Occurrences', 'Pause', 'End series...', 'Delete'])
+    expect(items.map((item) => item.textContent)).toEqual(['Edit', 'Duplicate', 'Occurrences', 'Pause', 'End series...', 'Delete'])
     expect(screen.queryByTestId('recurring-menu-priceHistory')).not.toBeInTheDocument()
   })
 })

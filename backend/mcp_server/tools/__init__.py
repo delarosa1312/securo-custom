@@ -11,12 +11,14 @@ from mcp_server.tools import (  # noqa: F401
     search,
     aggregate,
     proposals,
+    asset_proposals,
     knowledge,
     lifecycle,
     groups,
     forecast,
     rules,
     transfers,
+    routines,
     fork_accounts,  # fork F-001
     fork_recurring_transfers,  # fork F-004
     fork_recurring_lifecycle,  # fork F-005

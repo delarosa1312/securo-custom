@@ -282,7 +282,7 @@ async def calendar_row_moves(session, workspace_id, today, grid_start, grid_end,
     """
     from datetime import timedelta
 
-    from app.services.dashboard_service import _get_forecast_transactions
+    from app.services.dashboard_service import _get_forecast_transactions, _is_held_installment
 
     tomorrow = today + timedelta(days=1)
     seed = 0.0
@@ -305,6 +305,8 @@ async def calendar_row_moves(session, workspace_id, today, grid_start, grid_end,
     for tx in await _get_forecast_transactions(session, workspace_id, grid_start, grid_end, account_ids):
         if tx.id in skip or tx.is_ignored or (tx.category and tx.category.is_ignored):
             continue
+        if _is_held_installment(tx):
+            continue  # in the seed or the purchase effects since its purchase (#2280)
         moves[tx.date] = moves.get(tx.date, 0.0) + await signed_delta(tx)
     return seed, moves
 
@@ -339,7 +341,7 @@ async def projected_seed(
     from datetime import timedelta
 
     from app.core.app_clock import app_today
-    from app.services.dashboard_service import _balance_at, _get_forecast_transactions
+    from app.services.dashboard_service import _balance_at, _get_forecast_transactions, _is_held_installment
     from app.services.transaction_calendar_service import (
         _project_recurring_items,
         _signed_balance_delta_primary,
@@ -364,6 +366,8 @@ async def projected_seed(
         ):
             if tx.is_ignored or (tx.category and tx.category.is_ignored):
                 continue
+            if _is_held_installment(tx):
+                continue  # today's provider balance already holds it (#2280)
             balance += await signed(tx)
     # Real forecast rows move a balance on their own date (overdue pending rows from tomorrow).
     row_seed, row_moves = await calendar_row_moves(session, workspace_id, today, start, end, account_ids, signed)

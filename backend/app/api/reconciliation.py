@@ -64,6 +64,7 @@ from app.services import (
     reconciliation_portability as portability,
     reconciliation_rule_service as rules,
     reconciliation_suggestion_service as suggestions,
+    reimbursement_service,
 )
 from app.services.module_service import resolve_modules
 
@@ -559,6 +560,13 @@ async def _settle(
                 "suggestion_stale",
                 "These transactions changed since we asked. Check them again.",
             )
+        for leg in legs:
+            if await reimbursement_service.is_linked(session, leg.id):
+                # Linked as a reimbursement since we asked.
+                raise invoice_service.InvoiceError(
+                    "suggestion_stale",
+                    "These transactions changed since we asked. Check them again.",
+                )
         pair_id = uuid.uuid4()
         for leg in legs:
             leg.transfer_pair_id = pair_id
@@ -667,7 +675,7 @@ async def _name_of(session: AsyncSession, row) -> Optional[str]:
         if leg is None:
             return None
         account = await session.get(Account, leg.account_id)
-        return account.name if account else leg.description
+        return account.shown_name if account else leg.description
     if row.expectation_kind == "invoice":
         invoice = await session.get(Invoice, row.expectation_id)
         return await invoice_service.display_number(session, invoice) if invoice else None

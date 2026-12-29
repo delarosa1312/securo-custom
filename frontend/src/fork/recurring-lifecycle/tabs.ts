@@ -51,7 +51,8 @@ const cancelled = (rt: LifecycleRecurring) => Boolean(rt.end_date && rt.end_date
 
 /** What a row shows of the part that runs (#70); identity, dates and the series' description stay the current part's. */
 const SHOWN_VALUES = [
-  'amount', 'amount_primary', 'fx_rate_used', 'currency', 'type', 'frequency', 'day_of_month', 'weekend_adjustment',
+  'amount', 'amount_primary', 'fx_rate_used', 'currency', 'type', 'frequency', 'day_of_month', 'business_day',
+  'count_saturdays', 'holiday_calendar', 'weekend_adjustment',
   'account_id', 'destination_account_id', 'destination_amount', 'category_id', 'category_lines', 'has_category_lines',
 ] as const
 
@@ -68,8 +69,9 @@ export function seriesView(rt: LifecycleRecurring, all: LifecycleRecurring[]): L
   if (cancelled(rt)) {
     const last = [...parts].reverse().find((part) => !cancelled(part)) ?? rt
     const values = Object.fromEntries(SHOWN_VALUES.filter((key) => key in last).map((key) => [key, (last as unknown as Record<string, unknown>)[key]]))
-    view = { ...rt, ...values, next_occurrence: last.next_occurrence } as LifecycleRecurring
+    view = { ...rt, ...values, next_occurrence: last.next_occurrence, next_due_date: last.next_due_date } as LifecycleRecurring
   }
   if (running.length === 0) return view
-  return { ...view, is_active: true, next_occurrence: running.map((part) => part.next_occurrence).sort()[0] }
+  const next = running.reduce((first, part) => (part.next_occurrence < first.next_occurrence ? part : first))
+  return { ...view, is_active: true, next_occurrence: next.next_occurrence, next_due_date: next.next_due_date }
 }

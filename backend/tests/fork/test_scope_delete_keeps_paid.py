@@ -134,9 +134,9 @@ async def test_the_screen_and_mcp_take_the_same_parcels(client, auth_headers, se
     assert [row["id"] for row in screen["deleted"]] == [row["id"] for row in mcp["deleted"]] == ids([rows[2], rows[4]])
 
 
-async def test_a_bank_synced_series_is_left_to_the_bank(session, test_user, test_workspace):
-    """No series id (matched by account, purchase date and count), so no scope dialog on screen; over REST its
-    parcels count as settled (upstream marks a synced row paid on arrival), so a scope deletes none of them."""
+async def test_a_bank_synced_parcel_is_deleted_on_its_own(session, test_user, test_workspace):
+    """No series id, so no scope dialog on screen; over REST a scope takes that row only, as upstream does since
+    v0.28.0 (two equal purchases on one day look the same)."""
     acc = await card(session, test_user, test_workspace, name="Synthetic Bank Card")
     start = app_today() - timedelta(days=45)
     rows = [
@@ -151,12 +151,10 @@ async def test_a_bank_synced_series_is_left_to_the_bank(session, test_user, test
     ]
     session.add_all(rows)
     await session.commit()
-    before = await snapshot(session, test_workspace)
-    session.expunge_all()  # as a new request reads them: is_paid comes from the insert's default
-    with pytest.raises(ValueError, match="No installment still to come"):
-        await delete_transaction(session, rows[0].id, test_workspace.id, apply_to="future")
-    await session.rollback()
-    assert await snapshot(session, test_workspace) == before
+    session.expunge_all()
+    assert await delete_transaction(session, rows[0].id, test_workspace.id, apply_to="future") is True
+    left = (await session.scalars(select(Transaction.id).where(Transaction.account_id == acc.id))).all()
+    assert set(left) == {row.id for row in rows[1:]}
 
 
 def _row(acc, user, ws, description, **fields) -> Transaction:
@@ -226,7 +224,7 @@ async def test_a_row_outside_a_series_is_previewed_as_deleted_on_its_own(
 async def test_a_series_without_a_series_id_is_previewed_as_deleted(
     client, auth_headers, session, test_user, test_workspace
 ):
-    """An older series is matched by account, purchase date and count; the preview names the rows the delete takes."""
+    """An older series has no identity: a scope takes the row alone, and the preview says so."""
     acc = await card(session, test_user, test_workspace)
     start = app_today() - timedelta(days=45)
     rows = [
@@ -238,8 +236,8 @@ async def test_a_series_without_a_series_id_is_previewed_as_deleted(
     before = await _all_ids(session, test_workspace)
 
     body = await _scope_preview(client, auth_headers, rows[1].id)
-    assert [row["parcel"] for row in body["deleted"]] == ["3/4", "4/4"]
-    assert [(row["parcel"], row["status"]) for row in body["kept"]] == [("2/4", "posted")]
+    assert [row["parcel"] for row in body["deleted"]] == ["2/4"]
+    assert body["kept"] == []
     response = await client.delete(f"/api/transactions/{rows[1].id}", headers=auth_headers, params={"apply_to": "future"})
     assert response.status_code == 204, response.text
     assert before - await _all_ids(session, test_workspace) == {row["id"] for row in body["deleted"]}

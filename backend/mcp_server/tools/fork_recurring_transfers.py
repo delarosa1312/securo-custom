@@ -28,7 +28,9 @@ from mcp_server.tools.fork_end_date import CLEAR_END_DATE_FIELD, refuse_end_date
 from mcp_server.tools.fork_recurring_fields import AUTO_GENERATE_FIELD, INTERVAL_FIELD, catch_up_preview, interval_refusal
 from mcp_server.tools.proposals import _APPLY_FIELD, _PROPOSAL_PREFACE, _can_apply
 
-_FREQUENCY = {"type": "string", "enum": ["weekly", "biweekly", "monthly", "quarterly", "semiannual", "yearly"]}
+_FREQUENCY = {"type": "string", "enum": [
+        "weekly", "biweekly", "fourweekly", "monthly", "quarterly", "semiannual", "yearly", "biennial", "triennial",
+    ]}
 _WEEKEND = {"type": "string", "enum": ["none", "previous_friday", "next_monday"]}
 
 

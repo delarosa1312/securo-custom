@@ -7,6 +7,8 @@ import logging
 import re
 import uuid
 import zipfile
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
@@ -36,6 +38,7 @@ from app.models.category import Category
 from app.models.category_group import CategoryGroup
 from app.models.collection import Collection, collection_accounts, collection_asset_groups
 from app.models.credit_card_bill import CreditCardBill
+from app.models.custom_benchmark import CustomBenchmark, CustomBenchmarkComponent
 from app.models.goal import Goal
 from app.models.group import Group, GroupMember
 from app.models.group_settlement import GroupSettlement
@@ -51,6 +54,7 @@ from app.models.invoice import (
 from app.models.invoice_attachment import InvoiceAttachment
 from app.models.invoice_schedule import InvoiceSchedule, InvoiceScheduleTerm
 from app.models.mortgage_payment_allocation import MortgagePaymentAllocation
+from app.models.reimbursement_allocation import ReimbursementAllocation
 from app.models.payee import Payee, PayeeMapping, PayeeTaxId
 from app.models.product import Product, ProductPrice
 from app.models.reconciliation import (
@@ -73,6 +77,11 @@ from app.models.workspace import Workspace, WorkspaceMember, WorkspaceTaxId
 from app.providers import get_storage_provider
 from app.services import invoice_logo_service, rule_service, workspace_service
 from app.services.attachment_service import sanitize_filename
+from app.services.category_defaults import (
+    CATEGORY_TO_GROUP,
+    DEFAULT_CATEGORIES,
+    DEFAULT_GROUPS,
+)
 from app.services.group_service import _visible_predicate
 from app.schemas.backup import (
     BackupConfig,
@@ -159,9 +168,9 @@ RESTORE_ORDER: list[str] = [
     "budgets",
     "forecast_settings",  # fork F-003: estimate settings and exclusions
     "forecast_category_exclusions",  # fork F-003: estimate settings and exclusions
+    "import_logs",
     "recurring_transactions",
     "recurring_transaction_category_lines",
-    "import_logs",
     "credit_card_bills",
     "groups",
     "group_members",
@@ -179,6 +188,7 @@ RESTORE_ORDER: list[str] = [
     "suppressed_detected_patterns",  # fork #121: patterns the user stopped projecting
     "transaction_category_lines",
     "mortgage_payment_allocations",
+    "reimbursement_allocations",
     "transaction_splits",
     "group_settlements",
     "transaction_attachments",
@@ -190,6 +200,8 @@ RESTORE_ORDER: list[str] = [
     "invoice_attachments",
     "reconciliation_suggestions",
     "reconciliation_events",
+    "custom_benchmarks",
+    "custom_benchmark_components",
     "goals",
 ]
 
@@ -239,6 +251,9 @@ MODEL_SPECS: dict[str, EntitySpec] = {
     "mortgage_payment_allocations": EntitySpec(
         "mortgage_payment_allocations", MortgagePaymentAllocation
     ),
+    "reimbursement_allocations": EntitySpec(
+        "reimbursement_allocations", ReimbursementAllocation
+    ),
     "transaction_splits": EntitySpec("transaction_splits", TransactionSplit),
     "group_settlements": EntitySpec("group_settlements", GroupSettlement),
     "transaction_attachments": EntitySpec("transaction_attachments", TransactionAttachment),
@@ -252,6 +267,10 @@ MODEL_SPECS: dict[str, EntitySpec] = {
         "reconciliation_suggestions", ReconciliationSuggestion
     ),
     "reconciliation_events": EntitySpec("reconciliation_events", ReconciliationEvent),
+    "custom_benchmarks": EntitySpec("custom_benchmarks", CustomBenchmark),
+    "custom_benchmark_components": EntitySpec(
+        "custom_benchmark_components", CustomBenchmarkComponent
+    ),
     "goals": EntitySpec("goals", Goal),
 }
 
@@ -309,6 +328,8 @@ CONFIG_NAMES = [
     "invoice_settings",
     "invoice_schedules",
     "invoice_schedule_terms",
+    "custom_benchmarks",
+    "custom_benchmark_components",
     "goals",
 ]
 DATA_NAMES = [
@@ -349,6 +370,7 @@ DATA_NAMES = [
     "forecast_category_exclusions",  # fork F-003: estimate settings and exclusions
     "transaction_category_lines",
     "mortgage_payment_allocations",
+    "reimbursement_allocations",
     "transaction_splits",
     "group_settlements",
     "transaction_attachments",
@@ -360,6 +382,8 @@ DATA_NAMES = [
     "invoice_attachments",
     "reconciliation_suggestions",
     "reconciliation_events",
+    "custom_benchmarks",
+    "custom_benchmark_components",
     "goals",
 ]
 BOTH_NAMES = list(dict.fromkeys([*DATA_NAMES, *CONFIG_NAMES]))
@@ -372,16 +396,28 @@ EXCLUDED_WORKSPACE_TABLES: dict[str, str] = {
     "access_tokens": "API access secrets",
     "agents": "AI agent setup of the optional agents module, tied to its provider",
     "agent_conversations": "chat history with AI agents",
+    "account_connection_links": "bank-connection feed links; bank connections are not backed up",
     "bank_connections": "provider secrets and bank sessions",
+    "workspace_provider_credentials": "provider secrets an instance admin sets for the workspace",
     "document_extractions": "what a model read from an uploaded document; the transactions it became are backed up",
     "workspace_document_ai_settings": "which agents LLM connection reads documents; connections are not backed up either",
+    "workspace_voice_input_settings": "which agents LLM connection transcribes voice input; connections are not backed up either",
+    "category_fallback_settings": "which agent categorizes what the rules miss; agents are not backed up either",
+    "category_suggestions": "what an agent answered for an uncategorized row; the categories it set are on the transactions",
     "plugin_connections": "plugin secrets",
+    "agent_routines": "routines of the optional agents module, tied to its agents",
+    "agent_routine_runs": "what routines of the optional agents module ran and reported",
+    "agent_memories": "what agents of the optional agents module remember, tied to its agents",
+    "agent_mcp_servers": "MCP servers of the optional agents module, with their keys; plugins bring theirs back",
     "workspace_members": "membership is managed per instance",
+    "workspace_invitations": "membership is managed per instance; links expire within days",
     "workspace_plugins": "install state tied to the plugin runtime",
     "ui_layouts": "per-user screen layout",
     "notifications": "derived from the workspace's state; recreated by the next evaluation",
     "notification_preferences": "per-user preference",
     "notification_deliveries": "messages already sent, or about to be, about this instance's state",
+    "recurring_detection_states": "when the recurring detection last ran; the next run starts it again",
+    "recurring_dismissals": "detected recurring patterns a person deleted; at worst one is detected again and deleted once more",
 }
 
 
@@ -724,6 +760,37 @@ async def _fetch_entity_rows(
     return [_serialize_model(row) for row in result.scalars().all()]
 
 
+_TABLES_WITH_LOGOS = frozenset({"invoice_settings", "invoices"})
+
+
+@asynccontextmanager
+async def _one_snapshot(session: AsyncSession) -> AsyncGenerator[None]:
+    """Read every table inside the block from the same moment of the database.
+
+    A backup reads one table at a time. In the default isolation (read
+    committed) each read sees what was committed when it ran, so a transaction
+    saved between two reads could be left out while a row that points at it (a
+    reimbursement, a split, an invoice payment) is kept, and the archive would
+    not restore (#2578). A repeatable read transaction sees one snapshot for
+    all its reads; read only, it takes no locks and blocks no one's edits.
+
+    The isolation can only be chosen before a transaction begins, so the
+    caller's transaction is committed first, and the snapshot is closed when
+    the block ends; a failure inside leaves the rollback to the caller, as any
+    other failed read does. SQLite (the test database) is left as it is.
+    """
+    if session.get_bind().dialect.name != "postgresql":
+        yield
+        return
+    if session.in_transaction():
+        await session.commit()
+    await session.connection(
+        execution_options={"isolation_level": "REPEATABLE READ", "postgresql_readonly": True}
+    )
+    yield
+    await session.commit()
+
+
 async def build_backup_zip(
     session: AsyncSession,
     workspace: Workspace,
@@ -731,6 +798,11 @@ async def build_backup_zip(
     content: BackupContent = BackupContent.both,
     password: str | None = None,
 ) -> bytes:
+    """The workspace's selected content as a restorable ZIP.
+
+    On PostgreSQL every table is read from one snapshot, which commits the
+    caller's open transaction first (see `_one_snapshot`).
+    """
     _ensure_backup_coverage()
     names = entity_names_for_content(content)
     buf = io.BytesIO()
@@ -750,8 +822,20 @@ async def build_backup_zip(
         archive = zipfile.ZipFile(buf, "w", _COMPRESSION)
 
     with archive as zf:
-        for name in names:
-            rows = await _fetch_entity_rows(session, name, workspace.id)
+        # Tables whose rows point at stored files wait for the snapshot to close,
+        # so downloading the files does not hold it open; the rest are written
+        # as they are read, so only one of them is in memory at a time.
+        with_files: dict[str, list[dict[str, Any]]] = {}
+        async with _one_snapshot(session):
+            for name in names:
+                rows = await _fetch_entity_rows(session, name, workspace.id)
+                if name in ATTACHMENT_ENTITY_NAMES or name in _TABLES_WITH_LOGOS:
+                    with_files[name] = rows
+                    continue
+                entity_counts[name] = len(rows)
+                zf.writestr(f"{name}.json", json.dumps(rows, indent=2, ensure_ascii=False))
+
+        for name, rows in with_files.items():
             if name in ATTACHMENT_ENTITY_NAMES:
                 rows_with_files = []
                 for row in rows:
@@ -778,7 +862,7 @@ async def build_backup_zip(
                     rows_with_files.append(row)
                 rows = rows_with_files
 
-            if name in {"invoice_settings", "invoices"}:
+            if name in _TABLES_WITH_LOGOS:
                 for row in rows:
                     for logo_id in _invoice_logo_ids(name, row):
                         if logo_id in archived_logo_ids:
@@ -1322,6 +1406,73 @@ def _rewrite_polymorphic_reference(
     return id_maps.opaque_references.setdefault(opaque_key, str(uuid.uuid4()))
 
 
+def _mostly_credit_categories(
+    transactions: list[dict[str, Any]], lines: list[dict[str, Any]]
+) -> set[str]:
+    """The archive's categories that migrations 169 and 170 mark as income:
+    those whose transactions are all credits, and those whose credits add up
+    to more than their debits. A split row counts through its lines. The sums
+    read what the totals count, in the primary currency, as migration 170."""
+    seen: dict[str, set[str]] = {"credit": set(), "debit": set()}
+    net: dict[str, Decimal] = {}
+
+    def decimal(value: Any) -> Optional[Decimal]:
+        return None if value is None else Decimal(str(value))
+
+    def counted(row: dict[str, Any]) -> bool:
+        return not (
+            row.get("transfer_pair_id")
+            or row.get("is_ignored")
+            or row.get("exclude_from_pnl")
+            or (row.get("source") == "settlement" and row.get("type") == "debit")
+        )
+
+    def count(category_id: Any, row: dict[str, Any], amount: Optional[Decimal]) -> None:
+        category = str(category_id)
+        seen.setdefault(str(row.get("type")), set()).add(category)
+        if not counted(row):
+            return
+        sign = {"credit": 1, "debit": -1}.get(str(row.get("type")), 0)
+        net[category] = net.get(category, Decimal(0)) + sign * abs(amount or Decimal(0))
+
+    def in_primary(row: dict[str, Any], amount: Optional[Decimal]) -> Optional[Decimal]:
+        """`amount`'s part of the row in the primary currency, when it has one."""
+        primary, whole = decimal(row.get("amount_primary")), decimal(row.get("amount"))
+        if primary is None or not whole or amount is None:
+            return amount
+        return amount * primary / whole
+
+    rows = {str(row.get("id")): row for row in transactions}
+    for row in transactions:
+        if row.get("category_id") and not row.get("has_category_lines"):
+            count(row["category_id"], row, in_primary(row, decimal(row.get("amount"))))
+    for line in lines:
+        row = rows.get(str(line.get("transaction_id")), {})
+        count(line.get("category_id"), row, in_primary(row, decimal(line.get("amount"))))
+    return (seen["credit"] - seen["debit"]) | {category for category, total in net.items() if total > 0}
+
+
+async def _legacy_is_income(session: AsyncSession, category: dict[str, Any]) -> bool:
+    """Whether migration 169 would have marked this category as income: the
+    default salary category, or any category in the default income group.
+    `_mostly_credit_categories` answers the rest of its rule."""
+    # The exact names the migration matched, not the looser default matching.
+    salary = {
+        name
+        for key, data in DEFAULT_CATEGORIES.items()
+        if CATEGORY_TO_GROUP[key] == "income"
+        for name in data["names"].values()
+    }
+    if category.get("name") in salary:
+        return True
+    if category.get("group_id") is None:
+        return False
+    group_name = await session.scalar(
+        select(CategoryGroup.name).where(CategoryGroup.id == category["group_id"])
+    )
+    return group_name in set(DEFAULT_GROUPS["income"]["names"].values())
+
+
 def _legacy_account_amount(data: dict[str, Any]) -> tuple[Optional[Decimal], Optional[str]]:
     """The account amount and its source for a row from before ADR 0027.
 
@@ -1340,6 +1491,29 @@ def _legacy_account_amount(data: dict[str, Any]) -> tuple[Optional[Decimal], Opt
     if data.get("source") == "sync":
         return primary, "bank"
     return primary, "user"
+
+
+def _normalize_restored_agorot(model: Any, data: dict[str, Any], converted_assets: set[uuid.UUID]) -> None:
+    """Apply migration 164 to archived ILA holdings and their own child rows."""
+    fields: tuple[str, ...]
+    if model is Asset and data.get("currency") == "ILA":
+        if data.get("id") is not None:
+            converted_assets.add(data["id"])
+        data.update(currency="ILS", legacy_agorot_imports=True, purchase_price_primary=None)
+        fields = ("last_price", "purchase_price", "sell_price", "average_price", "realized_gain")
+        if data.get("growth_type") == "absolute":
+            fields += ("growth_rate",)
+    elif model is AssetValue and data.get("asset_id") in converted_assets:
+        fields = ("amount", "price", "gross_amount")
+    elif model is AssetTransaction and data.get("asset_id") in converted_assets:
+        if data.get("source_currency") is None:
+            data.update(source_currency="ILA", source_price=data.get("price"))
+        fields = ("price", "fee")
+    else:
+        return
+    for field in fields:
+        if data.get(field) is not None:
+            data[field] *= Decimal("0.01")
 
 
 def _prepare_model_data(
@@ -1389,6 +1563,23 @@ def _prepare_model_data(
             rewritten = id_maps.groupings[(table_name, key)][str(value)]
         elif key == "connection_id" and "connection_id" in columns:
             rewritten = None
+        elif key == "import_log_id" and model is RecurringTransaction:
+            # The restored import log, which comes first in RESTORE_ORDER, or
+            # the target workspace's own log when a configuration-only restore
+            # leaves the logs in place, so undoing it still takes back the
+            # detected records only it supports (ADR 0077); none otherwise.
+            rewritten = (
+                _rewrite_workspace_reference(
+                    model,
+                    column,
+                    value,
+                    target_table="import_logs",
+                    id_maps=id_maps,
+                    owned_reference_ids=owned_reference_ids,
+                )
+                if value is not None
+                else None
+            )
         elif key == "share_token":
             rewritten = None
         elif key == "logo_id":
@@ -1450,6 +1641,9 @@ def _prepare_model_data(
         # The archive decides whether status was already read by then, so take it
         # from the row once more, after every column has been visited.
         data["status"] = _deserialize_column(columns["status"], row["status"])
+    if model is AssetTransaction:
+        # Pre-migration backups contain the same six-decimal ledger as the DB.
+        data.setdefault("legacy_quantity_precision", True)
     if model is Transaction and "amount_account" not in row:
         # A backup from before ADR 0027 has no account-currency amount; it is
         # filled the way migration 124 fills it. Same-currency rows never read
@@ -1688,6 +1882,7 @@ async def _clear_workspace_entities(
         "transaction_attachments",
         "group_settlements",
         "transaction_splits",
+        "reimbursement_allocations",
         "mortgage_payment_allocations",
         "transaction_category_lines",
         "recognized_installment_series",  # fork #28: series recognized from imported rows
@@ -1706,6 +1901,8 @@ async def _clear_workspace_entities(
         "import_logs",
         "asset_transactions",
         "asset_values",
+        "custom_benchmark_components",
+        "custom_benchmarks",
         "goals",
         "assets",
         "collections",
@@ -1905,6 +2102,7 @@ async def restore_backup_bytes(
                     + ", ".join(missing_names)
                 )
             remap = mode == BackupRestoreMode.new_workspace
+            current_income_flags: dict[str, bool] = {}
             # Parse every selected entity file before a current-workspace restore
             # starts deleting rows. This also validates that each payload is a list.
             id_map = _build_id_map(zf, names, remap=remap)
@@ -1934,6 +2132,18 @@ async def restore_backup_bytes(
                 workspace_user_ids = {str(target_user_id)}
             else:
                 target_workspace = current_workspace
+                # A backup from before migration 169 with no transactions in it
+                # says nothing of the credits the workspace keeps: the flag its
+                # categories have now does.
+                if "transactions.json" not in zf.namelist():
+                    current_income_flags = {
+                        str(category_id): is_income
+                        for category_id, is_income in await session.execute(
+                            select(Category.id, Category.is_income).where(
+                                Category.workspace_id == target_workspace.id
+                            )
+                        )
+                    }
                 owned_reference_ids, workspace_user_ids = await _current_workspace_reference_scope(
                     session,
                     target_workspace.id,
@@ -1953,6 +2163,7 @@ async def restore_backup_bytes(
                 )
 
             uploaded_logo_ids: set[str] = set()
+            converted_agorot_assets: set[uuid.UUID] = set()
             currency_cache: dict[str, str] = {}
             collapsed_scope_keys: dict[str, set[tuple[Any, ...]]] = {}
             renamed_user_scoped_entities: set[str] = set()
@@ -2157,6 +2368,14 @@ async def restore_backup_bytes(
                             "them, and the copies are restored without them."
                         )
                     rows = [row for row in rows if str(row.get("transaction_id")) not in broken]
+                mostly_credits: set[str] = set()
+                if model is Category and any("is_income" not in row for row in rows):
+                    # Read even when this restore leaves them out: they still say
+                    # what the category's credits are.
+                    mostly_credits = _mostly_credit_categories(*(
+                        _read_json_file(zf, entity)
+                        for entity in ("transactions", "transaction_category_lines")
+                    ))
                 for row in rows:
                     prepared = _prepare_model_data(
                         model,
@@ -2168,6 +2387,8 @@ async def restore_backup_bytes(
                         owned_reference_ids=reference_scope,
                         workspace_user_ids=workspace_user_ids,
                     )
+                    if model in (Asset, AssetValue, AssetTransaction):
+                        _normalize_restored_agorot(model, prepared, converted_agorot_assets)
                     if model is Budget and legacy_budget_currency:
                         # An older archive carries the stale column default
                         # whatever its owner used, and the limit was read as a
@@ -2180,6 +2401,16 @@ async def restore_backup_bytes(
                             prepared.get("user_id"),
                             currency_cache,
                             target_workspace.id,
+                        )
+                    if model is Category and "is_income" not in row:
+                        # A backup from before migration 169: marked the way
+                        # the migration marks the categories it finds.
+                        source_id = str(row.get("id"))
+                        prepared["is_income"] = (
+                            current_income_flags[source_id]
+                            if source_id in current_income_flags
+                            else source_id in mostly_credits
+                            or await _legacy_is_income(session, prepared)
                         )
                     if model is Rule:
                         await rule_service.validate_rule_definition(

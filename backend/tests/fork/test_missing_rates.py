@@ -40,7 +40,7 @@ async def _income(session, user, ws, *, rated: bool):
     """BRL 12,340.00 and EUR 1,800.00 of income; the EUR row is stamped only when a rate was stored."""
     brl = await data.account(session, user, ws, "Synthetic BRL")
     eur = await data.account(session, user, ws, "Synthetic EUR", currency="EUR")
-    salary = await data.category(session, user, ws, "Synthetic Salary")
+    salary = await data.category(session, user, ws, "Synthetic Salary", is_income=True)
     await data.txn(session, user, ws, brl, "12340.00", DAY, "credit", cat=salary, amount_primary="12340.00")
     await data.txn(
         session, user, ws, eur, "1800.00", DAY, "credit", cat=salary, amount_primary=EUR_AT_5 if rated else None,

@@ -327,9 +327,10 @@ that day (`test_ledger.py` checks every day).
 
 - **Opening**: the projected balance at the end of the day before the range (the seed). Confirmed column: posted
   rows dated today or earlier only, through today or the range's end.
-- **Income and Expenses** net each category over the range (a refund credited to an expense category lowers that
-  expense; a category whose net is a credit counts as income). Uncategorized rows count by their sign; a split row
-  counts each part in its category.
+- **Income and Expenses** follow the refund rule (D-053): a credit in a category marked as income, or in none, is
+  income; in any other category it lowers the expenses, below zero when it exceeds them. A debit is always expense.
+  A split row counts each part in its category. With every account selected, a refund linked to its purchase counts
+  in the purchase's period only; what its money moves outside that period shows under Other.
 - **Transfers**: a leg whose other account is also selected is internal (net zero, shown only when not zero);
   otherwise in or out. Rules treated as transfers count as transfers. **Other**: rows kept out of P&L and opening
   balance rows, and split lines in an ignored category (the row moves the balance; the line is no spending).

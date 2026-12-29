@@ -28,6 +28,10 @@ def pin_today(monkeypatch, today: date = TODAY) -> date:
         if name.startswith(("app.", "mcp_server")) and getattr(module, "app_today", None) is original:
             monkeypatch.setattr(module, "app_today", lambda: today)
     monkeypatch.setattr(app_clock, "app_today", lambda: today)
+    today_in = app_clock.today_in
+    for name, module in list(sys.modules.items()):  # the generation reads each workspace's own day
+        if name.startswith(("app.", "mcp_server")) and getattr(module, "today_in", None) is today_in:
+            monkeypatch.setattr(module, "today_in", lambda timezone: today)
     return today
 
 

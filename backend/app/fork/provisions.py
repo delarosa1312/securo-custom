@@ -39,7 +39,7 @@ NEEDS_ONE_EXPENSE_CATEGORY = (
 
 
 # More than one occurrence in a month would each subtract the same month's spending.
-SEVERAL_A_MONTH = ("weekly", "biweekly")
+SEVERAL_A_MONTH = ("weekly", "biweekly", "fourweekly")
 NOT_SEVERAL_A_MONTH = "A provision counts what its month has left, so it cannot repeat weekly or every two weeks."
 
 

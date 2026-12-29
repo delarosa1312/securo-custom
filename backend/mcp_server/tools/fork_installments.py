@@ -21,7 +21,7 @@ from app.core.app_clock import app_today
 from app.core.currency import UnsupportedCurrency
 from app.core.money import MoneyOutOfRange, bounded_money
 from app.fork import installment_lifecycle as lifecycle
-from app.fork import repeat_guard
+from app.fork import installment_series, repeat_guard
 from app.models.account import Account
 from app.models.bank_connection import BankConnection
 from app.models.transaction import Transaction
@@ -255,7 +255,7 @@ async def propose_update_installments(
     tx = await transaction_service.get_transaction(session, tx_id, ws_id) if tx_id else None
     if tx is None:
         return {"error": NOT_FOUND}
-    if not transaction_service._is_installment(tx):
+    if not installment_series.is_parcel(tx):
         return {"error": NOT_A_PARCEL}
     if scope != "this" and tx.installment_series_id is None:
         return {"error": BANK_ONE_AT_A_TIME}
@@ -285,7 +285,7 @@ async def propose_update_installments(
     if not changes:
         return {"error": "no changes provided"}
 
-    series = await transaction_service._get_series_transactions(session, ws_id, tx, "all")
+    series = await installment_series.parcels_of(session, ws_id, tx)
     in_scope = [tx] if scope == "this" else [
         row for row in series if scope == "all" or (row.installment_number or 0) >= (tx.installment_number or 0)
     ]
@@ -362,7 +362,7 @@ async def propose_post_installment(
     tx = await transaction_service.get_transaction(session, tx_id, ws_id) if tx_id else None
     if tx is None:
         return {"error": NOT_FOUND}
-    if not transaction_service._is_installment(tx):
+    if not installment_series.is_parcel(tx):
         return {"error": "this transaction is not part of an installment purchase"}
     if tx.status != "pending":
         return {"error": "this parcel is already posted"}

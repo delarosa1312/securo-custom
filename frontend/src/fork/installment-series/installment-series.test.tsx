@@ -155,7 +155,8 @@ describe('in Brazilian Portuguese', () => {
       const dialog = await screen.findByRole('dialog', { name: 'Synthetic Desk: 5 parcelas' })
       expect(within(dialog).getByText(/Comprado em .* · \$500\.00 no total/)).toBeInTheDocument()
       expect(within(dialog).getByRole('list', { name: 'Parcelas' })).toBeInTheDocument()
-      expect(within(dialog).getByRole('button', { name: 'Fechar' })).toBeInTheDocument()
+      // The dialog's own corner button is translated upstream too.
+      expect(within(dialog).getAllByRole('button', { name: 'Fechar' })).toHaveLength(2)
 
       renderWithProviders(<InstallmentBadge tx={parcel(1)} />)
       expect(screen.getByRole('button', { name: '1/5, ver as 5 parcelas desta compra' })).toBeInTheDocument()

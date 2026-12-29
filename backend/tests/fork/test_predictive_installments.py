@@ -190,7 +190,7 @@ async def test_an_overdue_pending_parcel_is_one_of_the_parcels_left(session, tes
 @pytest.mark.asyncio
 async def test_two_purchases_under_one_name_keep_upstreams_pattern(session, test_user, test_workspace, today):
     # Bank purchases A 10 x 100 (2 to 7 synced) and B 3 x 50 (1 and 2 synced), one store: no single purchase to
-    # cap, so the pattern is upstream's (a blended 87.50 a month), not cut short by B's last parcel.
+    # cap, so the pattern is upstream's (the median, 100.00 a month), not cut short by B's last parcel.
     acct = await _checking(session, test_user, test_workspace, opening="2000")
     await _series(session, test_user, test_workspace, acct, "100",
                   [date(2026, m, 15) for m in range(6, 12)], 10, "Synthetic Twin Store", style="provider", first=2)
@@ -198,7 +198,7 @@ async def test_two_purchases_under_one_name_keep_upstreams_pattern(session, test
                   [date(2026, 10, 15), date(2026, 11, 16)], 3, "Synthetic Twin Store", style="provider", first=1)
     forecast = await _forecast(session, test_workspace)
 
-    assert [e for _, e in _events(forecast, "Twin Store")] == ["-87.50 Synthetic Twin Store"] * 3
+    assert [e for _, e in _events(forecast, "Twin Store")] == ["-100.00 Synthetic Twin Store"] * 3
 
 
 @pytest.mark.asyncio
@@ -214,5 +214,5 @@ async def test_a_bill_sharing_a_name_with_a_finished_purchase_still_counts(sessi
                   "Synthetic Apple", style="provider")
     forecast = await _forecast(session, test_workspace)
 
-    # Upstream's single blended pattern, as before #84: never silenced by the purchase's last parcel.
-    assert [e for _, e in _events(forecast, "Synthetic Apple")] == ["-63.94 Synthetic Apple"] * 3
+    # Upstream's single pattern at the median amount, the bill's own: never silenced by the purchase's last parcel.
+    assert [e for _, e in _events(forecast, "Synthetic Apple")] == ["-39.90 Synthetic Apple"] * 3

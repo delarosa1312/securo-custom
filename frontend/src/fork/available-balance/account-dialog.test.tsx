@@ -4,6 +4,9 @@ import { renderWithProviders, t } from '@/test/utils'
 import type { Account } from '@/types'
 
 vi.mock('@/hooks/use-timezone', () => ({ useEffectiveTimezone: () => 'UTC' }))
+vi.mock('@/hooks/use-display-locale', () => ({
+  useDateLocale: () => 'en-US', useDisplayLocale: () => 'en-US', useDisplayLocaleSettled: () => true,
+}))
 vi.mock('@/contexts/auth-context', () => ({ useAuth: () => ({ user: null }) }))
 vi.mock('@/lib/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/api')>()),

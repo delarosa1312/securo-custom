@@ -71,10 +71,10 @@ class ParcelsLeft:
     ) -> "ParcelsLeft":
         from app.fork import installment_settlement as settlement
 
-        suppressed = await settlement.suppressed_keys(session, workspace_id)
+        suppressed = await settlement.suppressed_patterns(session, workspace_id)
         stopped: dict[tuple[str, str], tuple[str, str]] = {}
         for item in items:
-            if (item.normalized_key.lower(), settlement.direction_of(item.direction)) in suppressed:
+            if settlement.pattern_of(item.normalized_key, item.direction) in suppressed:
                 stopped[(item.normalized_key, item.direction)] = (item.merchant_name, "stopped")
         owner = {tx_id: item for item in items for tx_id in item.sample_transaction_ids}
         if not owner:

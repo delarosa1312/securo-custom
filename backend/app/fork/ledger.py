@@ -20,19 +20,20 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Optional
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.app_clock import app_today
 from app.fork import fx_projection_hooks as fork_fx
 from app.fork import ledger_calc as calc
+from app.fork import linked_refunds
 from app.fork import projection_consistency as fork_projection
 from app.fork import provisions
 from app.fork.missing_rates import code, missing_currencies
 from app.fork import recurring_lifecycle as lifecycle
 from app.fork.recurring_transfers import expand_legs, is_transfer_schedule
-from app.models.account import Account
+from app.models.account import Account, account_shown_name
 from app.models.recurring_transaction import RecurringTransaction
 from app.models.transaction import Transaction
 
@@ -72,7 +73,7 @@ async def _scope(session: AsyncSession, workspace_id: uuid.UUID, account_ids: Op
     """Open accounts of the workspace, and the ids the balance helpers take (None = every account)."""
     accounts = (await session.execute(
         select(Account).where(Account.workspace_id == workspace_id, Account.is_closed.is_(False))
-        .order_by(Account.name)
+        .order_by(account_shown_name())
     )).scalars().all()
     by_id = {a.id: a for a in accounts}
     if account_ids is None:
@@ -99,11 +100,15 @@ def _parts_of_row(tx: Transaction) -> list[calc.Part]:
         return [
             calc.Part(
                 line.category_id, Decimal(str(line.amount)), bool(line.category and line.category.treat_as_transfer),
+                is_income=bool(line.category and line.category.is_income),
                 ignored=bool(line.category and line.category.is_ignored),
             )
             for line in tx.category_lines
         ]
-    return [calc.Part(tx.category_id, Decimal(1), bool(tx.category and tx.category.treat_as_transfer))]
+    return [calc.Part(
+        tx.category_id, Decimal(1), bool(tx.category and tx.category.treat_as_transfer),
+        is_income=bool(tx.category and tx.category.is_income),
+    )]
 
 
 def _parts_of_rule(rec: RecurringTransaction) -> list[calc.Part]:
@@ -111,11 +116,15 @@ def _parts_of_rule(rec: RecurringTransaction) -> list[calc.Part]:
         return [
             calc.Part(
                 line.category_id, Decimal(str(line.amount)), bool(line.category and line.category.treat_as_transfer),
+                is_income=bool(line.category and line.category.is_income),
                 ignored=bool(line.category and line.category.is_ignored),
             )
             for line in rec.category_lines
         ]
-    return [calc.Part(rec.category_id, Decimal(1), bool(rec.category and rec.category.treat_as_transfer))]
+    return [calc.Part(
+        rec.category_id, Decimal(1), bool(rec.category and rec.category.treat_as_transfer),
+        is_income=bool(rec.category and rec.category.is_income),
+    )]
 
 
 async def _real_rows(session, workspace_id, scope_ids, start, end, extra_ids) -> list[Transaction]:
@@ -148,7 +157,7 @@ async def _counterparts(session, workspace_id, rows: list[Transaction]) -> dict[
         return {}
     found = await session.execute(
         select(Transaction.id, Transaction.transfer_pair_id, Transaction.account_id,
-               func.coalesce(Account.display_name, Account.name))
+               account_shown_name())
         .join(Account, Account.id == Transaction.account_id)
         .where(Transaction.workspace_id == workspace_id, Transaction.transfer_pair_id.in_(pair_ids))
     )
@@ -241,8 +250,11 @@ async def _schedules(session, workspace_id, ids: set) -> dict[uuid.UUID, Recurri
 
 
 def _nominal(rec: RecurringTransaction, effective: date) -> date:
-    """The schedule date behind an effective date (the weekend rule moves it at most three days)."""
-    for nominal in lifecycle.nominal_dates(rec, effective - timedelta(days=3), effective + timedelta(days=4)):
+    """The schedule date behind an effective date (its weekend, holiday and business-day rules move it)."""
+    from app.services.recurring_transaction_service import MAX_EFFECTIVE_SHIFT_DAYS
+
+    shift = timedelta(days=MAX_EFFECTIVE_SHIFT_DAYS)
+    for nominal in lifecycle.nominal_dates(rec, effective - shift, effective + shift):
         if lifecycle.effective(rec, nominal) == effective:
             return nominal
     return effective
@@ -373,9 +385,13 @@ async def _virtual_entries(
 
 async def _truth(session, workspace_id, seed, seed_ids, *, start, end, primary) -> tuple[Decimal, dict]:
     """The calendar's day-end projected balance on each day of the range, and the one before it."""
-    from app.services.dashboard_service import _daily_balance_deltas_by_date
+    from app.services.dashboard_service import _daily_balance_deltas_by_date, _installment_purchase_effects_by_date
 
     posted = await _daily_balance_deltas_by_date(
+        session, workspace_id, start, end + timedelta(days=1), primary_currency_hint=primary, account_ids=seed_ids,
+    )
+    # A connected card's installments move the balance on their purchase day, as in the calendar (#2280).
+    purchases = await _installment_purchase_effects_by_date(
         session, workspace_id, start, end + timedelta(days=1), primary_currency_hint=primary, account_ids=seed_ids,
     )
     claims: dict[date, float] = {}
@@ -387,7 +403,7 @@ async def _truth(session, workspace_id, seed, seed_ids, *, start, end, primary) 
     running = seed.balance
     truth: dict[date, Decimal] = {}
     for day in calc.days(start, end):
-        running += (posted.get(day, 0.0) + seed.row_moves.get(day, 0.0)
+        running += (posted.get(day, 0.0) + purchases.get(day, 0.0) + seed.row_moves.get(day, 0.0)
                     + seed.recurring_moves.get(day, 0.0) + claims.get(day, 0.0))
         truth[day] = calc.money(round(past.get(day, running), 2))
     return calc.money(round(past.get(start - timedelta(days=1), seed.balance), 2)), truth
@@ -409,11 +425,17 @@ async def _confirmed(session, workspace_id, seed_ids, *, start, end, today, prim
 
 
 async def _accounts(session, workspace_id, scope: dict, entries, *, start, end, today, primary) -> list[dict]:
-    from app.services.dashboard_service import _balance_at
+    from app.services.dashboard_service import (
+        _balance_at,
+        _installment_purchase_effects_by_date,
+        _is_held_installment,
+    )
 
     moved: dict[uuid.UUID, Decimal] = {}
     for entry in entries:
-        if entry.account_id is not None and entry.kind != "adjustment":
+        # An installment a card's provider balance holds is in the opening, or in its purchase day below (#2280).
+        held = entry.transaction is not None and entry.state != "confirmed" and _is_held_installment(entry.transaction)
+        if entry.account_id is not None and entry.kind != "adjustment" and not held:
             moved[entry.account_id] = moved.get(entry.account_id, ZERO) + entry.effect
     out = []
     for account_id, account in scope.items():
@@ -423,10 +445,13 @@ async def _accounts(session, workspace_id, scope: dict, entries, *, start, end, 
         confirmed = calc.money(await _balance_at(
             session, workspace_id, min(end, today), primary_currency_hint=primary, account_ids=[account_id],
         ))
+        purchases = await _installment_purchase_effects_by_date(
+            session, workspace_id, start, end + timedelta(days=1), primary_currency_hint=primary, account_ids=[account_id],
+        )
         out.append(dict(
             account_id=account_id, name=_name(account), type=account.type, currency=account.currency,
             confirmed=confirmed, opening_projected=opening,
-            closing_projected=opening + moved.get(account_id, ZERO),
+            closing_projected=opening + moved.get(account_id, ZERO) + calc.money(sum(purchases.values())),
         ))
     return out
 
@@ -489,8 +514,15 @@ async def build_ledger(
         entries, start=start, end=end, opening_projected=opening, opening_confirmed=confirmed_opening,
         truth=truth, confirmed_truth=confirmed_truth, currency=primary,
     )
-    projected = calc.figures(walked, opening, confirmed=False)
-    confirmed = calc.figures(walked, confirmed_opening, confirmed=True)
+    links: list[linked_refunds.Offset] = []
+    if seed_ids is None:
+        links = await linked_refunds.posted_by_bank_date(session, workspace_id, primary, start, end + timedelta(days=1))
+        ahead = [e for e in walked if e.transaction is not None and e.state != "confirmed"]
+        shares = await linked_refunds.forecast_shares(session, [e.transaction for e in ahead], primary)
+        for entry in ahead:
+            entry.counted_share = shares.get(entry.transaction.id, entry.counted_share)
+    projected = calc.figures(walked, opening, confirmed=False, links=links)
+    confirmed = calc.figures(walked, confirmed_opening, confirmed=True, links=links)
     visible = [e for e in walked if calc.matches(e, filters)]
     chunk, next_cursor = calc.page(visible, order=order, cursor=cursor, limit=min(max(limit, 1), MAX_LIMIT))
     accounts = (

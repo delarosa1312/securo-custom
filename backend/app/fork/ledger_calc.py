@@ -10,7 +10,9 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
-from typing import Any, Iterable, Optional
+from typing import Any, Iterable, Optional, Sequence
+
+from app.fork.linked_refunds import Offset, moved_apart
 
 ZERO = Decimal("0")
 CENT = Decimal("0.01")
@@ -31,6 +33,7 @@ class Part:
     category_id: Optional[uuid.UUID]
     weight: Decimal
     transfer_like: bool = False
+    is_income: bool = False  # filed in a category marked as income
     ignored: bool = False  # a line in an ignored category: its share moves the balance under "other"
 
 
@@ -72,6 +75,7 @@ class Entry:
     search_text: str = ""
     tags: tuple[str, ...] = ()
     amount_primary: Decimal = ZERO
+    counted_share: Decimal = Decimal(1)  # what a link to a refund leaves of a pending or future row (linked_refunds)
     provision_used: Optional[Decimal] = None  # #99: a provision lists what its month has left; this was spent
     transaction: Any = None
     running_projected: Decimal = ZERO
@@ -187,17 +191,19 @@ def _split(effect: Decimal, parts: list[Part]) -> list[tuple[Part, Decimal]]:
     return shares
 
 
-def figures(entries: Iterable[Entry], opening: Decimal, *, confirmed: bool) -> dict[str, Decimal]:
+def figures(
+    entries: Iterable[Entry], opening: Decimal, *, confirmed: bool, links: Sequence[Offset] = (),
+) -> dict[str, Decimal]:
     """The summary column for the projected (``confirmed`` False) or confirmed balance.
 
-    Refunds (Q9, Q21, D-036): within each category a credit nets that category's debits over the range; a
-    category netting to spending is expense, one netting to money in is income. An uncategorized row counts
-    by its sign. Transfer legs: internal ones in ``transfers_internal``, the rest in or out by sign; a
+    Refunds (ADR 0086, D-053): a credit in a category marked as income, or in none, is income; in any other
+    category it lowers the expenses. Every debit is expense. ``links``: what refunds linked to their purchase take
+    off the posted rows, so each counts once, in the purchase's period; the money itself still moves, under "other".
+    Transfer legs: internal ones in ``transfers_internal``, the rest in or out by sign; a
     transfer-like category line (an investment rule) is in or out as well; never income or expense.
     """
     out = {k: ZERO for k in ("income", "expense", "transfers_in", "transfers_out",
                              "transfers_internal", "other", "adjustment")}
-    by_category: dict[uuid.UUID, Decimal] = {}
     moved = ZERO
     for entry in entries:
         effect = entry.confirmed_effect if confirmed else entry.effect
@@ -224,18 +230,16 @@ def figures(entries: Iterable[Entry], opening: Decimal, *, confirmed: bool) -> d
                         out["transfers_in"] += share
                     else:
                         out["transfers_out"] -= share
-                elif part.category_id is None:
-                    if share > 0:
-                        out["income"] += share
-                    else:
-                        out["expense"] -= share
                 else:
-                    by_category[part.category_id] = by_category.get(part.category_id, ZERO) + share
-    for net in by_category.values():
-        if net > 0:
-            out["income"] += net
-        else:
-            out["expense"] -= net
+                    counted = share if entry.counted_share == 1 else (share * entry.counted_share).quantize(CENT)
+                    if counted > 0 and (part.is_income or part.category_id is None):
+                        out["income"] += counted
+                    else:
+                        out["expense"] -= counted
+                    out["other"] += share - counted
+    for link in links:
+        out[link.side] -= link.amount
+    out["other"] += moved_apart(links)
     closing = opening + moved
     out.update(opening=opening, net=moved, closing=closing)
     return out
