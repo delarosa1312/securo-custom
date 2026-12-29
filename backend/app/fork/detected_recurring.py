@@ -63,25 +63,33 @@ def resume_from(rec: RecurringTransaction, today: date) -> Optional[date]:
     return None if pointer == rec.next_occurrence else pointer
 
 
-async def without_deleted(session: AsyncSession, workspace_id: uuid.UUID, items: Sequence[Any]) -> list[Any]:
-    """The patterns the predictive forecast may project: not those whose detected schedule the user deleted, whose
-    charges then count as ordinary spending."""
+async def followed(session: AsyncSession, workspace_id: uuid.UUID, items: Sequence[Any]) -> list[Any]:
+    """The patterns the predictive forecast may project: not those whose detected schedule is paused, ended or
+    deleted. Their charges then count as ordinary spending, so the money does not vanish from the forecast."""
     from app.models.recurring_detection import RecurringDismissal
-    from app.services.recurring_detection_service import SOURCE_DETECTED, _record_type, pattern_key
+    from app.services.recurring_detection_service import _record_type, pattern_key
 
     if not items:
         return []
-    deleted = {tuple(row) for row in (await session.execute(
+    keys = await pattern_keys(session, workspace_id)
+    seen: set[tuple[str, str]] = set()
+    running: set[tuple[str, str]] = set()
+    for rec_id, kind, active, deleted_at in (await session.execute(
+        select(
+            RecurringTransaction.id, RecurringTransaction.type, RecurringTransaction.is_active,
+            RecurringTransaction.deleted_at,
+        ).where(RecurringTransaction.workspace_id == workspace_id)
+    )).all():
+        if rec_id in keys:
+            seen.add((keys[rec_id], kind))
+            if active and deleted_at is None:
+                running.add((keys[rec_id], kind))
+    left_out = {tuple(row) for row in (await session.execute(
         select(RecurringDismissal.merchant_key, RecurringDismissal.direction)
         .where(RecurringDismissal.workspace_id == workspace_id)
-    )).all()} | {tuple(row) for row in (await session.execute(
-        select(RecurringTransaction.detected_key, RecurringTransaction.type).where(
-            RecurringTransaction.workspace_id == workspace_id, RecurringTransaction.source == SOURCE_DETECTED,
-            RecurringTransaction.detected_key.is_not(None), RecurringTransaction.deleted_at.is_not(None),
-        )
-    )).all()}
+    )).all()} | (seen - running)
     return [
-        item for item in items if (pattern_key(item.merchant_name), _record_type(item.direction)) not in deleted
+        item for item in items if (pattern_key(item.merchant_name), _record_type(item.direction)) not in left_out
     ]
 
 

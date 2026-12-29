@@ -1270,9 +1270,10 @@ Upstream v0.28.0 counts a credit by its category (ADR 0086, `categories.is_incom
   groups and history, so a category holding only refunds can be marked as income. The mark is a checkbox on the
   category; the review lists the marks and the past months they move.
 - **Detected schedules start paused** (`app/fork/detected_recurring.py`), in every workspace: they are in no projection
-  and take no bank charge until resumed, and then start from today. The predictive forecast still reads patterns from
-  the transactions themselves, as before; it drops a pattern whose detected schedule was deleted, and counts a
-  reviewed one once, by its schedule. Parcels of an installment purchase and patterns
+  and take no bank charge until resumed, and then start from today. The predictive forecast,
+  which reads patterns from the transactions themselves, leaves out one whose detected schedule is paused, ended or
+  deleted and counts its charges as ordinary spending (Matheus, 2026-12-29); a running one counts once, by its
+  schedule. The notice about new detected items says they are paused. Parcels of an installment purchase and patterns
   the user stopped projecting (#121) are never proposed. Deleting one permanently dismisses its pattern.
 - **Installments a card's provider balance already holds** move the balance on the purchase day (upstream #2280) and are
   an expense of their own month. The month results show the difference under "Other movements", not as an exchange

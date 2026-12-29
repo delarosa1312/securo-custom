@@ -385,7 +385,7 @@ async def generate_cashflow_forecast(
         exclude_account_ids=left_out | await fork_scheduled.uncovered_account_ids(session, workspace_id, covered),
     )
     unconverted_currencies.update(detected_res.unconverted_currencies)
-    detected_res.items = await fork_detected.without_deleted(session, workspace_id, detected_res.items)  # fork #172
+    detected_res.items = await fork_detected.followed(session, workspace_id, detected_res.items)  # fork #172
     detected_patterns = await fork_detected.pattern_keys(session, workspace_id)  # fork #172
 
     # Manual recurrings follow the same schedule the dashboard projects:

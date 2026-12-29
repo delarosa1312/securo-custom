@@ -946,5 +946,9 @@
       "large": "Grande",
       "larger": "Maior"
     }
+  },
+  "detectedRecurring": {
+    "notice_one": "Ela está pausada: retome se quiser usá-la ou exclua.",
+    "notice_other": "Elas estão pausadas: retome as que quiser usar e exclua as outras."
   }
 }

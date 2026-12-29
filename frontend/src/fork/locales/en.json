@@ -946,5 +946,9 @@
       "large": "Large",
       "larger": "Larger"
     }
+  },
+  "detectedRecurring": {
+    "notice_one": "It is paused: resume it if you want it, or delete it.",
+    "notice_other": "They are paused: resume the ones you want and delete the others."
   }
 }

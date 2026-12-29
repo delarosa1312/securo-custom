@@ -148,7 +148,7 @@ export function describeNotification(
         title: t(item.data.assistant ? 'notifications.detected.assistant' : 'notifications.detected.neutral', {
           count: item.data.count,
         }),
-        detail: t('notifications.detected.detail'),
+        detail: t('fork.detectedRecurring.notice', { count: item.data.count }), // fork #172: they start paused
       }
     // A kind newer than this bundle: said without its words, so the rest still shows.
     default:

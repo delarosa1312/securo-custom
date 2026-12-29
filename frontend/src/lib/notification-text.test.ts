@@ -3,6 +3,8 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import i18next, { type TFunction } from 'i18next'
 
 import { describeNotification, notificationTarget } from '@/lib/notification-text'
+import forkEn from '@/fork/locales/en.json' // fork #172
+import forkPtBR from '@/fork/locales/pt-BR.json' // fork #172
 import en from '@/locales/en.json'
 import ptBR from '@/locales/pt-BR.json'
 import type { AppNotification } from '@/types'
@@ -47,7 +49,7 @@ describe('detected recurring records (ADR 0077)', () => {
   beforeAll(async () => {
     await bundles.init({
       lng: 'en',
-      resources: { en: { translation: en }, 'pt-BR': { translation: ptBR } },
+      resources: { en: { translation: { ...en, fork: forkEn } }, 'pt-BR': { translation: { ...ptBR, fork: forkPtBR } } },
       interpolation: { escapeValue: false },
     })
   })
@@ -70,13 +72,13 @@ describe('detected recurring records (ADR 0077)', () => {
   }
 
   it.each([
-    ['en', 3, true, "Your assistant found patterns in your transactions and created 3 recurring items. If any of them isn't really recurring, you can delete it."],
-    ['en', 1, true, "Your assistant found patterns in your transactions and created 1 recurring item. If any of them isn't really recurring, you can delete it."],
-    ['en', 3, false, "We found patterns in your transactions and created 3 recurring items. If any of them isn't really recurring, you can delete it."],
-    ['en', 1, false, "We found patterns in your transactions and created 1 recurring item. If any of them isn't really recurring, you can delete it."],
-    ['pt-BR', 3, true, 'Seu assistente encontrou padrões nas suas transações e criou 3 recorrências. Se alguma delas não for recorrente de verdade, é só excluir.'],
-    ['pt-BR', 1, true, 'Seu assistente encontrou padrões nas suas transações e criou 1 recorrência. Se alguma delas não for recorrente de verdade, é só excluir.'],
-    ['pt-BR', 3, false, 'Encontramos padrões nas suas transações e criamos 3 recorrências. Se alguma delas não for recorrente de verdade, é só excluir.'],
+    ['en', 3, true, "Your assistant found patterns in your transactions and created 3 recurring items. They are paused: resume the ones you want and delete the others."],
+    ['en', 1, true, "Your assistant found patterns in your transactions and created 1 recurring item. It is paused: resume it if you want it, or delete it."],
+    ['en', 3, false, "We found patterns in your transactions and created 3 recurring items. They are paused: resume the ones you want and delete the others."],
+    ['en', 1, false, "We found patterns in your transactions and created 1 recurring item. It is paused: resume it if you want it, or delete it."],
+    ['pt-BR', 3, true, 'Seu assistente encontrou padrões nas suas transações e criou 3 recorrências. Elas estão pausadas: retome as que quiser usar e exclua as outras.'],
+    ['pt-BR', 1, true, 'Seu assistente encontrou padrões nas suas transações e criou 1 recorrência. Ela está pausada: retome se quiser usá-la ou exclua.'],
+    ['pt-BR', 3, false, 'Encontramos padrões nas suas transações e criamos 3 recorrências. Elas estão pausadas: retome as que quiser usar e exclua as outras.'],
   ])('says it in %s for %i records (assistant: %s)', (lng, count, assistant, expected) => {
     expect(sentence(lng, count, assistant)).toBe(expected)
   })

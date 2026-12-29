@@ -180,18 +180,29 @@ async def test_resume_compares_the_day_it_is_due(session, checking, monkeypatch,
     assert (await _update(session, checking, rec, is_active=True)).next_occurrence == expected
 
 
-@pytest.mark.parametrize("deleted", ["trash", "forever"])
-async def test_predictive_forecast_drops_a_deleted_detected_schedule(session, checking, deleted):  # noqa: F811
+@pytest.mark.parametrize("state", ["paused", "trash", "forever"])
+async def test_predictive_forecast_leaves_out_what_is_not_running(session, checking, state):  # noqa: F811
+    """Its charges count as ordinary spending instead: the money does not vanish."""
+    async def burn():
+        forecast = await generate_cashflow_forecast(session, checking.workspace_id, horizon_days=30)
+        return sum(p.discretionary_burn for p in forecast.daily_trajectory)
+
     await _monthly(session, checking, "Synthetic Streaming")
+    assert await _lines(session, checking, "Synthetic Streaming") == ["-80.00"]  # nothing detected it yet
     (rec,) = await _detect(session, checking)
+    rec = await _update(session, checking, rec, is_active=True)
     assert await _lines(session, checking, "Synthetic Streaming") == ["-80.00"]
-    if deleted == "trash":
-        rec.deleted_at = datetime.now(timezone.utc)
+    assert await burn() == 0
+    if state == "paused":
+        await _update(session, checking, rec, is_active=False)
+    elif state == "trash":
+        rec.is_active, rec.deleted_at = False, datetime.now(timezone.utc)  # as the Delete action leaves it
     else:
         await dismiss_detected(session, rec)
         await session.delete(rec)
     await session.commit()
     assert await _lines(session, checking, "Synthetic Streaming") == []
+    assert await burn() > 0
 
 
 @pytest.mark.parametrize("split", [False, True])
