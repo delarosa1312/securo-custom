@@ -1272,7 +1272,8 @@ Upstream v0.28.0 counts a credit by its category (ADR 0086, `categories.is_incom
 - **Detected schedules start paused** (`app/fork/detected_recurring.py`), in every workspace: they are in no projection
   and take no bank charge until resumed, and then start from today. The predictive forecast,
   which reads patterns from the transactions themselves, leaves out one whose detected schedule is paused, ended or
-  deleted and counts its charges as ordinary spending (Matheus, 2026-12-29); a running one counts once, by its
+  deleted (Matheus, 2026-12-29): its charges then count in an estimate read from history, while a fixed estimate stays
+  the amount the user set, so there they leave the forecast; a running one counts once, by its
   schedule. The notice about new detected items says they are paused. Parcels of an installment purchase and patterns
   the user stopped projecting (#121) are never proposed. Deleting one permanently dismisses its pattern.
 - **Installments a card's provider balance already holds** move the balance on the purchase day (upstream #2280) and are

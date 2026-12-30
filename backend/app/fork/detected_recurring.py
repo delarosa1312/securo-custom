@@ -65,7 +65,7 @@ def resume_from(rec: RecurringTransaction, today: date) -> Optional[date]:
 
 async def followed(session: AsyncSession, workspace_id: uuid.UUID, items: Sequence[Any]) -> list[Any]:
     """The patterns the predictive forecast may project: not those whose detected schedule is paused, ended or
-    deleted. Their charges then count as ordinary spending, so the money does not vanish from the forecast."""
+    deleted. An estimate read from history then takes in their charges; a fixed one (F-003) stays what the user set."""
     from app.models.recurring_detection import RecurringDismissal
     from app.services.recurring_detection_service import _record_type, pattern_key
 
