@@ -4,14 +4,13 @@ The production candidate passes every check below on Coolify staging before Math
 data only: the two workspaces `fork/stack/staging_seed.py` creates. Coolify steps come from `DEPLOY.md`; production
 is never touched from here, and nothing in this file deploys it.
 
-Candidate: `v0.23.0-custom.4` (record: `releases/v0.23.0-custom.4.md`, which names the source commit; heads `135`
-and `f010`). The figures of checks 3 to 21 were taken on 2026-12-03 on the local stack built from `main` at
-`ba99bb3f` (the seed, then every check through the REST API and MCP) and do not change in `.4`. Checks 22 to 28 are
-written by behavior: the seed gives their records, and each says what to read in the running app.
+Candidate: `v0.28.0-custom.1` (record: `releases/v0.28.0-custom.1.md`, which names the source commit; heads `171`
+and `f010`). The figures of checks 3 to 21 were first taken on 2026-12-03; those of checks 4 and 5 were read again on
+this candidate's published images (2026-12-30). Checks 22 to 29 are written by behavior.
 
-Production's start: `v0.23.0-custom.3`, database rows `135` and `f007`. Checks 16 and 17 are written for that
-start. The full read-only production check (`DEPLOY.md`, Coolify) must still confirm the rows `135` and `f007` and
-a user count above 0 before the production deploy; any other result there stops the deploy and comes back here.
+Production's start: `v0.23.0-custom.10`, database rows `135` and `f010`. Checks 16 and 17 are written for that
+start. The full read-only production check (`DEPLOY.md`, Coolify) must still confirm those rows and a user count
+above 0 before the production deploy; any other result there stops the deploy and comes back here.
 
 ## How the figures work
 
@@ -50,7 +49,7 @@ The seed prints the counts and the attachment's SHA-256:
 
 ## 0. Staging Service and the seed
 
-1. Staging Service as in `DEPLOY.md` > Staging, with `SECURO_CUSTOM_TAG=v0.23.0-custom.4`. Deploy.
+1. Staging Service as in `DEPLOY.md` > Staging, with `SECURO_CUSTOM_TAG=v0.28.0-custom.1`. Deploy.
 2. Open the staging address: the setup screen asks for the first account. Use a synthetic one:
    `staging@example.com`, a password of your own (never a real one of yours), currency USD, language English.
    Leave two-factor sign-in off for this account: the seed cannot answer it.
@@ -81,7 +80,7 @@ Staging from step 0 is a fresh install: new volumes, migrate on an empty databas
    docker exec "$(c db)" psql -U postgres -d securo -Atc 'select version_num from alembic_version order by 1'
    ```
 
-   Expected: two rows, `135` and `f010` (the candidate's heads; the release record confirms them).
+   Expected: two rows, `171` and `f010` (the candidate's heads; the release record confirms them).
 3. The sidebar shows the candidate version. Signing out and in again works.
 
 ## 2. Every backend service on the same image
@@ -98,7 +97,7 @@ done
 ```
 
 Expected: the five services show one `id=`; their digest is the backend digest in the release record
-(`releases/v0.23.0-custom.4.md`); `version=v0.23.0-custom.4`. `frontend` shows the frontend digest of the record.
+(`releases/v0.28.0-custom.1.md`); `version=v0.28.0-custom.1`. `frontend` shows the frontend digest of the record.
 No automatic deploy: the staging Service's Webhooks / auto deploy stay off, and production is not deployed by any
 step here.
 
@@ -289,7 +288,7 @@ On the staging server, the `DEPLOY.md` Backups block with `U=<staging service uu
 2. `DEPLOY.md` > Rollback B, parts 1 to 3, with the same `U` and `F`; each prints its `PART n OK`. Then Redeploy
    the same tag (Rollback B's "previous images" are the same images here).
 3. Expected: the marker is gone; every figure of checks 4 to 14 and 18 to 28 reads as it did at the backup; the
-   receipt's SHA-256 unchanged; the alembic rows `135` and `f010`.
+   receipt's SHA-256 unchanged; the alembic rows `171` and `f010`.
 4. Drop the side database afterwards. A wrong `U` here could reach production's `securo_before_rollback` (it
    exists there after a production Rollback B, kept until that rollback is settled), so the block first checks
    that the live database is staging's, the one holding the `Synthetic Staging` workspace:
@@ -305,13 +304,13 @@ On the staging server, the `DEPLOY.md` Backups block with `U=<staging service uu
 
 ## 16. Upgrade from the release production runs
 
-Start: `v0.23.0-custom.3`, database rows `135` and `f007`, as production (rehearsed locally with
+Start: `v0.23.0-custom.10`, database rows `135` and `f010`, as production (rehearsed locally with
 `fork/deploy/rehearse.sh`, `DEPLOY.md` > Rehearsal).
 
 1. A second staging Service (or the first after deleting its volumes): `DEPLOY.md` > Staging with
-   `SECURO_CUSTOM_TAG=v0.23.0-custom.3`, new secrets, nothing copied from production. Deploy. Setup screen:
+   `SECURO_CUSTOM_TAG=v0.23.0-custom.10`, new secrets, nothing copied from production. Deploy. Setup screen:
    `staging@example.com` as in check 0.
-2. Seed on custom.3, both phases (it has every route the seed uses, so the fork's data crosses the upgrade too):
+2. Seed on custom.10, both phases (it has every route the seed uses, so the fork's data crosses the upgrade too):
 
    ```bash
    python3 fork/stack/staging_seed.py --base-url https://<staging domain> --email staging@example.com --phase base
@@ -321,26 +320,29 @@ Start: `v0.23.0-custom.3`, database rows `135` and `f007`, as production (rehear
    Expected: as check 0, but `recurring schedules: 6` from the first run and `recurring schedules: 2` from the
    second.
 3. Note in `Synthetic Staging`: Net worth $20,400.00; dashboard for `M+1`: income 4,000.00, expenses 1,690.00,
-   projected balance 22,550.00; Recurring > Overdue lists the two Staging Utility occurrences. Open Accounts: no
-   account has an icon or color yet.
+   projected balance 22,550.00; Recurring > Overdue lists the two Staging Utility occurrences.
 4. Switch the Service to the candidate as production will be: `DEPLOY.md` > Production deploy, steps 4 and 5 (the
-   compose already names the fork's images; only `SECURO_CUSTOM_TAG=v0.23.0-custom.4` changes). `migrate` logs
-   three `Running upgrade` lines, `f007 -> f008`, `f008 -> f009` and `f009 -> f010`, and exits 0.
-5. Expected: every figure of step 3 unchanged (no projection rule changed in `.4`); Accounts look as before;
-   alembic rows `135` and `f010`. The way back to custom.3 is `DEPLOY.md` > Rollback A (`alembic downgrade
-   fork@f007`, then the custom.3 images; keeps data entered since) or Rollback B (the dump).
-6. Then checks 4 to 15 and 18 to 28 read as written.
+   compose already names the fork's images; only `SECURO_CUSTOM_TAG=v0.28.0-custom.1` changes; the other settings
+   upstream added are optional). `migrate` logs one `Running upgrade` line per migration from `135` to `171` and
+   exits 0. The fork line does not move.
+5. Expected: you sign in again, once (upstream v0.24.0 refuses older sessions; access tokens keep working). Every
+   figure of step 3 is unchanged: the seed has no refund, and only months with one change (D-053). Alembic rows `171`
+   and `f010`. The way back is `DEPLOY.md` > Refund rule review (its rollback line) or Rollback B (the dump).
+6. Then checks 4 to 15 and 18 to 29 read as written.
 
 ## 17. An existing database copy
 
-Start: `v0.23.0-custom.3`, database rows `135` and `f007`, database name `securo` (the production check confirms
+The short way is `DEPLOY.md` > Trial on a copy: one script, no Coolify Service, nothing left behind. The steps below
+also let you open the app on the copy.
+
+Start: `v0.23.0-custom.10`, database rows `135` and `f010`, database name `securo` (the production check confirms
 the rows and the name before this runs; if `securo` does not exist there, use the `POSTGRES_DB` name it reports).
 
 This runs the real upgrade on a copy of production's database, on staging. The copy holds Matheus's real data: it
 stays on his server, the staging Service gets no public domain while it holds it, and it is deleted the same day.
 
 1. The production backup (`DEPLOY.md` > Backups, read-only for production) gives `$F.dump`.
-2. A staging Service on `v0.23.0-custom.3` as in check 16 step 1, no domain. Deploy, and do not open its setup
+2. A staging Service on `v0.23.0-custom.10` as in check 16 step 1, no domain. Deploy, and do not open its setup
    screen: its database must stay without users until the copy replaces it. Then, in `~/securo-backups` on the
    server, this block stops everything but `db` and `redis` and restores the dump into it. It first refuses any
    database that has users, so a production UUID pasted by mistake drops nothing:
@@ -378,10 +380,9 @@ stays on his server, the staging Service gets no public domain while it holds it
    q "select md5(string_agg(id::text || balance::text, ',' order by id)) from accounts"
    ```
 
-4. Switch to the candidate as check 16 step 4. `migrate` exits 0 with the three lines check 16 step 4 lists
-   (`f007` to `f010`).
-5. Expected: before the upgrade the rows are `135` and `f007`; after it, step 3 prints the same counts and the
-   same two hashes and the rows `135` and `f010`. A failure here is what production's Rollback A or B would have
+4. Switch to the candidate as check 16 step 4. `migrate` exits 0 with the lines check 16 step 4 describes.
+5. Expected: before the upgrade the rows are `135` and `f010`; after it, step 3 prints the same counts and the
+   same two hashes and the rows `171` and `f010`. A failure here is what production's Rollback A or B would have
    to undo.
 6. Delete the copy Service with its volumes (Coolify > the Service > Delete, volumes ticked). Nothing else of it
    is kept.
@@ -577,6 +578,19 @@ Workspace `Synthetic Staging`. Categories page. Create two categories for this c
 5. MCP: `list_category_usage`, `propose_merge_categories` (preview writes nothing), `list_tags`,
    `propose_migrate_imported_tags` (preview; `apply=true` only with a write token).
 6. Delete both categories and the expense afterwards.
+
+## 29. Refunds, income categories and detected items (v0.28.0)
+
+Workspace `Synthetic Staging`.
+
+1. Categories: create `Staging Refunded`, "Counts as income" off. Add an expense of 100.00 and a credit of 30.00 in
+   it, both today. This month's expenses rise by 70.00 and its income does not move. Switch the category's income mark
+   on: income rises by 30.00, expenses by 100.00 in all, the net is the same. Delete both rows and the category.
+2. Import a CSV with one merchant charged the same amount in each of the last four months. Recurring > detected
+   filter: the item is there, paused, and Cash Flow does not count it. The notice says the items are paused.
+3. Resume it: its next date is from today on, and the projections count it once. Delete it and import a fifth month:
+   it does not come back. Delete the imported rows.
+4. On a phone (390 px wide) the top bar fits the screen.
 
 ## After the checks
 

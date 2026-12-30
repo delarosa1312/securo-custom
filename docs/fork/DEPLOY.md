@@ -140,6 +140,23 @@ Rollback for this release: B, or `alembic downgrade 135` (not `fork@`: the fork 
 `v0.23.0-custom.10` images, which keeps later entries but drops what only `v0.28.0` stores (income marks, refund links,
 detected-schedule dismissals, assistant memory and routines).
 
+### Trial on a copy (before the deploy, on the server)
+
+`fork/deploy/trial_upgrade.sh` restores a dump into a throwaway database on a network with no way out, runs the
+release's migrations there, and removes everything it started. It touches no live container, volume or database: it
+reads the dump file and downloads the release's image. It prints the free disk, the revisions before and after, how many
+detected patterns were stopped, the refund rule review (from the copy, not production), and every column whose
+values changed. The output names categories and holds amounts: keep it private.
+
+```bash
+cd ~/securo-backups && bash trial_upgrade.sh "$F.dump" v0.28.0-custom.1 refund_rule_review.sql
+```
+
+The last line must be `TRIAL OK`. For this release expect only `categories.source_key` and
+`category_groups.source_key` (labels upstream fills in) among the changed columns. `accounts` and `transactions`
+appear too if one bank connection held the same account twice (upstream v0.26.0 sets one aside), and `assets` ones
+if a holding is priced in agorot (now shekels). Anything else in the list: stop and ask.
+
 ## Rehearsal (local, synthetic, before every release that changes migrations)
 
 `fork/deploy/rehearse.sh` runs one Compose project, `securo-custom-rehearsal`, whose volumes survive every switch of
@@ -183,6 +200,15 @@ The `v0.23.0-custom.4` record (upgrade from `v0.23.0-custom.3`; heads `135` and 
 `f009 -> f010` (`provision_include_group` on `recurring_transactions`). All additive and nullable, no data
 rewritten, none commits on its own. Rollback A: `alembic downgrade fork@f007`, then the `v0.23.0-custom.3` images.
 Rollback B: the pre-deploy dump. The rehearsal of this release is recorded in its release pull request, not here.
+
+The `v0.28.0-custom.1` rehearsal (published `v0.23.0-custom.10` images, then the published `v0.28.0-custom.1`; the
+rehearsal seed and the staging seed): `migrate` ran 36 upgrades, `135` to `171`, and exited 0. Of 81 tables only
+`categories` and `category_groups` changed (`source_key` filled in); balances, available balance, Cash Flow with and
+without budgets, the 90-day forecast and the overdue list of the staging workspaces were equal, the attachment too.
+A card's `open_bill_total`, empty before, now holds the open bill. A token issued on custom.10 is refused, so everyone
+signs in once. Rollback B (the pre-deploy dump and volumes, then the custom.10 images): every table, REST figure and
+the attachment equal to the start. `trial_upgrade.sh` on the same dump: `TRIAL OK`; on a cut-short dump it stops
+and leaves nothing behind.
 
 ## Coolify
 
