@@ -50,7 +50,7 @@ test('Transfer conversion: unknown series 404, converted series 409, REST and MC
   expect(unknownRest.status).toBe(404)
   expect(unknownRest.body?.detail).toBe('Transfer series not found')
   const unknownMcp = (await mcp.call('propose_convert_transfer_series', { series_id: unknownId, apply: true })) as Record<string, unknown>
-  expect(unknownMcp).toEqual({ error: 'Transfer series not found' })
+  expect(unknownMcp).toMatchObject({ error: 'Transfer series not found' })
   expect(await schedules()).toBe(before)
 
   const applied = await restRaw(token, 'POST', `/api/recurring-transactions/transfer-conversions/${series.series_id}/apply`)

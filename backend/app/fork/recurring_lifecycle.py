@@ -74,17 +74,17 @@ def intended_day(rec: RecurringTransaction) -> int:
 
 
 def effective(rec: RecurringTransaction, nominal: date) -> date:
-    from app.services.recurring_transaction_service import adjust_weekend_date
+    from app.services.recurring_transaction_service import effective_date_for
 
-    return adjust_weekend_date(nominal, rec.weekend_adjustment)
+    return effective_date_for(rec, nominal)
 
 
 def nominal_dates(rec: RecurringTransaction, start: date, end: date, limit: int = 2000) -> list[date]:
-    """The schedule's nominal dates in ``[start, end)``, walked from its start date, up to its end."""
-    from app.services.recurring_transaction_service import _advance_date
+    """The schedule's nominal dates in ``[start, end)``, walked from its first occurrence, up to its end."""
+    from app.services.recurring_transaction_service import _advance_date, _schedule_anchor
 
     found: list[date] = []
-    current = rec.start_date
+    current = _schedule_anchor(rec)
     day = intended_day(rec)
     for _ in range(100_000):
         if current >= end or (rec.end_date and current > rec.end_date):
@@ -141,6 +141,18 @@ async def ledger_rows(
     return {(row.recurring_transaction_id, row.occurrence_date): row for row in rows}
 
 
+async def handled_from(session: AsyncSession, rec: RecurringTransaction) -> set[date]:
+    """The nominal dates from the schedule's pointer on that the ledger already covers."""
+    return set((
+        await session.execute(
+            select(RecurringOccurrence.occurrence_date).where(
+                RecurringOccurrence.recurring_transaction_id == rec.id,
+                RecurringOccurrence.occurrence_date >= rec.next_occurrence,
+            )
+        )
+    ).scalars())
+
+
 async def handled_occurrences(
     session: AsyncSession,
     workspace_id: uuid.UUID,
@@ -151,18 +163,18 @@ async def handled_occurrences(
     """``(schedule, effective date)`` of every occurrence the ledger covers in the range.
 
     A skipped occurrence is in no view; a recorded, edited or linked one is a row now, maybe on
-    another date, so the schedule's projection of it must go. Ledger dates are nominal: the weekend
-    rule moves them at most two days, hence the margin.
+    another date, so the schedule's projection of it must go. Ledger dates are nominal: the
+    schedule's rules move the real day, hence the margin.
     """
     if not recurring_ids:
         return set()
-    from app.services.recurring_transaction_service import adjust_weekend_date
+    from app.services.recurring_transaction_service import MAX_EFFECTIVE_SHIFT_DAYS
 
+    shift = timedelta(days=MAX_EFFECTIVE_SHIFT_DAYS)
     result = await session.execute(
         select(
-            RecurringOccurrence.recurring_transaction_id,
             RecurringOccurrence.occurrence_date,
-            RecurringTransaction.weekend_adjustment,
+            RecurringTransaction,
         )
         .join(
             RecurringTransaction,
@@ -171,15 +183,15 @@ async def handled_occurrences(
         .where(
             RecurringOccurrence.workspace_id == workspace_id,
             RecurringOccurrence.recurring_transaction_id.in_(recurring_ids),
-            RecurringOccurrence.occurrence_date >= range_start - timedelta(days=3),
-            RecurringOccurrence.occurrence_date < range_end + timedelta(days=3),
+            RecurringOccurrence.occurrence_date >= range_start - shift,
+            RecurringOccurrence.occurrence_date < range_end + shift,
         )
     )
     handled = set()
-    for rec_id, nominal, weekend in result.all():
-        day = adjust_weekend_date(nominal, weekend)
+    for nominal, rec in result.all():
+        day = effective(rec, nominal)
         if range_start <= day < range_end:
-            handled.add((rec_id, day))
+            handled.add((rec.id, day))
     return handled
 
 
@@ -187,13 +199,13 @@ async def skipped_by_schedule(
     session: AsyncSession, workspace_id: uuid.UUID, start: date, end: date
 ) -> dict[uuid.UUID, set[date]]:
     """Effective dates of skipped occurrences in ``[start, end)`` per schedule (month summary)."""
-    from app.services.recurring_transaction_service import adjust_weekend_date
+    from app.services.recurring_transaction_service import MAX_EFFECTIVE_SHIFT_DAYS
 
+    shift = timedelta(days=MAX_EFFECTIVE_SHIFT_DAYS)
     result = await session.execute(
         select(
-            RecurringOccurrence.recurring_transaction_id,
             RecurringOccurrence.occurrence_date,
-            RecurringTransaction.weekend_adjustment,
+            RecurringTransaction,
         )
         .join(
             RecurringTransaction,
@@ -202,15 +214,15 @@ async def skipped_by_schedule(
         .where(
             RecurringOccurrence.workspace_id == workspace_id,
             RecurringOccurrence.state == "skipped",
-            RecurringOccurrence.occurrence_date >= start - timedelta(days=3),
-            RecurringOccurrence.occurrence_date < end + timedelta(days=3),
+            RecurringOccurrence.occurrence_date >= start - shift,
+            RecurringOccurrence.occurrence_date < end + shift,
         )
     )
     skipped: dict[uuid.UUID, set[date]] = {}
-    for rec_id, nominal, weekend in result.all():
-        day = adjust_weekend_date(nominal, weekend)
+    for nominal, rec in result.all():
+        day = effective(rec, nominal)
         if start <= day < end:
-            skipped.setdefault(rec_id, set()).add(day)
+            skipped.setdefault(rec.id, set()).add(day)
     return skipped
 
 
@@ -293,14 +305,16 @@ async def overdue(
     dealt with), less what the ledger or a linked row on that date already covers.
     """
     from app.services.dashboard_service import _materialized_recurring_occurrences
+    from app.services.recurring_transaction_service import MAX_EFFECTIVE_SHIFT_DAYS
 
+    shift = timedelta(days=MAX_EFFECTIVE_SHIFT_DAYS)
     schedules = (
         await session.execute(
             select(RecurringTransaction).where(
                 RecurringTransaction.workspace_id == workspace_id,
                 RecurringTransaction.is_active.is_(True),
                 RecurringTransaction.deleted_at.is_(None),
-                RecurringTransaction.next_occurrence <= today + timedelta(days=2),
+                RecurringTransaction.next_occurrence <= today + shift,
                 RecurringTransaction.account_id.is_not(None),
                 RecurringTransaction.is_provision.is_not(True),  # #99: nothing to record for a provision
             )
@@ -318,9 +332,9 @@ async def overdue(
         ).scalars().all()
     }
     earliest = min(rec.next_occurrence for rec in schedules)
-    ledger = await ledger_rows(session, {rec.id for rec in schedules}, earliest, today + timedelta(days=3))
+    ledger = await ledger_rows(session, {rec.id for rec in schedules}, earliest, today + shift)
     materialized = await _materialized_recurring_occurrences(
-        session, workspace_id, {rec.id for rec in schedules}, earliest - timedelta(days=3),
+        session, workspace_id, {rec.id for rec in schedules}, earliest - shift,
         today + timedelta(days=1),
     )
     found: list[Overdue] = []
@@ -329,7 +343,7 @@ async def overdue(
             continue
         if is_transfer_schedule(rec) and not usable(rec, accounts.get(rec.destination_account_id)):
             continue
-        window = (rec, rec.next_occurrence, today + timedelta(days=3))
+        window = (rec, rec.next_occurrence, today + shift)
         for nominal in nominal_dates(*window, limit=limit) if limit else nominal_dates(*window):
             on = effective(rec, nominal)
             if on > today:

@@ -171,15 +171,13 @@ async def test_estimate_with_budgets_matches_the_hand_figures(client, auth_heade
 
 @pytest.mark.asyncio
 async def test_budgets_page_spending_nets_refunds(client, auth_headers, ws):
-    # F1 (Q9): with every account the Budgets page shows the comparison's projected amount, net of refunds and
-    # reimbursements. The dashboard's spending by category (its donut) stays upstream's debits only.
-    for month, expected, debits in (("2026-11", {"Cleaning": 40, "Restaurants": 65, "Clothing": 200},
-                                     {"Cleaning": 70, "Restaurants": 105, "Clothing": 250}),
-                                    ("2026-12", {"Cleaning": 55}, {"Cleaning": 80})):
+    # F1 (Q9): the Budgets page shows the comparison's projected amount, net of refunds and reimbursements, and so does
+    # the dashboard's spending by category since upstream's refund rule (D-053).
+    for month, expected in (("2026-11", {"Cleaning": 40, "Restaurants": 65, "Clothing": 200}), ("2026-12", {"Cleaning": 55})):
         page = _by_name(await _get(client, auth_headers, f"/api/budgets/comparison?month={month}-01"))
         assert {name: D(page[name]["projected_amount"]) for name in expected} == expected, month
         donut = _by_name(await _get(client, auth_headers, f"/api/dashboard/spending-by-category?month={month}-01"))
-        assert {name: donut[name]["projected_total"] for name in debits} == debits, month
+        assert {name: donut[name]["projected_total"] for name in expected} == expected, month
 
 
 @pytest.mark.asyncio

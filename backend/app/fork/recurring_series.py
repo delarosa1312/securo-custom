@@ -58,12 +58,15 @@ from app.schemas.recurring_transaction import RecurringTransactionCreate, Recurr
 
 # Fields whose change moves the rows' dates; only the first two move the nominal dates (skips,
 # the ledger and the split's first occurrence are nominal).
-DATE_FIELDS = ("frequency", "interval", "day_of_month", "weekend_adjustment")
+DATE_FIELDS = (
+    "frequency", "interval", "day_of_month", "weekend_adjustment", "business_day", "count_saturdays", "holiday_calendar",
+)
 NOMINAL_FIELDS = ("frequency", "interval", "day_of_month")
 # Fields a split may change (the rest belongs to the series: start, end, activity).
 CHANGEABLE = (
     "description", "amount", "currency", "type", "account_id", "destination_account_id",
     "destination_amount", "category_id", "category_lines", "auto_generate", *DATE_FIELDS,
+    "grace_days", "match_keywords", "amount_tolerance_percent",
     "is_provision",  # #99: from a date on, the new part is (or stops being) a provision; the old part keeps its own
 )
 
@@ -88,7 +91,7 @@ def first_on_rule(frequency: str, day: int, from_date: date) -> date:
     """The first date on or after ``from_date`` under a new rule (weekly ones start that day)."""
     from app.services.recurring_transaction_service import _advance_months
 
-    if frequency in ("weekly", "biweekly"):
+    if frequency in fork_interval.BY_WEEKS:
         return from_date
     candidate = _advance_months(from_date.replace(day=1), 0, day)
     return candidate if candidate >= from_date else _advance_months(from_date.replace(day=1), 1, day)
@@ -106,7 +109,7 @@ def pointer_floor(rec: RecurringTransaction, impact: Impact, pointer: date, toda
 
 
 def move_pointer_back(rec: RecurringTransaction, floor: date) -> None:
-    upcoming = nominal_dates(rec, floor, floor + timedelta(days=800 * rec.interval), limit=1)
+    upcoming = nominal_dates(rec, floor, floor + timedelta(days=1200 * rec.interval), limit=1)
     if upcoming and upcoming[0] < rec.next_occurrence:
         rec.next_occurrence = upcoming[0]
 
@@ -168,12 +171,12 @@ def _successor_payload(
     from app.schemas.transaction_category_line import TransactionCategoryLinesInput
 
     frequency = changes.get("frequency", rec.frequency)
-    weekly = frequency in ("weekly", "biweekly")
+    weekly = frequency in fork_interval.BY_WEEKS
     if weekly:
         day_of_month = changes.get("day_of_month", rec.day_of_month)
     else:
         # Keep the intended day (a 31st stays a 31st after a short month).
-        kept = intended_day(rec) if rec.frequency not in ("weekly", "biweekly") else from_date.day
+        kept = intended_day(rec) if rec.frequency not in fork_interval.BY_WEEKS else from_date.day
         day_of_month = changes.get("day_of_month") or kept
     moved = [key for key in NOMINAL_FIELDS if key in changes and changes[key] != getattr(rec, key)]
     if moved == ["interval"]:
@@ -191,7 +194,7 @@ def _successor_payload(
         if rec.end_date and start > rec.end_date:
             raise ValueError(NO_OCCURRENCE_LEFT)
     else:
-        upcoming = nominal_dates(rec, from_date, from_date + timedelta(days=400 * rec.interval), limit=1)
+        upcoming = nominal_dates(rec, from_date, from_date + timedelta(days=1200 * rec.interval), limit=1)
         if not upcoming:
             raise ValueError(NO_OCCURRENCE_LEFT)
         start = upcoming[0]
@@ -221,7 +224,8 @@ def _successor_payload(
         for key in (
             "description", "amount", "currency", "type", "frequency", "interval", "weekend_adjustment",
             "account_id", "destination_account_id", "destination_amount", "category_id",
-            "auto_generate", "is_provision",
+            "auto_generate", "is_provision", "business_day", "count_saturdays", "holiday_calendar",
+            "grace_days", "match_keywords", "amount_tolerance_percent",
         )
     }
     if values["destination_account_id"] is not None and lines is not None:
@@ -246,9 +250,11 @@ async def _validate_successor(
     from app.fork import recurring_transfers
     from app.services.recurring_transaction_service import (
         _find_duplicate_recurring,
+        _validate_rules,
         _verify_account_in_workspace,
     )
 
+    _validate_rules(data.frequency, data.business_day)
     await _verify_account_in_workspace(session, rec.workspace_id, data.account_id)
     await recurring_transfers.check_create(session, rec.workspace_id, data)
     if data.category_id and data.category_lines and data.category_lines.lines:
@@ -286,6 +292,12 @@ async def _create_successor(
         frequency=data.frequency,
         interval=data.interval,
         weekend_adjustment=data.weekend_adjustment,
+        business_day=data.business_day,
+        count_saturdays=data.count_saturdays,
+        holiday_calendar=data.holiday_calendar,
+        grace_days=data.grace_days,
+        match_keywords=data.match_keywords,
+        amount_tolerance_percent=data.amount_tolerance_percent,
         day_of_month=data.day_of_month,
         start_date=data.start_date,
         end_date=data.end_date,
@@ -295,6 +307,7 @@ async def _create_successor(
         is_active=active,
         next_occurrence=data.start_date,
         predecessor_id=rec.id,
+        source=rec.source,  # #172: a detected one still resumes from today
     )
     session.add(successor)
     await session.flush()
@@ -699,7 +712,7 @@ async def _missed_while_deleted(session: AsyncSession, part: RecurringTransactio
     deleted_on = stamp.astimezone(app_timezone()).date()
     days = [
         nominal
-        for nominal in nominal_dates(part, max(part.next_occurrence, part.start_date), today + timedelta(days=3))
+        for nominal in nominal_dates(part, max(part.next_occurrence, part.start_date), today + timedelta(days=35))
         if deleted_on < effective(part, nominal) <= today
     ]
     if not days:
@@ -730,7 +743,10 @@ async def purge(
         await session.commit()  # nothing was written: ends the transaction, releasing the row locks
         return [], kept
     ids = [part.id for part in parts]
+    from app.services.recurring_detection_service import dismiss_detected
+
     for part in sorted(parts, key=lambda p: p.start_date, reverse=True):
+        await dismiss_detected(session, part)  # or the next sync would detect it again (ADR 0077)
         await session.delete(part)
     await session.commit()
     return ids, kept

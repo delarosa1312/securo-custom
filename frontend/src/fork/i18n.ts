@@ -1,5 +1,7 @@
 import i18n from 'i18next'
 
+import '@/lib/i18n' // initialises i18next: addResourceBundle does not exist before that
+
 import en from '@/fork/locales/en.json'
 import ptBR from '@/fork/locales/pt-BR.json'
 

@@ -1,5 +1,5 @@
-// Fork F-007 (issue #10, Q25): deleting a parcel of a series asks which installments to delete; any other row is
-// deleted as before. #44: a range where a parcel stays asks again (useScopeDeleteConfirm).
+// Fork F-007 (issue #10, Q25): deleting a parcel from a row menu (the ledger) asks which installments to delete; any
+// other row is deleted as before. Upstream's transaction dialog asks by itself and hands its answer to `choose`. #44: a range where a parcel stays asks again (useScopeDeleteConfirm).
 import { useState } from 'react'
 
 import { isManualInstallmentSeriesRow } from '@/lib/installment-series'
@@ -18,11 +18,16 @@ export type DeleteScopeDialogProps = {
 export function useInstallmentDelete(
   remove: ScopeDeleteRemove,
   busy: boolean,
-): { request: (tx: Transaction) => void; dialogProps: DeleteScopeDialogProps } {
+): {
+  request: (tx: Transaction) => void
+  choose: (id: string, scope: TransactionApplyScope) => Promise<void>
+  dialogProps: DeleteScopeDialogProps
+} {
   const [pendingId, setPendingId] = useState<string | null>(null)
   const scopeConfirm = useScopeDeleteConfirm(remove, busy)
   return {
     request: (tx) => (isManualInstallmentSeriesRow(tx) ? setPendingId(tx.id) : remove(tx.id, 'this')),
+    choose: scopeConfirm.choose,
     dialogProps: {
       open: pendingId !== null,
       busy: busy || scopeConfirm.loading,

@@ -23,12 +23,15 @@ export function useLifecycleActions({
   canWrite,
   schedules = [],
   onEdit,
+  onDuplicate,
   onEditDone,
 }: {
   canWrite: boolean
   /** Every schedule the page knows, earlier parts of a split series included (#23). */
   schedules?: LifecycleRecurring[]
   onEdit: (rt: LifecycleRecurring) => void
+  /** Only the page with the row menu offers it. */
+  onDuplicate?: (rt: LifecycleRecurring) => void
   onEditDone: () => void
 }) {
   const { t } = useTranslation()
@@ -55,6 +58,7 @@ export function useLifecycleActions({
       const stored = schedules.find((other) => other.id === rt.id)
       onEdit(stored ? { ...stored, is_active: rt.is_active } : rt)
     }
+    else if (action === 'duplicate') onDuplicate?.(rt)
     else if (action === 'occurrences') setOccurrencesOf(rt)
     else if (action === 'pause' || action === 'resume') setActive.mutate({ rt, active: action === 'resume' })
     else setSeries({ rt, action })

@@ -95,12 +95,12 @@ async def test_unknown_frequency_is_refused_over_rest_and_mcp(client, auth_heade
     await session.commit()
     created = await client.post("/api/recurring-transactions", headers=auth_headers, json={
         "description": "Synthetic biennial licence", "amount": "100.00", "currency": "BRL", "type": "debit",
-        "frequency": "biennial", "start_date": "2027-03-15", "account_id": str(acc.id),
+        "frequency": "every_other_year", "start_date": "2027-03-15", "account_id": str(acc.id),
     })
     assert created.status_code == 422
     mcp = await _call("propose_create_recurring_transaction")(
         session=session, ctx=ext, apply=True, description="Synthetic biennial licence", amount=100.0, type="debit",
-        frequency="biennial", account_id=str(acc.id),
+        frequency="every_other_year", account_id=str(acc.id),
     )
     assert "unknown frequency" in mcp["error"]
     assert await _count(session, test_workspace) == 0
@@ -118,7 +118,7 @@ async def test_a_stored_unknown_frequency_is_not_copied_into_a_new_part(
     """A row stored before the Literal keeps running; changing it from a date refuses instead of copying the value."""
     checking = await account(session, test_user, test_workspace, "Synthetic Checking")
     savings = await account(session, test_user, test_workspace, "Synthetic Savings", type_="savings")
-    legacy = await transfer_schedule(session, test_user, test_workspace, checking, savings, frequency="biennial")
+    legacy = await transfer_schedule(session, test_user, test_workspace, checking, savings, frequency="every_other_year")
     await session.commit()
     start = legacy.start_date
     changed = await client.post(f"/api/recurring-transactions/{legacy.id}/change-from", headers=auth_headers, json={

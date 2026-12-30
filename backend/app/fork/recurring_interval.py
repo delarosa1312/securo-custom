@@ -16,8 +16,8 @@ MAX_INTERVAL = 24
 RecurringInterval = Annotated[int, Field(ge=1, le=MAX_INTERVAL)]
 
 # Months per step of each month-based frequency, and the detector cadence a span of months is.
-_MONTHS = {"monthly": 1, "quarterly": 3, "semiannual": 6, "yearly": 12}
-_WEEKS = {"weekly": 1, "biweekly": 2}
+_MONTHS = {"monthly": 1, "quarterly": 3, "semiannual": 6, "yearly": 12, "biennial": 24, "triennial": 36}
+BY_WEEKS = {"weekly": 1, "biweekly": 2, "fourweekly": 4}
 
 
 def repeat(step: Callable[..., object], current, frequency: str, intended_day: Optional[int], interval: int):
@@ -32,13 +32,24 @@ def cadence(frequency: str, interval: int, by_frequency: dict):
     the detector has none for that span (a detected item is then never taken for this rule)."""
     if interval <= 1:
         return by_frequency.get(frequency)
-    if frequency in _WEEKS:
-        return by_frequency.get("biweekly") if _WEEKS[frequency] * interval == 2 else None
+    if frequency in BY_WEEKS:
+        return by_frequency.get("biweekly") if BY_WEEKS[frequency] * interval == 2 else None
     months = _MONTHS.get(frequency, 0) * interval
     for name, span in _MONTHS.items():
         if span == months:
             return by_frequency.get(name)
     return None
+
+
+def detected_as(record, by_frequency: dict) -> Optional[str]:
+    """The frequency the automatic detection reads a schedule's charges as (``by_frequency`` is upstream's own
+    exceptions): monthly every 3 is quarterly. None for a span it never detects."""
+    if (record.interval or 1) <= 1:
+        return by_frequency.get(record.frequency, record.frequency)
+    if record.frequency in BY_WEEKS:
+        return "monthly" if BY_WEEKS[record.frequency] * record.interval == 4 else None
+    months = _MONTHS.get(record.frequency, 0) * record.interval
+    return next((name for name, span in _MONTHS.items() if span == months), None)
 
 
 Rule = tuple  # (start_date, frequency, intended day, interval)
@@ -70,7 +81,7 @@ def last_before(rule: Rule, pointer: date) -> Optional[date]:
 
 
 def rule_of(rec) -> Rule:
-    weekly = rec.frequency in ("weekly", "biweekly")
+    weekly = rec.frequency in BY_WEEKS
     return (rec.start_date, rec.frequency, None if weekly else (rec.day_of_month or rec.start_date.day), rec.interval)
 
 

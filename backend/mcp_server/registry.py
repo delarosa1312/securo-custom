@@ -99,6 +99,21 @@ def list_tools(*, legacy: bool = True) -> list[dict[str, Any]]:
     return out
 
 
+async def _require_tool_module(session: AsyncSession, workspace_id: Any, name: str) -> None:
+    """Refuse a tool whose module the workspace does not have, as its routes do."""
+    from app.models.workspace import Workspace
+    from app.services.module_service import resolve_modules
+    from mcp_server.auth import ToolAccessDenied
+    from mcp_server.tool_modules import TOOL_MODULES
+
+    module = TOOL_MODULES.get(name)
+    if module is None:
+        return
+    workspace = await session.get(Workspace, workspace_id)
+    if workspace is None or module.value not in resolve_modules(workspace):
+        raise ToolAccessDenied("This tool isn't available in this workspace.")
+
+
 async def call_tool(
     session: AsyncSession,
     ctx: CallContext,
@@ -115,7 +130,12 @@ async def call_tool(
     # Membership and role are re-read on every call: the token alone does
     # not prove the user still belongs to the workspace it names.
     workspace_id = await authorize_call(session, ctx)
+    await _require_tool_module(session, workspace_id, name)
     if ctx.external and (arguments or {}).get("apply") and not ctx.can_write:
+        if ctx.suspended:
+            raise ToolAccessDenied("This workspace is suspended, so changes can't be applied.")
+        if ctx.closing:
+            raise ToolAccessDenied("This account is being closed, so changes can't be applied.")
         raise ToolAccessDenied("Your role in this workspace is read-only, so changes can't be applied.")
     await bind_workspace(session, workspace_id, None if ctx.external else ctx.user_id)
     from app.fork.workspace_currency import bound_to_currency_workspace  # fork #151

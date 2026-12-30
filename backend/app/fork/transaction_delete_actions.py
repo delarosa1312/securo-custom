@@ -14,14 +14,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.app_clock import app_today
 from app.fork import installment_lifecycle as installments
 from app.fork import transaction_delete as deletion
-from app.models.account import Account
+from app.models.account import Account, account_shown_name
 from app.models.transaction import Transaction
 from app.services import transaction_service
 
 
 async def _account_names(session: AsyncSession, rows: list[Transaction]) -> dict[uuid.UUID, str]:
     ids = {row.account_id for row in rows}
-    found = await session.execute(select(Account.id, Account.name).where(Account.id.in_(ids)))
+    found = await session.execute(select(Account.id, account_shown_name()).where(Account.id.in_(ids)))
     return {account_id: name for account_id, name in found.all()}
 
 

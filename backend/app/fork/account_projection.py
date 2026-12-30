@@ -122,6 +122,7 @@ async def projected_balances_by_account(
         _get_open_accounts,
         _get_recurring_projections,
         _open_on,
+        _unbilled_installments_by_currency,
         _signed_transaction_amount,
         _sum_to_primary,
         _total_balance_by_currency,
@@ -156,6 +157,13 @@ async def projected_balances_by_account(
         start = cutoff + timedelta(days=1)
         from app.fork.projection_consistency import overdue_occurrences
 
+        # As the card: installments a connected card already holds leave the start and count on their own month.
+        for account in accounts:
+            if account.is_closed:
+                continue
+            for currency, unbilled in (await _unbilled_installments_by_currency(session, [account], cutoff)).items():
+                projected_buckets[currency] = projected_buckets.get(currency, 0.0) - unbilled
+                rows[account.id].pending -= Decimal(str(unbilled))
         # As the card: the month's occurrences, plus those dated before ``start`` still overdue (#95, Q52).
         for proj in await _get_recurring_projections(
             session, workspace_id, start, month_end, account_ids, include_transfer_like=True,

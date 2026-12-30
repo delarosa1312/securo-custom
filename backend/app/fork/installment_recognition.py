@@ -30,7 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.app_clock import app_today
 from app.fork import installment_markers as markers
 from app.fork.models import RecognizedInstallmentSeries
-from app.models.account import Account
+from app.models.account import Account, account_shown_name
 from app.models.transaction import Transaction
 
 APPLY_ENDPOINT = "/api/installments/recognition/apply"
@@ -410,7 +410,7 @@ def figures(run: _Run, known_total: Decimal | None = None) -> dict[str, Any]:
 async def _account_names(session: AsyncSession, ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:
     if not ids:
         return {}
-    found = await session.execute(select(Account.id, Account.name).where(Account.id.in_(ids)))
+    found = await session.execute(select(Account.id, account_shown_name()).where(Account.id.in_(ids)))
     return {account_id: name for account_id, name in found.all()}
 
 

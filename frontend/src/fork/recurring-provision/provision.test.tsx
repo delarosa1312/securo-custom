@@ -35,7 +35,8 @@ function allowance(overrides: Partial<RecurringTransaction> = {}): RecurringTran
   return {
     id: 'rec-leisure', user_id: 'user-1', account_id: 'acc-checking', category_id: 'cat-leisure',
     description: 'Leisure allowance', amount: 300, currency: 'BRL', type: 'debit', frequency: 'monthly',
-    weekend_adjustment: 'none', day_of_month: 1, start_date: '2026-10-01', end_date: null,
+    weekend_adjustment: 'none', business_day: null, count_saturdays: false,
+    holiday_calendar: null, grace_days: 0, match_keywords: null, amount_tolerance_percent: 0, day_of_month: 1, start_date: '2026-10-01', end_date: null,
     is_active: true, auto_generate: true, next_occurrence: '2026-12-01', amount_primary: null,
     fx_rate_used: null, is_provision: false,
     ...overrides,
@@ -60,7 +61,7 @@ function renderForm(seed: RecurringTransaction | null) {
 }
 
 const provisionBox = () => screen.getByRole('checkbox', { name: new RegExp(t('fork.recurringProvision.switch')) })
-const autoGenerateBox = () => screen.queryByRole('checkbox', { name: new RegExp(t('recurring.autoGenerate')) })
+const autoGenerateBox = () => screen.queryByRole('switch', { name: new RegExp(t('recurring.autoGenerate')) })
 
 beforeEach(() => {
   vi.mocked(currencies.list).mockResolvedValue([])

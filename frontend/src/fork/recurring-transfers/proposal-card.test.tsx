@@ -19,7 +19,7 @@ vi.mock('@/lib/api', () => ({
   transactions: {},
 }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
-vi.mock('@/hooks/use-display-locale', () => ({ useDateLocale: () => 'en-GB' }))
+vi.mock('@/hooks/use-display-locale', () => ({ useDateLocale: () => 'en-GB', useDisplayLocale: () => 'en-US' }))
 
 import { ProposalCard } from '@/components/agents/proposal-card'
 

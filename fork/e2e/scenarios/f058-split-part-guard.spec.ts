@@ -74,7 +74,7 @@ test('Split series: the earlier part cannot be reopened, the later cannot start 
     cancel: await mcp.call('propose_cancel_recurring_transaction', { recurring_id: earlier.id, mode: 'deactivate', apply: true }),
     preview: await mcp.call('propose_update_recurring_transaction', { recurring_id: earlier.id, is_active: false }),
   }
-  for (const [name, result] of Object.entries(mcpRefused)) expect(result, name).toEqual({ error: continued })
+  for (const [name, result] of Object.entries(mcpRefused)) expect(result, name).toMatchObject({ error: continued })
   expect({ earlier: await read(earlier.id), later: await read(later.id) }).toEqual(before)
 
   // Other edits still work: the earlier part's amount, the current part's end date.

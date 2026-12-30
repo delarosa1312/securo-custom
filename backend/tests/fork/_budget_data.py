@@ -23,11 +23,22 @@ def pin_today(monkeypatch, today: date = TODAY) -> date:
     """Make every `app_today()` in the app return `today`, wherever it was imported."""
     from app.core import app_clock
 
+    def pinned() -> date:  # one function for every module, so pinning again in the same test finds it
+        return today
+
+    def pinned_in(timezone) -> date:
+        return today
+
     original = app_clock.app_today
     for name, module in list(sys.modules.items()):
         if name.startswith(("app.", "mcp_server")) and getattr(module, "app_today", None) is original:
-            monkeypatch.setattr(module, "app_today", lambda: today)
-    monkeypatch.setattr(app_clock, "app_today", lambda: today)
+            monkeypatch.setattr(module, "app_today", pinned)
+    monkeypatch.setattr(app_clock, "app_today", pinned)
+    today_in = app_clock.today_in
+    for name, module in list(sys.modules.items()):  # the generation reads each workspace's own day
+        if name.startswith(("app.", "mcp_server")) and getattr(module, "today_in", None) is today_in:
+            monkeypatch.setattr(module, "today_in", pinned_in)
+    monkeypatch.setattr(app_clock, "today_in", pinned_in)
     return today
 
 

@@ -1,8 +1,13 @@
 """Income and expenses by category for a month, confirmed and projected (issue #98, D7).
 
-A credit in a category nets against that category's debits of the same month first (Q9, Q21:
-a refund lowers spending, it is not income), so a category is income when its credits exceed its
-debits and spending otherwise. Confirmed: posted rows up to today. Projected: plus pending and
+The refund rule is upstream's (ADR 0086, D-053): a credit filed in a category marked as income, or
+in none, is income; a credit in any other category is money back and lowers that category's
+spending, below zero when it gives back more than the month spent. A debit is always spending. So
+every line adds up to the dashboard card's income and expenses. With no account filter, a refund
+linked to its purchase counts in the purchase's month only, and a row shared with other people
+counts at the user's share, as on the card.
+
+Confirmed: posted rows up to today. Projected: plus pending and
 future rows and recurring occurrences of the month, the same pieces as the dashboard card's
 projected income and expenses. Transfers and transfer-like categories are neither. Viewing writes
 nothing.
@@ -15,12 +20,13 @@ from datetime import date
 from decimal import Decimal
 from typing import Optional
 
-from sqlalchemy import case, func, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.app_clock import app_today
 from app.core.config import get_settings
 from app.fork.account_projection import ZERO, money, month_bounds
+from app.fork.linked_refunds import EXPENSE, INCOME, Offset, sided
 from app.models.category import Category
 from app.models.transaction import Transaction
 from app.models.user import User
@@ -49,21 +55,62 @@ class Breakdown:
         return sum((getattr(line, figure) for line in getattr(self, side)), ZERO)
 
 
-_UNCATEGORIZED_IN, _UNCATEGORIZED_OUT = "uncategorized-in", "uncategorized-out"
+class _Sums:
+    """Amounts by ``(category, side)``."""
 
-
-class _Net:
     def __init__(self) -> None:
         self.confirmed: dict = {}
         self.projected: dict = {}
 
-    def add(self, category_id, signed: Decimal, confirmed: bool) -> None:
-        if category_id is None:
-            # No category is not one category: uncategorized money in and out are not netted against each other.
-            category_id = _UNCATEGORIZED_IN if signed > 0 else _UNCATEGORIZED_OUT
+    def add(self, category_id, side: str, amount: Decimal, confirmed: bool) -> None:
         targets = [self.projected] + ([self.confirmed] if confirmed else [])
         for target in targets:
-            target[category_id] = target.get(category_id, ZERO) + signed
+            target[(category_id, side)] = target.get((category_id, side), ZERO) + amount
+
+
+def _side(tx_type: str, is_money_back: bool) -> tuple[str, int]:
+    """The side an amount counts on, and its sign there."""
+    if tx_type != "credit":
+        return EXPENSE, 1
+    return (EXPENSE, -1) if is_money_back else (INCOME, 1)
+
+
+async def _posted_offsets(session, user_id, workspace_id, start, end, accrual: bool, primary: str) -> list[Offset]:
+    """What the card takes off the posted rows, by category: links between a refund and its purchase, and the
+    other people's part of shared rows (`owner_split_offset_pnl`)."""
+    from app.services._query_filters import (
+        _others_share_in_primary,
+        _owner_split_rows,
+        credit_lines,
+        money_back_ids,
+        share_by_line,
+    )
+    from app.services.reimbursement_netting import reimbursement_offset_parts
+
+    found = await sided(session, await reimbursement_offset_parts(
+        session, user_id, start, end, use_effective_date=accrual, primary_currency=primary, workspace_id=workspace_id,
+    ))
+    rows = await _owner_split_rows(
+        session, user_id, start, end, accrual, workspace_id, primary_currency=primary, stamped_members_only=True,
+    )
+    lines = await credit_lines(session, [row.id for row in rows if row.type == "credit"])
+    money_back = await money_back_ids(
+        session,
+        [row.category_id for row in rows if row.type == "credit"]
+        + [category_id for parts in lines.values() for category_id, _amount, _counts in parts],
+    )
+    rates: dict = {}
+    for row in rows:
+        share = await _others_share_in_primary(session, row, primary, rates)
+        if share is None:
+            continue
+        shares = share_by_line(row.category_id, share, lines.get(row.id)) if row.type == "credit" else [
+            (row.category_id, share)
+        ]
+        for category_id, part in shares:
+            side, sign = _side(row.type, category_id in money_back)
+            found.append(Offset(category_id, side, sign * Decimal(str(part))))
+    return found
 
 
 async def category_breakdown(
@@ -75,9 +122,14 @@ async def category_breakdown(
 ) -> Breakdown:
     from app.fork import fx_projection_hooks as fork_fx
     from app.services._query_filters import (
+        category_counts_as_pnl,
         counts_as_user_pnl,
+        forecast_owner_share_fractions,
         line_category_id,
+        line_cents_after_share,
         line_primary_or_amount,
+        money_back_ids,
+        pnl_direction,
         reporting_date_col,
         unconverted_currencies_in,
         user_pnl_parts,
@@ -95,7 +147,7 @@ async def category_breakdown(
     viewer = await viewer_currency(session, primary)
     accounting_mode = await get_credit_card_accounting_mode(session)
     report_date = reporting_date_col(accounting_mode)
-    net = _Net()
+    sums = _Sums()
     if account_ids is not None and not account_ids:
         return Breakdown(month_start, primary, [], [])
     acct_filter = [Transaction.account_id.in_(account_ids)] if account_ids is not None else []
@@ -116,20 +168,29 @@ async def category_breakdown(
         )
 
     left_out.update(await unconverted_currencies_in(session, posted_rows, viewer=viewer))
-    posted = await session.execute(
-        posted_rows(
-            line_category_id(),
-            Transaction.type,
-            func.sum(case((Transaction.type == "credit", amount), else_=-amount)),
-        ).group_by(line_category_id(), Transaction.type)
-    )
-    for category_id, _type, signed in posted.all():
-        net.add(category_id, money(signed), confirmed=True)
+    posted = (await session.execute(
+        posted_rows(line_category_id(), Transaction.type, func.sum(func.abs(amount)))
+        .group_by(line_category_id(), Transaction.type)
+    )).all()
+    money_back = await money_back_ids(session, [category_id for category_id, tx_type, _ in posted if tx_type == "credit"])
+    for category_id, tx_type, total in posted:
+        side, sign = _side(tx_type, category_id in money_back)
+        sums.add(category_id, side, sign * money(total), confirmed=True)
+    if account_ids is None:
+        for offset in await _posted_offsets(
+            session, user_id, workspace_id, month_start, month_end, accounting_mode == "accrual", primary,
+        ):
+            sums.add(offset.category_id, offset.side, -offset.amount, confirmed=True)
 
     fx_today = fork_fx.TodayRates(session)
-    for tx in await _get_forecast_transactions(
+    forecast = await _get_forecast_transactions(
         session, workspace_id, month_start, month_end, account_ids, range_date_col=report_date,
-    ):
+    )
+    fractions = (
+        await forecast_owner_share_fractions(session, user_id, forecast, primary_currency=primary)
+        if account_ids is None else {}
+    )
+    for tx in forecast:
         parts = user_pnl_parts(tx)
         if not parts:
             continue
@@ -140,45 +201,51 @@ async def category_breakdown(
                 left_out.add(tx.currency.upper())
                 continue
         whole = abs(Decimal(str(stamped)))
-        for category_id, _category, ratio in parts:
-            part = money(whole * Decimal(str(ratio)))
-            net.add(category_id, part if tx.type == "credit" else -part, confirmed=False)
+        share = fractions.get(tx.id, Decimal("1"))
+        if tx.has_category_lines and tx.category_lines:
+            cents = line_cents_after_share(tx, whole, share, whole_row=bool(share != 1 and tx.splits))
+            counted = [
+                (line.category_id, line.category, part) for line, part in zip(tx.category_lines, cents)
+                if category_counts_as_pnl(line.category)
+            ]
+        else:
+            counted = [(tx.category_id, tx.category, money(whole * share))]
+        for category_id, category, part in counted:
+            side, sign = _side(tx.type, pnl_direction(tx.type, category) != "income")
+            sums.add(category_id, side, sign * part, confirmed=False)
 
-    for proj in await _get_recurring_projections(
+    projections = await _get_recurring_projections(
         session, workspace_id, month_start, month_end, account_ids, accounting_mode=accounting_mode,
-    ):
+    )
+    money_back = await money_back_ids(session, [p["category_id"] for p in projections if p["type"] == "credit"])
+    for proj in projections:
         converted, _ = await convert_or_none(session, Decimal(str(proj["amount"])), proj["currency"], primary)
         if converted is None:
             left_out.add(proj["currency"].upper())
             continue
         part = money(abs(Decimal(str(converted))))
-        net.add(proj["category_id"], part if proj["type"] == "credit" else -part, confirmed=False)
+        side, sign = _side(proj["type"], proj["category_id"] in money_back)
+        sums.add(proj["category_id"], side, sign * part, confirmed=False)
 
-    ids = {cid for cid in [*net.projected, *net.confirmed] if isinstance(cid, uuid.UUID)}
+    ids = {category_id for category_id, _ in sums.projected if category_id is not None}
     meta = {
         c.id: c for c in (await session.execute(select(Category).where(Category.id.in_(ids)))).scalars().all()
     } if ids else {}
-    income, expenses = [], []
-    for key in set(net.projected) | set(net.confirmed):
-        confirmed = net.confirmed.get(key, ZERO)
-        projected = net.projected.get(key, ZERO)
-        category_id = key if isinstance(key, uuid.UUID) else None
+    income: list[CategoryLine] = []
+    expenses: list[CategoryLine] = []
+    for (category_id, side), projected in sums.projected.items():
+        confirmed = money(sums.confirmed.get((category_id, side), ZERO))
+        projected = money(projected)
+        if not confirmed and not projected:
+            continue
         category = meta.get(category_id) if category_id else None
-
-        def line(confirmed_part: Decimal, projected_part: Decimal) -> CategoryLine:
-            return CategoryLine(
-                category_id=category_id,
-                name=category.name if category else None,
-                icon=category.icon if category else None,
-                color=category.color if category else None,
-                confirmed=max(confirmed_part, ZERO),
-                projected=max(projected_part, ZERO),
-            )
-
-        # Each figure on its own side: a category can be income so far and spending by the month's end.
-        if confirmed > 0 or projected > 0:
-            income.append(line(confirmed, projected))
-        if confirmed < 0 or projected < 0:
-            expenses.append(line(-confirmed, -projected))
+        (income if side == INCOME else expenses).append(CategoryLine(
+            category_id=category_id,
+            name=category.name if category else None,
+            icon=category.icon if category else None,
+            color=category.color if category else None,
+            confirmed=confirmed,
+            projected=projected,
+        ))
     key = lambda line: (-line.projected, -line.confirmed, (line.name or "").lower())  # noqa: E731
     return Breakdown(month_start, primary, sorted(income, key=key), sorted(expenses, key=key), sorted(left_out))

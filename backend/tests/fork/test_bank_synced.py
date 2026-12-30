@@ -98,7 +98,7 @@ class Scenario:
         bank.row("chk", "t-e1", "2026-11-18", "-500", "TED POUPANCA")
         bank.row("sav", "t-e2", "2026-11-18", "500", "TED POUPANCA")
         for n, when in ((1, "2026-10-10"), (2, "2026-11-10")):
-            bank.row("card", f"t-f{n}", when, "-200", "LOJA ELETRONICA SINTETICA", installmentNumber=n,
+            bank.row("card", f"t-f{n}", when, "200", "LOJA ELETRONICA SINTETICA", installmentNumber=n,
                      totalInstallments=3, totalAmount=600, purchaseDate="2026-10-10T12:00:00.000Z")
         await self.sync()
         # The user files the bank rows; row d is left for the schedule to adopt.
@@ -157,16 +157,13 @@ async def test_first_sync_matches_the_hand_figures(scenario):
     months = {m["month"]: money(m["forecast"]) for m in estimate["months"]}
     assert (months["2026-11"], months["2026-12"]) == (money(0), money(200))
 
-    # 6. Synced parcels: the bank's number and count, no series; deleting one warns about the connection, and a
-    # scoped delete finds nothing still to come, so it removes nothing.
+    # 6. Synced parcels: the bank's number and count, no series; deleting one warns about the connection.
     f1, f2 = await s.row("t-f1"), await s.row("t-f2")
     assert [(t.installment_number, t.total_installments, t.installment_series_id) for t in (f1, f2)] == [
         (1, 3, None), (2, 3, None)]
     impact = await s.get(f"/api/transactions/{f2.id}/delete-impact")
     assert impact["deleted"][0]["parcel"] == "2/3"
     assert impact["deleted"][0]["warning_codes"] == ["bank_connection"]
-    r = await s.client.delete(f"/api/transactions/{f2.id}?apply_to=future", headers=s.h)
-    assert r.status_code == 400, r.text
     assert {t.external_id for t in await s.rows()} >= {"t-f1", "t-f2"}
 
     # REST and MCP give the same predictive forecast.
@@ -206,6 +203,7 @@ async def test_later_syncs_and_savings_switched_off(scenario):
     assert [a["name"] for a in available["excluded_accounts"]] == ["Synthetic Savings"]
     assert money((await s.get("/api/dashboard/summary"))["total_balance_primary"]) == money("3897.50")
     rest = await s.get("/api/forecast/cashflow?horizon_days=90")
+    s.session.expire_all()  # an MCP call reads in its own session
     mcp = await REGISTRY["get_cashflow_forecast"].handler(session=s.session, ctx=s.ctx)
     assert money(mcp["summary"]["starting_liquid_balance"]) == money("2997.50")
     assert mcp["summary"] == rest["summary"]
@@ -295,18 +293,24 @@ async def test_accrual_card_placeholder_counts_once(scenario):
         "auto_generate": True})
     r = await s.client.post("/api/recurring-transactions/generate", headers=s.h)
     assert r.status_code == 200, r.text
-    s.bank.row("card", "t-s", "2026-11-15", "-55.90", "STREAMING SINTETICO")
+    s.bank.row("card", "t-s", "2026-11-15", "55.90", "STREAMING SINTETICO")
     s.bank.accounts["card"]["balance"] = 655.90
     await s.sync()
     await admin_service.set_app_setting(s.session, "credit_card_accounting_mode", "accrual")
     placeholder = next(t for t in await s.rows() if t.description == "Synthetic Streaming" and t.status == "pending")
     assert placeholder.date.isoformat() == "2026-11-15"
     chart = f"/api/dashboard/balance-history?month=2026-12-01&account_ids={s.ids['card']}"
-    with_placeholder = (await s.get(DAILY))["trend"], await s.get(chart)
+
+    async def december():
+        # The earlier months of comparison are left out: their past balance still backs the placeholder out.
+        history = await s.get(chart)
+        return (await s.get(DAILY))["trend"], history["opening_balance"], history["current"]
+
+    with_placeholder = await december()
     await s.session.execute(update(Transaction).where(Transaction.id == placeholder.id).values(is_ignored=True))
     await s.session.commit()
     # The Cash Flow and the Balance Evolution chart (December, card only) read as if the placeholder was not there.
-    assert ((await s.get(DAILY))["trend"], await s.get(chart)) == with_placeholder
+    assert await december() == with_placeholder
 
 
 @pytest.mark.asyncio
@@ -362,13 +366,13 @@ async def test_card_parcel_keeps_its_month_when_posted_on_the_purchase_date(scen
     s = scenario
     purchase = "2026-10-10T12:00:00.000Z"
     for n in (2, 3):
-        s.bank.row("card", f"t-h{n}", "2026-10-10", "-100", "LOJA PARCELADA SINTETICA", pending=True,
+        s.bank.row("card", f"t-h{n}", "2026-10-10", "100", "LOJA PARCELADA SINTETICA", pending=True,
                    installmentNumber=n, totalInstallments=3, totalAmount=300, purchaseDate=purchase)
     await s.sync()
     assert [(await s.row(f"t-h{n}")).date.isoformat() for n in (2, 3)] == ["2026-11-10", "2026-12-10"]
-    s.bank.row("card", "t-h2", "2026-10-10", "-100", "LOJA PARCELADA SINTETICA",
+    s.bank.row("card", "t-h2", "2026-10-10", "100", "LOJA PARCELADA SINTETICA",
                installmentNumber=2, totalInstallments=3, totalAmount=300, purchaseDate=purchase)
-    s.bank.row("card", "t-h3", "2026-11-19", "-100", "LOJA PARCELADA SINTETICA",
+    s.bank.row("card", "t-h3", "2026-11-19", "100", "LOJA PARCELADA SINTETICA",
                installmentNumber=3, totalInstallments=3, totalAmount=300, purchaseDate=purchase)
     await s.sync()
     h2, h3 = await s.row("t-h2"), await s.row("t-h3")

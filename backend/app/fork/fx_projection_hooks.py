@@ -14,7 +14,7 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import Decimal
-from typing import Optional
+from typing import Callable, Optional
 
 from sqlalchemy import case, select
 
@@ -221,6 +221,40 @@ async def unstamped_row(session, amount, currency: str, primary: str, on: date) 
     return converted
 
 
+async def _native_moves(
+    session, workspace_id, start: date, end: date, currency: str, account_ids, *, exclude_opening_balance: bool = False, date_col=None,
+) -> dict[date, float]:
+    """One currency's posted moves per day, with a connected card's installments on their purchase day (#2280),
+    as `_balance_at` counts them."""
+    from app.services.dashboard_service import _daily_balance_deltas_by_date, _installment_purchase_effects_by_date
+
+    moves = dict(await _daily_balance_deltas_by_date(
+        session, workspace_id, start, end, exclude_opening_balance=exclude_opening_balance, date_col=date_col,
+        primary_currency_hint=currency, account_ids=account_ids, rates=ONLY_OWN,
+    ))
+    effects = await _installment_purchase_effects_by_date(
+        session, workspace_id, start, end, date_col=date_col,
+        primary_currency_hint=currency, account_ids=account_ids, rates=ONLY_OWN,
+    )
+    for day, effect in effects.items():
+        moves[day] = moves.get(day, 0.0) + effect
+    return moves
+
+
+async def _held_by_providers(session, workspace_id, currency: str, account_ids) -> Decimal:
+    """The installments dated after today that connected cards in ``currency`` already hold in their balance."""
+    from app.models.account import Account
+    from app.services.dashboard_service import _future_installments
+
+    stmt = select(Account).where(
+        Account.workspace_id == workspace_id, Account.is_closed == False, Account.currency == currency,  # noqa: E712
+    )
+    if account_ids is not None:
+        stmt = stmt.where(Account.id.in_(account_ids))
+    held = await _future_installments(session, list((await session.execute(stmt)).scalars().all()))
+    return sum((Decimal(str(amount)) for rows in held.values() for _, amount in rows), Decimal("0"))
+
+
 def _native_delta(currency: str):
     from app.services.dashboard_service import _signed_transaction_amount
 
@@ -247,15 +281,16 @@ async def _in_primary(session, primary, native: dict[date, dict[str, Decimal]]) 
 
 async def chart_past(
     session, workspace_id, primary: str, start: date, end: date, account_ids, accounting_mode: str, date_col,
+    netting: Optional[Callable] = None,
 ) -> Optional[dict[date, float]]:
     """The Balance Evolution chart's days before today, from ``start - 1`` (its opening), at their own rate.
 
-    ``end`` is exclusive. None when no foreign currency is in view or no day is past.
+    ``end`` is exclusive. None when no foreign currency is in view or no day is past. ``netting`` is the chart's own
+    ``netting_effects`` (ADR 0033), in the primary currency.
     """
     from app.services.dashboard_service import (
         _accrual_straddle_adjustment,
         _balance_at,
-        _daily_balance_deltas_by_date,
     )
 
     today = app_today()
@@ -271,14 +306,21 @@ async def chart_past(
         running = Decimal(str(await _balance_at(session, workspace_id, opening, primary_currency_hint=currency, account_ids=account_ids, rates=ONLY_OWN)))
         if accounting_mode == "accrual":
             running += Decimal(str(await _accrual_straddle_adjustment(session, workspace_id, opening, primary_currency_hint=currency, account_ids=account_ids, rates=ONLY_OWN)))
-        deltas = await _daily_balance_deltas_by_date(
-            session, workspace_id, start, last, exclude_opening_balance=True, date_col=date_col, primary_currency_hint=currency, account_ids=account_ids, rates=ONLY_OWN,
+        deltas = await _native_moves(
+            session, workspace_id, start, last, currency, account_ids, exclude_opening_balance=True, date_col=date_col,
         )
         native.setdefault(opening, {})[currency] = running
         for day in _days(start, last):
             running += Decimal(str(deltas.get(day, 0.0)))
             native.setdefault(day, {})[currency] = running
-    return {p.day: float(p.balance) for p in await _in_primary(session, primary, native)}
+    balances = {p.day: float(p.balance) for p in await _in_primary(session, primary, native)}
+    if netting is not None:
+        moved = sum((await netting(date.min, start)).values())
+        effects = await netting(start, last)
+        for day in sorted(balances):
+            moved += effects.get(day, 0.0) if day >= start else 0.0
+            balances[day] += moved
+    return balances
 
 
 async def calendar_past(
@@ -286,7 +328,7 @@ async def calendar_past(
 ) -> Optional[dict[date, float]]:
     """The calendar's ending balances on the grid days before today, at their own rate."""
     from app.fork.projection_consistency import calendar_row_moves
-    from app.services.dashboard_service import _balance_at, _daily_balance_deltas_by_date
+    from app.services.dashboard_service import _balance_at
 
     today = app_today()
     last = min(grid_end, today)
@@ -304,7 +346,7 @@ async def calendar_past(
             session, workspace_id, today, grid_start, grid_end, account_ids, _native_delta(currency),
         )
         running += Decimal(str(seed))
-        deltas = await _daily_balance_deltas_by_date(session, workspace_id, grid_start, grid_end, primary_currency_hint=currency, account_ids=account_ids, rates=ONLY_OWN)
+        deltas = await _native_moves(session, workspace_id, grid_start, grid_end, currency, account_ids)
         for day in _days(grid_start, last):
             running += Decimal(str(deltas.get(day, 0.0))) + Decimal(str(moves.get(day, 0.0)))
             native.setdefault(day, {})[currency] = running
@@ -345,6 +387,7 @@ async def cash_flow_past(
     native: dict[date, dict[str, Decimal]] = {}
     for currency in currencies:
         now = Decimal(str(await _balance_at(session, workspace_id, today, primary_currency_hint=currency, account_ids=account_ids, rates=ONLY_OWN)))
+        now -= await _held_by_providers(session, workspace_id, currency, account_ids)  # as the report's own start (#2280)
         if accrual:
             for tx in forecast_rows:
                 ratio = user_pnl_ratio(tx)

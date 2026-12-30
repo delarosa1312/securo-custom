@@ -5,6 +5,7 @@ import {
   sidebarAccountBalance,
   sidebarAccounts,
   sortAccountsByAbsoluteBalance,
+  hasFxEstimate,
   sumAccountsTotal,
 } from '@/lib/account-utils'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
@@ -21,7 +22,10 @@ import { ConnectionLost } from '@/components/connection-lost'
 import { EmailChangeDialog } from '@/components/email-change-dialog'
 import { auth as authApi } from '@/lib/api'
 import { resolveSupportedLang } from '@/lib/i18n'
+import { useChooseLanguage } from '@/hooks/use-choose-language'
 import { OnboardingTour } from '@/components/onboarding-tour'
+import { markOnboardingDoneHere, onboardingDoneHere } from '@/lib/onboarding-done'
+import { OnboardingConversation, type OnboardingResult } from '@/components/onboarding-conversation'
 import { accounts as accountsApi, transactions as transactionsApi } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
@@ -41,8 +45,11 @@ import { cn } from '@/lib/utils'
 import { APP_VERSION } from '@/lib/build-info'
 import { ShellLogo } from '@/components/shell-logo'
 import { UpdateAvailableBanner } from '@/components/update-available-banner'
+import { AccountClosingNotice } from '@/components/account-closing-notice'
+import { QuotaExcessBanner } from '@/components/quota-excess-banner'
 import { UpdateAvailableDialog } from '@/components/update-available-dialog'
 import { WorkspaceSwitcher } from '@/components/workspace-switcher'
+import { AccountSecurityItems } from '@/components/account-security-items'
 import { navItems, visibleNavItems, type NavItem } from '@/lib/nav-items'
 import {
   Menu,
@@ -51,13 +58,9 @@ import {
   Eye,
   EyeOff,
   Languages,
-  KeyRound,
   Check,
-  HardDriveDownload,
   Shield,
-  ShieldCheck,
-  Fingerprint,
-  History,
+  Gauge,
   Palette,
   AlertCircle,
 } from 'lucide-react'
@@ -66,17 +69,24 @@ import { usePrivacyMode } from '@/hooks/use-privacy-mode'
 import { ChangePasswordDialog } from '@/components/change-password-dialog'
 import { BackupDialog } from '@/components/backup-dialog'
 import { AccessLogDialog } from '@/components/access-log-dialog'
+import { WorkspaceSuspendedNotice } from '@/components/workspace-suspended-notice'
+import { UsageLimitsDialog } from '@/components/usage-limits-dialog'
+import { useMyQuotas } from '@/hooks/use-quota'
 import { TwoFactorSetup } from '@/components/two-factor-setup'
 import { PasskeyManagementDialog } from '@/components/passkey-management-dialog'
+import { AccessTokensDialog } from '@/components/access-tokens-dialog'
 import { CommandPalette } from '@/components/command-palette'
 import { useCommandPaletteHotkey } from '@/hooks/use-command-palette-hotkey'
 import { GlobalChatPanel } from '@/components/global-chat-panel'
+import { AgentButton } from '@/components/agents/agent-button'
+import { useActiveRuns, useUnreadAnswers } from '@/hooks/use-active-runs'
+import type { AgentRunNow, AgentUnreadAnswer } from '@/lib/api'
 import { useFeatureFlags } from '@/hooks/use-feature-flags'
-import { Bot, Flag, Plus, Puzzle, Search, Sparkles } from 'lucide-react'
+import { Flag, Plus, Puzzle, Search, Sparkles } from 'lucide-react'
 import { useAppTheme } from '@/hooks/use-app-theme'
 import { LibraryProvider } from '@/components/library-provider'
 import { useLibrary } from '@/contexts/library-context'
-import { AssistantContext } from '@/contexts/assistant-context'
+import { AssistantContext, useAssistant } from '@/contexts/assistant-context'
 import { useLocalAuthEnabled } from '@/hooks/use-local-auth'
 import { formatCurrency } from '@/lib/format'
 
@@ -89,6 +99,10 @@ import { usePageWidth } from '@/fork/page-width/use-page-width' // fork #145
 import { PageWidthToggle } from '@/fork/page-width/page-width-toggle' // fork #145
 import { CREATE_TRANSACTION_EVENT, type CreateKind } from '@/fork/transaction-entry/create-events' // fork #116
 import { amountClass } from '@/fork/readability/amount-color' // fork #146
+
+/** The phone header's icon buttons: a 44 px touch target around an icon that keeps its size. */
+const MOBILE_HEADER_BUTTON =
+  'inline-flex size-11 shrink-0 items-center justify-center rounded-md text-sidebar-muted transition-colors hover:text-sidebar-foreground'
 
 /** Placeholder rows shown while the workspace's module list is in flight. */
 function NavSkeleton() {
@@ -107,6 +121,15 @@ function NavSkeleton() {
           ))}
         </div>
       ))}
+    </div>
+  )
+}
+
+/** Shown in the content area while a page's code loads. */
+function PageLoading() {
+  return (
+    <div className="flex items-center justify-center min-h-[50vh]">
+      <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
     </div>
   )
 }
@@ -139,10 +162,14 @@ export function AppLayout() {
   const [changePasswordOpen, setChangePasswordOpen] = useState(false)
   const [twoFactorOpen, setTwoFactorOpen] = useState(false)
   const [passkeysOpen, setPasskeysOpen] = useState(false)
+  const [accessTokensOpen, setAccessTokensOpen] = useState(false)
   const [backupOpen, setBackupOpen] = useState(false)
   const [accessLogOpen, setAccessLogOpen] = useState(false)
+  const [usageLimitsOpen, setUsageLimitsOpen] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [chatOpen, setChatOpen] = useState(false)
+  // A run picked from the agent button opens the chat on its conversation.
+  const [chatFocus, setChatFocus] = useState<{ agentId: string | null; conversationId: string; nonce: number } | null>(null)
   // A message the assistant widget sent, waiting for the chat to pick it up.
   const [chatMessage, setChatMessage] = useState<string | null>(null)
   const [updateDialogOpen, setUpdateDialogOpen] = useState(false)
@@ -180,6 +207,18 @@ export function AppLayout() {
     window.addEventListener(CREATE_TRANSACTION_EVENT, handler)
     return () => window.removeEventListener(CREATE_TRANSACTION_EVENT, handler)
   }, [canWrite, openCreate])
+  const activeRuns = useActiveRuns(chatAvailable)
+  const unreadAnswers = useUnreadAnswers(chatAvailable)
+  const openRun = (run: AgentRunNow) => {
+    if (run.conversation_id) {
+      setChatFocus({ agentId: run.agent_id, conversationId: run.conversation_id, nonce: Date.now() })
+    }
+    setChatOpen(true)
+  }
+  const openUnread = (item: AgentUnreadAnswer) => {
+    setChatFocus({ agentId: item.agent_id, conversationId: item.conversation_id, nonce: Date.now() })
+    setChatOpen(true)
+  }
   const localAuthEnabled = useLocalAuthEnabled()
 
   // ⌘J / Ctrl+J toggles the global slide-over chat from anywhere.
@@ -213,10 +252,25 @@ export function AppLayout() {
   const showTour =
     user &&
     !user.preferences?.onboarding_completed &&
-    !localStorage.getItem('onboarding_completed')
+    !onboardingDoneHere(user.id)
+  // A first access opens on the conversation (ADR 0072). Kept on the screen
+  // too, so a failed save does not ask again.
+  const [firstAccessDone, setFirstAccessDone] = useState(false)
+  // The conversation saves the confirmation before it hands over, so once it
+  // opens it stays until it calls back, whatever the account says meanwhile.
+  const [welcomeOpened, setWelcomeOpened] = useState(false)
+  const needsWelcome = !!showTour && !user.preferences?.first_access_confirmed
+  if (needsWelcome && !welcomeOpened && !firstAccessDone) setWelcomeOpened(true)
+  // Not gated on the tour: the conversation saves `onboarding_completed`
+  // before its last requests, and must stay until it calls back.
+  const showFirstAccess = !firstAccessDone && (needsWelcome || welcomeOpened)
+  // The conversation first mounts once the workspace list is known, then
+  // stays (see `conversation` below).
+  const [conversationMounted, setConversationMounted] = useState(false)
+  if (showFirstAccess && !workspaceLoading && !conversationMounted) setConversationMounted(true)
 
   const handleTourComplete = useCallback(async () => {
-    localStorage.setItem('onboarding_completed', 'true')
+    if (user) markOnboardingDoneHere(user.id)
     try {
       const prefs = {
         ...(user?.preferences || {}),
@@ -236,9 +290,73 @@ export function AppLayout() {
         setChatMessage(message)
         setChatOpen(true)
       },
+      open: () => setChatOpen(true),
     }),
     [chatAvailable],
   )
+
+  // The agents pages send here, asking for the chat, on a managed instance
+  // (ADR 0064): its one assistant lives in the chat, not in a builder.
+  const navigateTo = useNavigate()
+  // The conversation saved everything it learned; take the person where
+  // their numbers come from, and let the assistant speak first if it did.
+  // While it hands over, the app is already there behind it.
+  const [onboardingLeaving, setOnboardingLeaving] = useState(false)
+  // The history entry it left from, until the navigation away commits: that
+  // happens in a transition, and the page still under the old address (the
+  // dashboard) would mount meanwhile and replace the new entry with its own.
+  const [onboardingFrom, setOnboardingFrom] = useState<string | null>(null)
+  if (onboardingFrom !== null && location.key !== onboardingFrom) setOnboardingFrom(null)
+  // The chat it became opens in place, once, with no slide of its own.
+  const [chatInstant, setChatInstant] = useState(false)
+  const handleOnboardingLeaving = useCallback(
+    (result: OnboardingResult) => {
+      setOnboardingLeaving(true)
+      setOnboardingFrom(location.key)
+      // "Connect my bank" lands with the bank picker open.
+      navigateTo(
+        result.destination === 'dashboard' ? '/' : `/${result.destination}`,
+        result.destination === 'accounts' ? { state: { connectBank: true } } : undefined,
+      )
+    },
+    [navigateTo, location.key],
+  )
+  const handleOnboardingDone = useCallback((result: OnboardingResult) => {
+    setFirstAccessDone(true)
+    setOnboardingLeaving(false)
+    if (result.greeting) {
+      setChatInstant(true)
+      setChatFocus({ agentId: result.greeting.agentId, conversationId: result.greeting.conversationId, nonce: Date.now() })
+      setChatOpen(true)
+    }
+  }, [])
+  const openAssistantRequested =
+    Boolean((location.state as { openAssistant?: boolean } | null)?.openAssistant) && !workspaceLoading
+  // Opened once per request (keyed by the history entry), while rendering.
+  const [assistantRequestSeen, setAssistantRequestSeen] = useState<string | null>(null)
+  if (openAssistantRequested && assistantRequestSeen !== location.key) {
+    setAssistantRequestSeen(location.key)
+    if (chatAvailable) setChatOpen(true)
+  }
+  // Then the request leaves the history entry, so a reload doesn't repeat it.
+  useEffect(() => {
+    if (openAssistantRequested) navigateTo(location.pathname, { replace: true, state: null })
+  }, [openAssistantRequested, navigateTo, location.pathname])
+
+  // The full agent page opened a page for the person (ADR 0073): its
+  // conversation is the one the agent button brings back. Taken once per
+  // history entry, then dropped from it (the filters in the address stay).
+  const handedFocus = (location.state as { assistantFocus?: { agentId: string; conversationId: string } } | null)
+    ?.assistantFocus
+  const [handOffSeen, setHandOffSeen] = useState<string | null>(null)
+  if (handedFocus && handOffSeen !== location.key) {
+    setHandOffSeen(location.key)
+    // Each history entry has its own key: a nonce that changes with it.
+    setChatFocus({ ...handedFocus, nonce: [...location.key].reduce((n, c) => (n * 31 + c.charCodeAt(0)) | 0, 7) })
+  }
+  useEffect(() => {
+    if (handedFocus) navigateTo(location.pathname + location.search, { replace: true, state: null })
+  }, [handedFocus, navigateTo, location.pathname, location.search])
 
   const userInitial = user?.email?.charAt(0).toUpperCase() ?? '?'
   const { data: accountsList } = useQuery({
@@ -272,7 +390,7 @@ export function AppLayout() {
   const totalBalance = sumAccountsTotal(visibleAccounts)
   // A foreign account without a real rate adds its native amount, so the
   // total is an estimate; flag it like the dashboard does (#1165, #1474).
-  const totalHasFxFallback = visibleAccounts.some((a) => a.fx_fallback)
+  const totalHasFxFallback = hasFxEstimate(visibleAccounts)
   const versionA11yLabel = t('app.versionAriaLabel', { version: APP_VERSION })
 
   // The workspace list could not be fetched: nothing here is "off", the data
@@ -286,7 +404,22 @@ export function AppLayout() {
     )
   }
 
+  // The first sign-in starts on an empty page with the conversation alone;
+  // the app appears as it hands over. Both returns keep the conversation in
+  // the same place, so it is not remounted when the app joins it.
+  // First mounted once the workspace list is known (a business workspace
+  // starts on its own questions), then kept: a list reloaded later (a
+  // business opened by the answers) must not restart it with its answers lost.
+  const conversation = showFirstAccess && (conversationMounted || !workspaceLoading) ? (
+    <OnboardingConversation onLeaving={handleOnboardingLeaving} onDone={handleOnboardingDone} />
+  ) : null
+  if ((showFirstAccess && !onboardingLeaving) || onboardingFrom !== null) {
+    return <>{conversation}</>
+  }
+
   return (
+    <>
+    {conversation}
     <AssistantContext.Provider value={assistant}>
     <LibraryProvider>
     <div className="min-h-dvh bg-background">
@@ -294,7 +427,7 @@ export function AppLayout() {
       <header className="sticky top-0 z-40 flex h-14 items-center gap-3 bg-sidebar border-b border-sidebar-border px-4 lg:hidden">
         <button
           onClick={() => setSidebarOpen(!sidebarOpen)}
-          className="text-sidebar-muted hover:text-sidebar-foreground transition-colors"
+          className={cn(MOBILE_HEADER_BUTTON, '-mx-3')}
           aria-label={t('app.toggleMenu')}
         >
           <Menu size={20} />
@@ -306,14 +439,22 @@ export function AppLayout() {
           title={t('nav.dashboard')}
         >
           <ShellLogo size={22} className="text-primary shrink-0" />
-          <span className="font-bold text-sidebar-foreground">
+          {/* 44 px targets leave no room for the name on the narrowest phones (under 336 px, or
+              384 px with the assistant's button): the logo alone stays, and the link keeps its label. */}
+          <span
+            className={cn(
+              'font-bold text-sidebar-foreground',
+              // fork #146: wider limits, since the root text size scales the targets up to 125%.
+              chatAvailable ? 'max-[29rem]:hidden' : 'max-[26rem]:hidden',
+            )}
+          >
             {t('app.name')}
           </span>
         </Link>
-        <div className="ms-auto flex items-center gap-2">
+        <div className="ms-auto -me-1.5 flex items-center">
           <button
             onClick={() => setPaletteOpen(true)}
-            className="text-sidebar-muted hover:text-sidebar-foreground transition-colors p-1"
+            className={MOBILE_HEADER_BUTTON}
             title={t('cmdk.triggerAria')}
             aria-label={t('cmdk.triggerAria')}
           >
@@ -322,23 +463,27 @@ export function AppLayout() {
           {!isDesktop && (
             <NotificationBell
               size={18}
-              className="p-1 text-sidebar-muted transition-colors hover:text-sidebar-foreground"
+              className={MOBILE_HEADER_BUTTON}
+              badgeOnIcon
             />
           )}
           {chatAvailable && (
-            <button
-              onClick={() => setChatOpen(true)}
-              className="text-sidebar-muted hover:text-sidebar-foreground transition-colors p-1"
+            <AgentButton
+              variant="icon"
+              runs={activeRuns}
+              unread={unreadAnswers}
+              onOpen={() => setChatOpen(true)}
+              onOpenRun={openRun}
+              onOpenUnread={openUnread}
               title={t('agents.globalChat.openHint')}
-              aria-label={t('agents.globalChat.openHint')}
-            >
-              <Bot size={18} />
-            </button>
+              className={MOBILE_HEADER_BUTTON}
+            />
           )}
           <button
             onClick={togglePrivacyMode}
-            className="text-sidebar-muted hover:text-sidebar-foreground transition-colors p-1"
+            className={MOBILE_HEADER_BUTTON}
             title={privacyMode ? t('privacy.show') : t('privacy.hide')}
+            aria-label={privacyMode ? t('privacy.show') : t('privacy.hide')}
           >
             {privacyMode ? <EyeOff size={18} /> : <Eye size={18} />}
           </button>
@@ -348,10 +493,12 @@ export function AppLayout() {
             onChangePassword={() => setChangePasswordOpen(true)}
             onTwoFactor={() => setTwoFactorOpen(true)}
             onPasskeys={() => setPasskeysOpen(true)}
+            onAccessTokens={() => setAccessTokensOpen(true)}
             localAuthEnabled={localAuthEnabled}
             agentsEnabled={agentsEnabled}
             onBackup={() => setBackupOpen(true)}
             onAccessLog={() => setAccessLogOpen(true)}
+            onUsageLimits={() => setUsageLimitsOpen(true)}
             dark
             isAdmin={user?.is_superuser}
           />
@@ -650,6 +797,7 @@ export function AppLayout() {
           </div>
 
           <div className={cn(desktopSidebarCollapsed && 'lg:hidden')}>
+            <QuotaExcessBanner />
             <UpdateAvailableBanner onOpen={() => setUpdateDialogOpen(true)} />
           </div>
 
@@ -663,9 +811,11 @@ export function AppLayout() {
               onChangePassword={() => setChangePasswordOpen(true)}
               onTwoFactor={() => setTwoFactorOpen(true)}
               onPasskeys={() => setPasskeysOpen(true)}
+              onAccessTokens={() => setAccessTokensOpen(true)}
               localAuthEnabled={localAuthEnabled}
               onBackup={() => setBackupOpen(true)}
               onAccessLog={() => setAccessLogOpen(true)}
+              onUsageLimits={() => setUsageLimitsOpen(true)}
               onUpdateAvailable={() => setUpdateDialogOpen(true)}
               agentsEnabled={agentsEnabled}
               collapsed={desktopSidebarCollapsed}
@@ -699,16 +849,21 @@ export function AppLayout() {
               <div className="flex shrink-0 items-center gap-2 max-lg:hidden">
                 <PageWidthToggle pageKey={pageKey} fullWidth={fullWidth} />{/* fork #145 */}
                 {chatAvailable && (
-                  <button
-                    type="button"
-                    onClick={() => setChatOpen(true)}
-                    title={`${t('agents.globalChat.openHint')} (${isMac ? '⌘J' : 'Ctrl+J'})`}
-                    aria-label={t('agents.globalChat.openHint')}
-                    className="inline-flex h-9 items-center gap-2 rounded-full border border-border/60 px-3 text-[0.8125rem] text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
-                  >
-                    <Bot size={16} />
-                    {t('agents.globalChat.title')}
-                  </button>
+                  <AgentButton
+                    variant="pill"
+                    runs={activeRuns}
+                    unread={unreadAnswers}
+                    onOpen={() => setChatOpen(true)}
+                    onOpenRun={openRun}
+                    onOpenUnread={openUnread}
+                    title={t('agents.globalChat.title')}
+                    className={cn(
+                      'inline-flex h-9 items-center gap-2 rounded-full border px-3 text-[0.8125rem] transition-colors hover:bg-muted/50 hover:text-foreground',
+                      activeRuns.length > 0
+                        ? 'border-primary/40 bg-primary/5 text-foreground'
+                        : 'border-border/60 text-muted-foreground',
+                    )}
+                  />
                 )}
                 {isDesktop && (
                   <NotificationBell className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border/60 text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground data-[state=open]:bg-muted data-[state=open]:text-foreground" />
@@ -717,7 +872,14 @@ export function AppLayout() {
             </div>
           </div>
           <div className={cn('p-6 pb-28 mx-auto', widthClass(fullWidth))}>
-            <Outlet />
+            <AccountClosingNotice />
+            <WorkspaceSuspendedNotice />
+            {/* A page whose code is still loading waits here, so the shell
+                mounts and starts its own requests instead of hiding behind
+                the app-wide fallback until the page arrives. */}
+            <Suspense fallback={<PageLoading />}>
+              <Outlet />
+            </Suspense>
           </div>
         </main>
       </div>
@@ -739,8 +901,13 @@ export function AppLayout() {
         onClose={() => setPasskeysOpen(false)}
         localAuthEnabled={localAuthEnabled}
       />
+      <AccessTokensDialog
+        open={accessTokensOpen}
+        onClose={() => setAccessTokensOpen(false)}
+      />
       <BackupDialog open={backupOpen} onClose={() => setBackupOpen(false)} />
       <AccessLogDialog open={accessLogOpen} onClose={() => setAccessLogOpen(false)} />
+      <UsageLimitsDialog open={usageLimitsOpen} onClose={() => setUsageLimitsOpen(false)} />
       {/* A change of address an administrator asked for, waiting for this
           person's decision (#556). */}
       <EmailChangeDialog />
@@ -756,10 +923,15 @@ export function AppLayout() {
           since the entry point now lives in the sidebar next to ⌘K. */}
       {chatAvailable && (
         <GlobalChatPanel
+          instant={chatInstant}
           open={chatOpen}
-          onOpenChange={setChatOpen}
+          onOpenChange={(next) => {
+            setChatOpen(next)
+            if (!next) setChatInstant(false)
+          }}
           initialMessage={chatMessage}
           onInitialMessageSent={() => setChatMessage(null)}
+          focus={chatFocus}
         />
       )}
       <UpdateAvailableDialog
@@ -769,6 +941,7 @@ export function AppLayout() {
     </div>
     </LibraryProvider>
     </AssistantContext.Provider>
+    </>
   )
 }
 
@@ -778,9 +951,11 @@ function UserMenu({
   onChangePassword,
   onTwoFactor,
   onPasskeys,
+  onAccessTokens,
   localAuthEnabled,
   onBackup,
   onAccessLog,
+  onUsageLimits,
   dark,
   isAdmin,
   agentsEnabled,
@@ -790,9 +965,11 @@ function UserMenu({
   onChangePassword: () => void
   onTwoFactor: () => void
   onPasskeys: () => void
+  onAccessTokens: () => void
   localAuthEnabled: boolean
   onBackup: () => void
   onAccessLog: () => void
+  onUsageLimits: () => void
   dark?: boolean
   isAdmin?: boolean
   agentsEnabled?: boolean
@@ -801,12 +978,16 @@ function UserMenu({
   const { t, i18n } = useTranslation()
   const nav = useNavigate()
   const { openLibrary } = useLibrary()
-  const { pluginsEnabled } = useFeatureFlags()
+  const { pluginsEnabled, managedInstance } = useFeatureFlags()
+  const assistant = useAssistant()
   const currentLang = resolveSupportedLang(i18n.resolvedLanguage ?? i18n.language)
+  const chooseLanguage = useChooseLanguage()
+  const { data: quotas } = useMyQuotas()
+  const hasUsageLimits = (quotas?.counters.length ?? 0) > 0
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" className="relative h-8 w-8 rounded-full p-0" aria-label={t('common.userMenu')}>
+        <Button variant="ghost" className="relative size-11 rounded-full p-0" aria-label={t('common.userMenu')}>
           <Avatar className="h-8 w-8">
             <AvatarFallback
               className={
@@ -833,55 +1014,34 @@ function UserMenu({
             <DropdownMenuSeparator />
           </>
         )}
-        {localAuthEnabled && (
+        <AccountSecurityItems
+          managed={managedInstance}
+          localAuthEnabled={localAuthEnabled}
+          twoFactorEnabled={!!user?.is_2fa_enabled}
+          onChangePassword={onChangePassword}
+          onTwoFactor={onTwoFactor}
+          onPasskeys={onPasskeys}
+          onAccessTokens={onAccessTokens}
+          onBackup={onBackup}
+          onAccessLog={onAccessLog}
+        />
+        {hasUsageLimits && (
           <DropdownMenuItem
-            onClick={onChangePassword}
+            onClick={onUsageLimits}
             className="flex items-center gap-2"
           >
-            <KeyRound size={14} />
-            {t('auth.changePassword')}
+            <Gauge size={14} />
+            {t('quota.menu')}
           </DropdownMenuItem>
         )}
-        {/* Enrolled factors outlive the switch to OIDC-only. Hiding these
-            entries would strand the user with a factor and no way to remove
-            it, since the product has no recovery codes. */}
-        {(localAuthEnabled || user?.is_2fa_enabled) && (
+        {agentsEnabled && (!managedInstance || assistant.available) && (
           <DropdownMenuItem
-            onClick={onTwoFactor}
-            className="flex items-center gap-2"
-          >
-            <ShieldCheck size={14} />
-            {t(localAuthEnabled ? 'auth.twoFactorTitle' : 'auth.disable2fa')}
-          </DropdownMenuItem>
-        )}
-        <DropdownMenuItem
-          onClick={onPasskeys}
-          className="flex items-center gap-2"
-        >
-          <Fingerprint size={14} />
-          {t('auth.passkeysTitle')}
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onClick={onBackup}
-          className="flex items-center gap-2"
-        >
-          <HardDriveDownload size={14} />
-          {t('backup.button')}
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onClick={onAccessLog}
-          className="flex items-center gap-2"
-        >
-          <History size={14} />
-          {t('accessLog.title')}
-        </DropdownMenuItem>
-        {agentsEnabled && (
-          <DropdownMenuItem
-            onClick={() => nav('/agents')}
+            // On a managed instance the entry is the workspace's assistant (ADR 0064).
+            onClick={() => (managedInstance ? assistant.open() : nav('/agents'))}
             className="flex items-center gap-2"
           >
             <Sparkles size={14} />
-            {t('nav.aiAgents')}
+            {managedInstance ? t('nav.assistant') : t('nav.aiAgents')}
           </DropdownMenuItem>
         )}
         {pluginsEnabled && (
@@ -914,7 +1074,7 @@ function UserMenu({
                 {t('setup.language')}
               </DropdownMenuLabel>
               <DropdownMenuItem
-                onClick={() => i18n.changeLanguage('ru')}
+                onClick={() => void chooseLanguage('ru')}
                 className="flex items-center gap-2"
               >
                 <span className="flex-1">Русский</span>
@@ -923,7 +1083,7 @@ function UserMenu({
                 )}
               </DropdownMenuItem>
               <DropdownMenuItem
-                onClick={() => i18n.changeLanguage('de')}
+                onClick={() => void chooseLanguage('de')}
                 className="flex items-center gap-2"
               >
                 <span className="flex-1">Deutsch</span>
@@ -932,7 +1092,7 @@ function UserMenu({
                 )}
               </DropdownMenuItem>
               <DropdownMenuItem
-                onClick={() => i18n.changeLanguage('uk')}
+                onClick={() => void chooseLanguage('uk')}
                 className="flex items-center gap-2"
               >
                 <span className="flex-1">Українська</span>
@@ -941,7 +1101,7 @@ function UserMenu({
                 )}
               </DropdownMenuItem>
               <DropdownMenuItem
-                onClick={() => i18n.changeLanguage('pt-BR')}
+                onClick={() => void chooseLanguage('pt-BR')}
                 className="flex items-center gap-2"
               >
                 <span className="flex-1">Português (BR)</span>
@@ -950,7 +1110,7 @@ function UserMenu({
                 )}
               </DropdownMenuItem>
               <DropdownMenuItem
-                onClick={() => i18n.changeLanguage('pt-PT')}
+                onClick={() => void chooseLanguage('pt-PT')}
                 className="flex items-center gap-2"
               >
                 <span className="flex-1">Português (PT)</span>
@@ -959,7 +1119,7 @@ function UserMenu({
                 )}
               </DropdownMenuItem>
               <DropdownMenuItem
-                onClick={() => i18n.changeLanguage('en')}
+                onClick={() => void chooseLanguage('en')}
                 className="flex items-center gap-2"
               >
                 <span className="flex-1">English</span>
@@ -968,7 +1128,7 @@ function UserMenu({
                 )}
               </DropdownMenuItem>
               <DropdownMenuItem
-                onClick={() => i18n.changeLanguage('es')}
+                onClick={() => void chooseLanguage('es')}
                 className="flex items-center gap-2"
               >
                 <span className="flex-1">Español</span>
@@ -977,7 +1137,7 @@ function UserMenu({
                 )}
               </DropdownMenuItem>
               <DropdownMenuItem
-                onClick={() => i18n.changeLanguage('hi')}
+                onClick={() => void chooseLanguage('hi')}
                 className="flex items-center gap-2"
               >
                 <span className="flex-1">हिन्दी</span>
@@ -986,7 +1146,7 @@ function UserMenu({
                 )}
               </DropdownMenuItem>
               <DropdownMenuItem
-                onClick={() => i18n.changeLanguage('pl')}
+                onClick={() => void chooseLanguage('pl')}
                 className="flex items-center gap-2"
               >
                 <span className="flex-1">Polski</span>
@@ -995,7 +1155,7 @@ function UserMenu({
                 )}
               </DropdownMenuItem>
               <DropdownMenuItem
-                onClick={() => i18n.changeLanguage('it')}
+                onClick={() => void chooseLanguage('it')}
                 className="flex items-center gap-2"
               >
                 <span className="flex-1">Italiano</span>
@@ -1004,7 +1164,7 @@ function UserMenu({
                 )}
               </DropdownMenuItem>
               <DropdownMenuItem
-                onClick={() => i18n.changeLanguage('fr')}
+                onClick={() => void chooseLanguage('fr')}
                 className="flex items-center gap-2"
               >
                 <span className="flex-1">Français</span>
@@ -1013,7 +1173,7 @@ function UserMenu({
                 )}
               </DropdownMenuItem>
               <DropdownMenuItem
-                onClick={() => i18n.changeLanguage('nl')}
+                onClick={() => void chooseLanguage('nl')}
                 className="flex items-center gap-2"
               >
                 <span className="flex-1">Nederlands</span>
@@ -1022,7 +1182,7 @@ function UserMenu({
                 )}
               </DropdownMenuItem>
               <DropdownMenuItem
-                onClick={() => i18n.changeLanguage('cs')}
+                onClick={() => void chooseLanguage('cs')}
                 className="flex items-center gap-2"
               >
                 <span className="flex-1">Čeština</span>
@@ -1031,7 +1191,7 @@ function UserMenu({
                 )}
               </DropdownMenuItem>
               <DropdownMenuItem
-                onClick={() => i18n.changeLanguage('sk')}
+                onClick={() => void chooseLanguage('sk')}
                 className="flex items-center gap-2"
               >
                 <span className="flex-1">Slovenčina</span>
@@ -1040,7 +1200,7 @@ function UserMenu({
                 )}
               </DropdownMenuItem>
               <DropdownMenuItem
-                onClick={() => i18n.changeLanguage('hu')}
+                onClick={() => void chooseLanguage('hu')}
                 className="flex items-center gap-2"
               >
                 <span className="flex-1">Magyar</span>
@@ -1049,7 +1209,7 @@ function UserMenu({
                 )}
               </DropdownMenuItem>
               <DropdownMenuItem
-                onClick={() => i18n.changeLanguage('el')}
+                onClick={() => void chooseLanguage('el')}
                 className="flex items-center gap-2"
               >
                 <span className="flex-1">Ελληνικά</span>
@@ -1058,7 +1218,7 @@ function UserMenu({
                 )}
               </DropdownMenuItem>
               <DropdownMenuItem
-                onClick={() => i18n.changeLanguage('ja')}
+                onClick={() => void chooseLanguage('ja')}
                 className="flex items-center gap-2"
               >
                 <span className="flex-1">日本語</span>
@@ -1067,11 +1227,29 @@ function UserMenu({
                 )}
               </DropdownMenuItem>
               <DropdownMenuItem
-                onClick={() => i18n.changeLanguage('he')}
+                onClick={() => void chooseLanguage('he')}
                 className="flex items-center gap-2"
               >
                 <span className="flex-1">עברית</span>
                 {currentLang === 'he' && (
+                  <Check size={13} className="text-primary" />
+                )}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => void chooseLanguage('zh-CN')}
+                className="flex items-center gap-2"
+              >
+                <span className="flex-1">简体中文</span>
+                {currentLang === 'zh-CN' && (
+                  <Check size={13} className="text-primary" />
+                )}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => void chooseLanguage('zh-HK')}
+                className="flex items-center gap-2"
+              >
+                <span className="flex-1">繁體中文 (香港)</span>
+                {currentLang === 'zh-HK' && (
                   <Check size={13} className="text-primary" />
                 )}
               </DropdownMenuItem>

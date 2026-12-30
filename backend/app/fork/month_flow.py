@@ -9,7 +9,8 @@ internal and in neither), opening and closing balance. Two more figures make the
     opening + income - expenses + transfers in - transfers out + other movements
         + exchange rate adjustment = closing
 
-"Other movements" are rows kept out of income and expenses (excluded from P&L, opening balances).
+"Other movements" are rows kept out of income and expenses (excluded from P&L, opening balances), and what a
+refund linked to its purchase moves outside the purchase's month (`linked_refunds`: it counts there, once).
 "Exchange rate adjustment" is what is left: a row shown at today's rate while it moves its account by
 a saved conversion, and the rate change of foreign money held (zero with one currency, tested).
 Committed only: no estimate or budget is in the calendar. Viewing writes nothing.
@@ -146,7 +147,7 @@ async def _moving_item(session, tx, currency: str):
     )
 
 
-async def _silent_placeholders(session, workspace_id, today: date, days) -> set:
+async def _silent_placeholders(session, workspace_id, today: date, days) -> dict[uuid.UUID, Any]:
     """Rows the calendar lists but no balance moves by (#39): a placeholder generated from a schedule on a connected
     account, pending and dated today or earlier (the bank's own row for it is usually in the provider's figure)."""
     from sqlalchemy import select
@@ -160,13 +161,145 @@ async def _silent_placeholders(session, workspace_id, today: date, days) -> set:
         and item.source == "recurring"
     }
     if not ids:
-        return set()
+        return {}
     result = await session.execute(
-        select(Transaction.id).join(Account, Transaction.account_id == Account.id).where(
+        select(Transaction).join(Account, Transaction.account_id == Account.id).where(
             Transaction.workspace_id == workspace_id, Transaction.id.in_(ids), Account.connection_id.is_not(None),
         )
     )
-    return set(result.scalars().all())
+    return {tx.id: tx for tx in result.scalars().all()}
+
+
+@dataclass
+class _Sides:
+    """An item's amount by where the calendar counts it; ``transfer`` is the signed transfer-like part of a split."""
+
+    income: Decimal
+    expenses: Decimal  # money back on a spending category is negative (ADR 0086)
+    transfer: Decimal = ZERO
+
+
+def _sides_of_lines(tx_type: str, lines) -> _Sides:
+    """``lines``: (category, positive amount) of each part that counts."""
+    from app.services._query_filters import pnl_direction
+
+    sides = _Sides(ZERO, ZERO)
+    credit = tx_type == "credit"
+    for category, amount in lines:
+        if category is not None and category.treat_as_transfer:
+            sides.transfer += amount if credit else -amount
+        elif pnl_direction(tx_type, category) == "income":
+            sides.income += amount
+        else:
+            sides.expenses += -amount if credit else amount
+    return sides
+
+
+async def _sides(session, workspace_id, special: dict, days, deferred, currency: str, linked: bool) -> dict:
+    """The sides of each item that moves on another day than its own, or never: rows by id, occurrences by
+    ``(schedule, date)``."""
+    from sqlalchemy import select
+
+    from app.fork.linked_refunds import forecast_shares
+    from app.models.recurring_transaction import RecurringTransaction
+    from app.services._query_filters import line_cents, line_cents_after_share
+
+    found: dict = {}
+    listed = {item.id: item for day in days for item in day.items if item.id in special}
+    shares = await forecast_shares(session, special.values(), currency) if linked and special else {}
+    for tx_id, tx in special.items():
+        item = listed.get(tx_id)
+        whole = abs(_signed(item)) if item is not None else abs(
+            _signed(await _moving_item(session, tx, currency))
+        )
+        share = shares.get(tx_id, Decimal("1"))
+        if tx.has_category_lines and tx.category_lines:
+            parts = [
+                (line.category, cents) for line, cents in zip(tx.category_lines, line_cents_after_share(tx, whole, share))
+                if not (line.category and line.category.is_ignored)
+            ]
+        else:
+            parts = [(tx.category, money(whole * share))]
+        found[tx_id] = _sides_of_lines(tx.type, parts)
+    rules = {
+        rec.id: rec for rec in (await session.execute(select(RecurringTransaction).where(
+            RecurringTransaction.workspace_id == workspace_id,
+            RecurringTransaction.id.in_({item.recurring_id for item in deferred}),
+        ))).scalars().all()
+    } if deferred else {}
+    for item in deferred:
+        rec, whole = rules.get(item.recurring_id), abs(_signed(item))
+        if rec is not None and rec.has_category_lines and rec.category_lines:
+            cents = line_cents(whole, [Decimal(str(line.amount)) for line in rec.category_lines])
+            parts = [
+                (line.category, part) for line, part in zip(rec.category_lines, cents)
+                if not (line.category and line.category.is_ignored)
+            ]
+        else:
+            parts = [(rec.category if rec is not None else None, whole)]
+        found[(item.recurring_id, item.date)] = _sides_of_lines(item.type, parts)
+    return found
+
+
+async def _linked_apart(session, workspace_id, account_ids, calendar, month_start, month_end, special, today):
+    """``(day, amount, confirmed)`` of what links between a refund and its purchase keep out of the month's income and
+    expenses while the money moves, for the rows the calendar nets on their own day."""
+    from sqlalchemy import select
+
+    from app.fork import linked_refunds
+    from app.models.transaction import Transaction
+
+    if account_ids is not None:
+        return []
+    found = [
+        (offset.on, linked_refunds.moved_apart([offset]), True)
+        for offset in await linked_refunds.posted_by_bank_date(
+            session, workspace_id, calendar.currency, month_start, month_end,
+        )
+    ]
+    ahead = {
+        item.id: item for day in calendar.days if day.in_month for item in day.items
+        if item.id is not None and item.kind == "projected" and item.id not in special and _counted(item)
+        and not item.is_transfer
+    }
+    if ahead:
+        rows = (await session.execute(
+            select(Transaction).where(Transaction.workspace_id == workspace_id, Transaction.id.in_(ahead))
+        )).scalars().all()
+        from app.services._query_filters import user_pnl_parts
+
+        shares = await linked_refunds.forecast_shares(session, rows, calendar.currency)
+        counts = {row.id: sum((ratio for _, _, ratio in user_pnl_parts(row)), ZERO) for row in rows}
+        for tx_id, share in shares.items():
+            item = ahead[tx_id]
+            found.append((item.date, money(_signed(item) * counts[tx_id] * (1 - share)), False))
+    return found
+
+
+async def _held_apart(session, workspace_id, account_ids, calendar, month_start, month_end):
+    """``(amount, confirmed)`` of the installments a card's provider balance holds (#2280): the whole purchase moves
+    the balance on its own day, while each parcel is an expense of its month and moves nothing then."""
+    from sqlalchemy import select
+    from sqlalchemy.orm import joinedload
+
+    from app.models.transaction import Transaction
+    from app.services.dashboard_service import _installment_purchase_effects_by_date, _is_held_installment
+
+    effects = await _installment_purchase_effects_by_date(
+        session, workspace_id, month_start, month_end, primary_currency_hint=calendar.currency, account_ids=account_ids,
+    )
+    found = [(money(sum(effects.values())), True)]
+    listed = {
+        item.id: item for day in calendar.days if day.in_month for item in day.items
+        if item.id is not None and item.kind == "projected" and not item.is_ignored
+    }
+    if listed:
+        rows = (await session.execute(
+            select(Transaction).options(joinedload(Transaction.account))
+            .where(Transaction.workspace_id == workspace_id, Transaction.id.in_(listed))
+        )).scalars().all()
+        found += [(-money(_signed(listed[row.id])), False) for row in rows if _is_held_installment(row)]
+    return found
 
 
 async def month_flow(
@@ -203,7 +336,7 @@ async def month_flow(
     tomorrow = today + timedelta(days=1)
     overdue_rows = [tx for tx in await overdue_pending(session, workspace_id, today, account_ids) if tx.id not in silent]
     overdue = {tx.id for tx in overdue_rows}
-    special = silent | overdue
+    special = {**silent, **{tx.id: tx for tx in overdue_rows}}
     placed: list[tuple[date, Any]] = [  # (the day it moves, item): every listed item that moves the balance
         (cal_day.date, item) for cal_day in in_month for item in cal_day.items
         if not item.is_ignored and item.id not in special and not _deferred(item, today)
@@ -224,6 +357,12 @@ async def month_flow(
             if item.status == "overdue" and not item.is_ignored:
                 placed.append((tomorrow, item))
                 moved_tomorrow.add(id(item))
+    deferred = [
+        item for item in [*(i for d in in_month for i in d.items), *(i for _, i in placed)] if _deferred(item, today)
+    ]
+    counted_as = await _sides(
+        session, workspace_id, special, in_month, deferred, calendar.currency, linked=account_ids is None,
+    )
     transfers = [item for _, item in placed if item.is_transfer]
     sides = {id(item): side for item, side in zip(transfers, _classify(transfers).values())}
 
@@ -244,7 +383,10 @@ async def month_flow(
             if item.is_transfer and _counted(item):
                 figures["transfers"] -= amount  # whole transfer rows are added back by side below
             elif (item.id in special or _deferred(item, today)) and _counted(item) and item.source != "opening_balance":
-                figures["income" if item.type == "credit" else "expenses"] -= abs(amount)
+                away = counted_as[item.id if item.id in special else (item.recurring_id, item.date)]
+                figures["income"] -= away.income
+                figures["expenses"] -= away.expenses
+                figures["transfers"] -= away.transfer
         # What is left in the transfer net is the transfer-like part of split rows.
         for figures, buckets in ((actual, [confirmed, projected]), (ahead, [projected])):
             for bucket in buckets:
@@ -288,15 +430,28 @@ async def month_flow(
             for figures in buckets:
                 figures.other += amount
         elif item.id in overdue or id(item) in moved_tomorrow:
+            moved = counted_as[item.id if item.id in overdue else (item.recurring_id, item.date)]
             for figures in buckets:
-                if item.type == "credit":
-                    figures.income += abs(amount)
+                figures.income += moved.income
+                figures.expenses += moved.expenses
+                figures.other += amount - (moved.income - moved.expenses + moved.transfer)
+            for target in [*buckets, day]:
+                if moved.transfer > 0:
+                    target.transfers_in += moved.transfer
                 else:
-                    figures.expenses += abs(amount)
-            if item.type == "credit":
-                day.income += abs(amount)
-            else:
-                day.expenses += abs(amount)
+                    target.transfers_out -= moved.transfer
+            day.income += moved.income
+            day.expenses += moved.expenses
+    for _, apart, is_confirmed in await _linked_apart(
+        session, workspace_id, account_ids, calendar, month_start, month_end, special, today,
+    ):
+        for figures in [projected] + ([confirmed] if is_confirmed else []):
+            figures.other += apart
+    for apart, is_confirmed in await _held_apart(
+        session, workspace_id, account_ids, calendar, month_start, month_end,
+    ):
+        for figures in [projected] + ([confirmed] if is_confirmed else []):
+            figures.other += apart
     days = [by_day[d.date] for d in in_month]
 
     closing = days[-1].balance if days else opening

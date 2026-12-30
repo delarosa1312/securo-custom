@@ -14,6 +14,7 @@ vi.mock('@/contexts/auth-context', () => ({
 vi.mock('@/hooks/use-display-locale', () => ({
   useDateLocale: () => 'en-US',
   useDisplayLocale: () => 'en-US',
+  useDisplayLocaleSettled: () => true,
 }))
 vi.mock('@/components/ui/date-picker-input', () => ({
   DatePickerInput: ({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder?: string }) => (
@@ -133,7 +134,7 @@ describe('TransactionDialog redesign (#117)', () => {
     await user.type(fieldByLabel(t('transactions.description')), 'Synthetic move')
     await user.click(within(dialog()).getByTestId('type-tab-transfer'))
     expect(within(dialog()).getByTestId('type-tab-transfer')).toHaveAttribute('aria-selected', 'true')
-    expect(fieldByLabel(new RegExp(t('transactions.transferAmount')) as unknown as string)).toHaveValue(40)
+    expect(fieldByLabel(new RegExp(t('transactions.transferAmount')) as unknown as string)).toHaveValue('40')
     expect(fieldByLabel(t('transactions.transferDescription'))).toHaveValue('Synthetic move')
     await user.selectOptions(fieldByLabel(t('transactions.transferToAccount')), 'acc-eur')
     await user.click(within(dialog()).getByRole('button', { name: t('common.save') }))

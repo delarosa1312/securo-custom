@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.app_clock import app_today
 from app.core.database import get_async_session
+from app.core.module_gate import require_module
 from app.core.workspace_context import WorkspaceContext, current_workspace, current_writable_workspace
 from app.fork import recurring_interval as fork_interval
 from app.fork import recurring_lifecycle as lifecycle
@@ -45,9 +46,14 @@ from app.fork.recurring_lifecycle_schemas import (
 )
 from app.models.recurring_transaction import RecurringTransaction
 from app.schemas.recurring_transaction import RecurringTransactionRead
+from app.services.module_service import ModuleId
 from app.services.recurring_transaction_service import RecurringConflictError
 
-router = APIRouter(prefix="/api/recurring-transactions", tags=["recurring-transactions"])
+router = APIRouter(
+    prefix="/api/recurring-transactions",
+    tags=["recurring-transactions"],
+    dependencies=[Depends(require_module(ModuleId.RECURRING))],
+)
 
 
 def _http(exc: Exception) -> HTTPException:

@@ -1,8 +1,7 @@
 """#26: one installment purchase read as one series, on the list route and in MCP.
 
-``installments_of`` names any parcel; the series is found as upstream's scoped edits and deletes find it (the
-series id, or the bank's fingerprint for synchronized parcels, which carry no series id). A row that is not an
-installment is its own only parcel. A bank purchase is also told apart by its total and type, as the sync does.
+``installments_of`` names any parcel; the series is its series id, or for a bank's parcels, which carry none, the
+sync's fingerprint (`parcels_of`). A row that is not an installment is its own only parcel.
 """
 
 import uuid
@@ -15,6 +14,34 @@ from app.models.transaction import Transaction
 from app.services import transaction_service
 
 
+def is_parcel(row: Transaction) -> bool:
+    """Whether a row is one parcel of a purchase, a bank's included (they carry no series id)."""
+    return (
+        row.installment_number is not None
+        and (row.total_installments or 0) > 1
+        and (row.installment_series_id is not None or row.installment_purchase_date is not None)
+    )
+
+
+async def parcels_of(session: AsyncSession, workspace_id: uuid.UUID, row: Transaction) -> list[Transaction]:
+    """Every parcel of ``row``'s purchase, for reading. A bank purchase has no identity of its own, so its parcels are
+    matched by the sync's fingerprint: account, purchase date, count, total and type. Never for a write: upstream
+    edits and deletes such a parcel on its own (two equal purchases on one day look the same)."""
+    if row.installment_series_id is not None:
+        return await transaction_service._get_series_transactions(session, workspace_id, row, "all")
+    found = await session.execute(
+        select(Transaction).where(
+            Transaction.workspace_id == workspace_id,
+            Transaction.account_id == row.account_id,
+            Transaction.installment_purchase_date == row.installment_purchase_date,
+            Transaction.total_installments == row.total_installments,
+            Transaction.installment_series_id.is_(None),
+            Transaction.type == row.type,
+        ).order_by(Transaction.installment_number)
+    )
+    return [p for p in found.scalars().all() if p.installment_total_amount == row.installment_total_amount]
+
+
 async def parcel_ids(
     session: AsyncSession, workspace_id: uuid.UUID, installments_of: uuid.UUID | None
 ) -> list[uuid.UUID] | None:
@@ -24,19 +51,10 @@ async def parcel_ids(
     row = await session.scalar(
         select(Transaction).where(Transaction.id == installments_of, Transaction.workspace_id == workspace_id)
     )
-    if row is None or not transaction_service._is_installment(row):
+    if row is None or not is_parcel(row):
         # Upstream lists every row for an empty list, so an id that is never listed stands in for "nothing".
         return [installments_of]
-    rows = await transaction_service._get_series_transactions(session, workspace_id, row, "all")
-    if row.installment_series_id is None:
-        # Upstream's fallback matches a bank parcel on account, purchase date and count only; two purchases on one
-        # card the same day with the same count would list together. The sync's own fingerprint also has the total
-        # and the type.
-        rows = [
-            parcel for parcel in rows
-            if parcel.installment_total_amount == row.installment_total_amount and parcel.type == row.type
-        ]
-    return [parcel.id for parcel in rows]
+    return [parcel.id for parcel in await parcels_of(session, workspace_id, row)]
 
 
 def installment_fields(row: Any) -> dict[str, Any]:

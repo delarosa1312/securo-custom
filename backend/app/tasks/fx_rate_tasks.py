@@ -7,7 +7,7 @@ from app.core.app_clock import use_timezone
 from app.worker import celery_app
 from app.core.config import get_settings
 from app.core.money import MoneyOutOfRange
-from app.core.row_security import workspace_makers
+from app.core.row_security import in_session_workspace, workspace_makers
 
 logger = logging.getLogger(__name__)
 
@@ -40,36 +40,56 @@ async def _restamp_recurring_fx() -> int:
         await engine.dispose()
 
 
+def _owner_currency():
+    """SQL: `User.primary_currency`, read the same way from the preferences;
+    the default currency for a row whose owner is gone."""
+    from sqlalchemy import func
+
+    from app.models.user import User
+
+    return func.coalesce(
+        User.preferences["currency_display"].as_string(), get_settings().default_currency
+    )
+
+
 async def _restamp_recurring_fx_in(session_maker) -> int:
-    """Re-stamp active recurring transactions with latest FX rates."""
-    from sqlalchemy import select
+    """Re-stamp active recurring transactions with latest FX rates.
+
+    One query finds the rows in another currency than their owner's, with the
+    owner, so the stamp below reads the user from the session instead of the
+    database. Going over every user of the instance in every workspace made
+    users x workspaces queries a run with row security on.
+    """
+    from sqlalchemy import or_, select
 
     from app.models.recurring_transaction import RecurringTransaction
     from app.models.user import User
-    from app.fork.workspace_currency import currency_in
+    from app.fork.workspace_currency import currency_in, has_workspace_currencies
     from app.services.fx_rate_service import stamp_primary_amount
 
     async with session_maker() as session, use_timezone(session, fresh=True):
-        users = (await session.execute(select(User))).scalars().all()
-        count = 0
-        for user in users:
-            result = await session.execute(
-                select(RecurringTransaction).where(
-                    RecurringTransaction.user_id == user.id,
-                    RecurringTransaction.is_active == True,
-                )
+        result = await session.execute(
+            select(RecurringTransaction, User)
+            .join(User, User.id == RecurringTransaction.user_id)
+            .where(
+                RecurringTransaction.is_active == True,  # noqa: E712
+                or_(
+                    RecurringTransaction.currency != _owner_currency(),
+                    has_workspace_currencies(User.preferences),  # fork #151
+                ),
             )
-            for rec in result.scalars().all():
-                # fork #151: each schedule against its own workspace's currency.
-                if rec.currency == currency_in(user, rec.workspace_id):
-                    continue
-                try:
-                    await stamp_primary_amount(
-                        session, user.id, rec, date_field="start_date",
-                    )
-                except MoneyOutOfRange:
-                    continue  # converts past the column: left as it was
-                count += 1
+        )
+        count = 0
+        for rec, user in result.all():
+            if rec.currency == currency_in(user, rec.workspace_id):  # fork #151
+                continue
+            try:
+                await stamp_primary_amount(
+                    session, user.id, rec, date_field="start_date",
+                )
+            except MoneyOutOfRange:
+                continue  # converts past the column: left as it was
+            count += 1
         await session.commit()
     return count
 
@@ -80,6 +100,37 @@ async def _restamp_fallback_transactions() -> int:
         return sum([await _restamp_fallback_transactions_in(maker) for maker in await workspace_makers(session_maker)])
     finally:
         await engine.dispose()
+
+
+def _candidates_to_heal(session: AsyncSession):
+    """The rows this session still has to heal, with their owners.
+
+    The workspace is named here as well as left to the policy, because the
+    policy's second arm (``or shared with me``) is an OR and no index can serve
+    an OR: a job that runs once per workspace and leaves the filter to the
+    policy scans every transaction of the instance each time (#2114).
+    """
+    from sqlalchemy import or_, select
+
+    from app.fork.workspace_currency import has_workspace_currencies
+    from app.models.transaction import Transaction
+    from app.models.user import User
+
+    return (
+        select(Transaction, User)
+        .outerjoin(User, User.id == Transaction.user_id)
+        .where(
+            in_session_workspace(session, Transaction.workspace_id),
+            or_(
+                Transaction.amount_primary.is_(None),
+                Transaction.fx_rate_used == 1,
+            ),
+            or_(
+                Transaction.currency != _owner_currency(),
+                has_workspace_currencies(User.preferences),  # fork #151
+            ),
+        )
+    )
 
 
 async def _restamp_fallback_transactions_in(session_maker) -> int:
@@ -95,37 +146,26 @@ async def _restamp_fallback_transactions_in(session_maker) -> int:
     never overwritten with NULL. A transaction that is currently visible in totals
     (even with a stale 1:1 value) is never pushed into a "not converted" limbo — it
     stays as-is until a real rate lets us fix it for good.
-    """
-    from sqlalchemy import or_, select
 
-    from app.models.transaction import Transaction
+    A row in its owner's own currency (a genuine 1:1) is never touched, so the
+    query leaves those out instead of loading them, and brings only the owners
+    of the rows it returns, not every user of the instance.
+    """
     from app.fork.transfer_valuation import settle_pair_of
     from app.fork.workspace_currency import currency_in
-    from app.models.user import User
     from app.services.fx_rate_service import stamp_primary_amount
 
-    settings = get_settings()
     async with session_maker() as session, use_timezone(session, fresh=True):
-        users = {u.id: u for u in (await session.execute(select(User))).scalars().all()}
-        result = await session.execute(
-            select(Transaction).where(
-                or_(
-                    Transaction.amount_primary.is_(None),
-                    Transaction.fx_rate_used == 1,
-                )
-            )
-        )
+        result = await session.execute(_candidates_to_heal(session))
         count = 0
-        for tx in result.scalars().all():
-            owner = users.get(tx.user_id)
-            primary = currency_in(owner, tx.workspace_id) if owner else settings.default_currency
-            if tx.currency == primary:
-                continue  # genuine same-currency row — never touch
+        for tx, owner in result.all():
+            if owner is not None and tx.currency == currency_in(owner, tx.workspace_id):  # fork #151
+                continue
             before = (tx.amount_primary, tx.fx_rate_used)
             try:
                 await stamp_primary_amount(session, tx.user_id, tx, allow_fetch=False)
             except MoneyOutOfRange:
-                continue  # converts past the column: left as it was (#422)
+                continue  # converts past the column: left as it was (#1795)
             await settle_pair_of(session, tx)  # fork #151: a transfer keeps one amount
             if (tx.amount_primary, tx.fx_rate_used) != before:
                 count += 1

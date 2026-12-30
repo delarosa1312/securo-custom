@@ -1251,3 +1251,33 @@ Follow-up (same day): eight shards brought the slowest from 11.2 to 9.5 min, not
 file to one worker (`--dist loadfile`) and five fork sweep files took 3 to 7.4 min each. Each sweep is now a
 `sweep(part, parts)` factory in its file, with `*_part<n>.py` files running the other slices of the components
 (same 749 tests, no file over about 2 min). A new sweep that grows past 2 min gets a part file the same way.
+
+## D-053 Upstream's refund rule, and detected recurring items paused until reviewed (2026-12-28, #172)
+
+Upstream v0.28.0 counts a credit by its category (ADR 0086, `categories.is_income`), links refunds to purchases
+(ADR 0033) and creates recurring schedules it detects as active (ADR 0077). Matheus's decisions:
+
+- **Refund rule: upstream's.** A credit in an income category, or in none, is income; in any other category it is
+  money back and lowers that category's spending, below zero when it exceeds the period's spending. A debit is
+  always spending. This replaces the per-category sign netting (Q9, Q21) in the category breakdown and the ledger's
+  totals, and the breakdown now adds up to the dashboard card. Rows excluded from the reports stay excluded.
+- **Linked refunds count once, in the purchase's month**, in every fork view without an account filter; balances keep
+  the real dates, also in the dashboard's balance chart (upstream moves the refund to the purchase's day there; the
+  fork asks for its `netting=false`). The ledger and the month results show the money moved outside that month under
+  "other". Provisions and the spending estimate read the same links. With an account filter both rows count whole, as
+  on upstream's dashboard.
+- **The inferred income categories are reviewed before deploying.** Upstream's migrations mark them from names,
+  groups and history, so a category holding only refunds can be marked as income. The mark is a checkbox on the
+  category; the review lists the marks and the past months they move.
+- **Detected schedules start paused** (`app/fork/detected_recurring.py`), in every workspace: they are in no projection
+  and take no bank charge until resumed, and then start from today. The predictive forecast,
+  which reads patterns from the transactions themselves, leaves out one whose detected schedule is paused, ended or
+  deleted (Matheus, 2026-12-29): its charges then count in an estimate read from history, while a fixed estimate stays
+  the amount the user set, so there they leave the forecast; a running one counts once, by its
+  schedule. The notice about new detected items says they are paused. Parcels of an installment purchase and patterns
+  the user stopped projecting (#121) are never proposed. Deleting one permanently dismisses its pattern.
+- **Installments a card's provider balance already holds** move the balance on the purchase day (upstream #2280) and are
+  an expense of their own month. The month results show the difference under "Other movements", not as an exchange
+  rate; the ledger shows it on its "Exchange-rate and bank adjustment" lines.
+- **No automatic grouping** of several payments into one schedule: payments that happen to add up to its amount are not
+  evidence that they pay it.

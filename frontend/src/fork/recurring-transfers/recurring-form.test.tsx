@@ -33,7 +33,8 @@ function savingsPlan(overrides: Partial<RecurringTransaction> = {}): RecurringTr
   return {
     id: 'rec-plan', user_id: 'user-1', account_id: 'acc-checking', category_id: null,
     description: 'Savings plan', amount: 200, currency: 'BRL', type: 'debit', frequency: 'monthly',
-    weekend_adjustment: 'none', day_of_month: 10, start_date: '2027-01-10', end_date: null,
+    weekend_adjustment: 'none', business_day: null, count_saturdays: false,
+    holiday_calendar: null, grace_days: 0, match_keywords: null, amount_tolerance_percent: 0, day_of_month: 10, start_date: '2027-01-10', end_date: null,
     is_active: true, auto_generate: true, next_occurrence: '2027-01-10', amount_primary: null,
     fx_rate_used: null, destination_account_id: 'acc-savings', destination_amount: null,
     ...overrides,

@@ -1,5 +1,5 @@
-// Fork F-007 (issue #10, Q25): the account page and the dashboard ask which installments to delete, as the
-// Transactions page does, with upstream's own dialog wording (useInstallmentDelete opens it).
+// Fork F-007 (issue #10, Q25): deleting from a row menu asks which installments to delete, with the wording of
+// upstream's transaction dialog (useInstallmentDelete opens it).
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'

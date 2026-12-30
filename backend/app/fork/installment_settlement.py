@@ -208,6 +208,18 @@ async def settled_series_among(
 # ---------------------------------------------------------------------------
 
 
+def pattern_of(name: str, direction: Any) -> tuple[str, str]:
+    """What a stopped pattern is compared by. Upstream's detector spells a merchant's key with other spacing since
+    v0.28.0, so a pattern stopped before it is still found (#172)."""
+    from app.services.recurring_detector_service import merchant_key
+
+    return merchant_key(name), direction_of(direction)
+
+
+async def suppressed_patterns(session: AsyncSession, workspace_id: uuid.UUID) -> set[tuple[str, str]]:
+    return {pattern_of(key, direction) for key, direction in await suppressed_keys(session, workspace_id)}
+
+
 async def suppressed_keys(session: AsyncSession, workspace_id: uuid.UUID) -> set[tuple[str, str]]:
     rows = (await session.execute(
         select(SuppressedDetectedPattern.normalized_key, SuppressedDetectedPattern.direction)

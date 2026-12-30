@@ -61,7 +61,7 @@ test('Split series occurrences: every part, the change line, undo skip on the ea
   await page.getByRole('button', { name: `Actions for ${RENT}` }).click()
   const items = page.getByRole('menuitem')
   await expect(items.first()).toBeVisible()
-  expect(await items.allTextContents()).toEqual(['Edit', 'Occurrences', 'Pause', 'End series...', 'Delete'])
+  expect(await items.allTextContents()).toEqual(['Edit', 'Duplicate', 'Occurrences', 'Pause', 'End series...', 'Delete'])
   await screenshot(page, 'f023.screen.row-menu')
   await page.getByRole('menuitem', { name: 'Occurrences', exact: true }).click()
   const dialog = page.getByTestId('occurrences-dialog')

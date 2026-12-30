@@ -62,7 +62,7 @@ export function SeriesSince({ rt, all }: { rt: LifecycleRecurring; all: Lifecycl
 }
 
 export type RowAction =
-  | 'edit' | 'occurrences' | 'pause' | 'resume' | 'end' | 'delete' | 'restore' | 'purge'
+  | 'edit' | 'duplicate' | 'occurrences' | 'pause' | 'resume' | 'end' | 'delete' | 'restore' | 'purge'
 
 /** The row menu (Q14): every action of one schedule. Read-only workspaces only read. */
 export function RowMenu({
@@ -83,7 +83,8 @@ export function RowMenu({
       variant={destructive ? 'destructive' : 'default'}
       data-testid={`recurring-menu-${action}`}
     >
-      {t(`fork.recurringLifecycle.menu.${action}`)}
+      {/* Duplicate is upstream's own row action, so it keeps upstream's label. */}
+      {t(action === 'duplicate' ? 'recurring.duplicateAction' : `fork.recurringLifecycle.menu.${action}`)}
     </DropdownMenuItem>
   )
   return (
@@ -101,6 +102,7 @@ export function RowMenu({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {canWrite && !deleted && item('edit')}
+        {canWrite && !deleted && item('duplicate')}
         {/* #99: a provision has no occurrence to record, link or skip */}
         {!rt.is_provision && item('occurrences')}
         {canWrite && !deleted && (

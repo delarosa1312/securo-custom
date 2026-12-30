@@ -368,7 +368,9 @@ _CHANGE_FIELDS = {
     "to_account_id": _ID,
     "destination_amount": {"type": "number", "exclusiveMinimum": 0},
     "category_id": _ID,
-    "frequency": {"type": "string", "enum": ["weekly", "biweekly", "monthly", "quarterly", "semiannual", "yearly"]},
+    "frequency": {"type": "string", "enum": [
+        "weekly", "biweekly", "fourweekly", "monthly", "quarterly", "semiannual", "yearly", "biennial", "triennial",
+    ]},
     "interval": INTERVAL_FIELD,  # #88
     "day_of_month": {"type": "integer", "minimum": 1, "maximum": 31},
     "weekend_adjustment": {"type": "string", "enum": ["none", "previous_friday", "next_monday"]},

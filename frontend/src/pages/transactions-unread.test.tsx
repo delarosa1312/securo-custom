@@ -65,6 +65,7 @@ vi.mock('sonner', () => ({ toast }))
 vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => false }))
 vi.mock('@/hooks/use-display-locale', () => ({
   useDisplayLocale: () => 'en-US',
+  useDisplayLocaleSettled: () => true,
   useDateLocale: () => 'en-US',
 }))
 vi.mock('@/hooks/use-privacy-mode', () => ({
@@ -85,7 +86,8 @@ vi.mock('@/contexts/workspace-context', async (importOriginal) => {
     }),
   }
 })
-vi.mock('@/contexts/collection-filter-context', () => ({
+vi.mock('@/contexts/collection-filter-context', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/contexts/collection-filter-context')>(),
   useCollectionFilter: () => ({
     collections: [], activeCollectionId: null, activeCollection: null,
     setActiveCollectionId: () => {}, activeAccountIds: null, activeWalletIds: null,
@@ -385,6 +387,55 @@ describe('review state of a transaction row', () => {
       name: 'Mark all as read in this workspace (0)',
     })
     expect(button).toBeDisabled()
+  })
+
+  it('Refresh reads the workspace count again with the queue', async () => {
+    // An import while the queue is open: Refresh must bring the new rows and
+    // the count behind "mark all", or the button stays off at the old 0.
+    let imported = false
+    listFromRows(() =>
+      imported ? [row({ id: 'tx-new', description: 'JUST IMPORTED' })] : [],
+    )
+
+    renderWithProviders(<TransactionsPage />, {
+      route: '/transactions?unread_only=true',
+      path: '/transactions',
+    })
+
+    await screen.findByText('Nothing left to review')
+    expect(
+      await screen.findByRole('button', { name: 'Mark all as read in this workspace (0)' }),
+    ).toBeDisabled()
+
+    imported = true
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+
+    await screen.findByText('JUST IMPORTED')
+    const button = await screen.findByRole('button', {
+      name: 'Mark all as read in this workspace (1)',
+    })
+    await waitFor(() => expect(button).not.toBeDisabled())
+  })
+
+  it('Refresh reports a failed list without waiting for a slow count', async () => {
+    listFromRows(() => [])
+
+    renderWithProviders(<TransactionsPage />, {
+      route: '/transactions?unread_only=true',
+      path: '/transactions',
+    })
+    await screen.findByText('Nothing left to review')
+    await screen.findByRole('button', { name: 'Mark all as read in this workspace (0)' })
+
+    // The count (limit 1) never answers; the list itself fails.
+    api.transactions.list.mockImplementation((params?: { limit?: number }) =>
+      params?.limit === 1
+        ? new Promise(() => {})
+        : Promise.reject(new Error('offline')))
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('An unexpected error occurred'))
   })
 
   it('drops a selected row that leaves the review queue', async () => {

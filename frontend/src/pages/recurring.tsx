@@ -3,12 +3,16 @@ import { getAccountName, sortAccountsByDisplayName } from '@/lib/account-utils'
 import { useTranslation } from 'react-i18next'
 import { useDisplayLocale, useDisplayLocaleSettled, useDateLocale } from '@/hooks/use-display-locale'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useSearchParams } from 'react-router-dom'
 import { categories as categoriesApi, categoryGroups as categoryGroupsApi, recurring as recurringApi, accounts as accountsApi, currencies as currenciesApi } from '@/lib/api'
 import { extractApiError } from '@/lib/api-errors'
 import { localDateString } from '@/lib/date-utils'
 import { invalidateFinancialQueries } from '@/lib/invalidate-queries'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { Hint } from '@/components/ui/tooltip'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -19,6 +23,7 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog'
 import type {
+  Account,
   Category,
   CategoryGroup,
   CategoryLineShareType,
@@ -44,7 +49,9 @@ import { Plus, RefreshCw, Info, History, TrendingUp, TrendingDown } from 'lucide
 import { cn } from '@/lib/utils'
 import { PageHeader } from '@/components/page-header'
 import { RecurringMonthSummary } from '@/components/recurring-month-summary'
+import { CardRecurringSection } from '@/components/card-recurring-section'
 import { CategorySelect } from '@/components/category-select'
+import { CurrencySelect } from '@/components/currency-select'
 import { DatePickerInput } from '@/components/ui/date-picker-input'
 import { usePrivacyMode } from '@/hooks/use-privacy-mode'
 import { useAuth } from '@/contexts/auth-context'
@@ -58,15 +65,19 @@ import { RowMenu, SeriesSince, StatusTabs } from '@/fork/recurring-lifecycle/lis
 import { useRecurringTabs } from '@/fork/recurring-lifecycle/tabs'
 import { useLifecycleActions } from '@/fork/recurring-lifecycle/lifecycle-actions'
 import { IntervalField } from '@/fork/recurring-interval/interval-field'  // fork #88
-import { frequencyText } from '@/fork/recurring-interval/interval'  // fork #88
+import { frequencyText, isMultiPeriod } from '@/fork/recurring-interval/interval'  // fork #88
 import { OverdueSection } from '@/fork/recurring-lifecycle/overdue-section'
 import type { LifecycleRecurring } from '@/fork/recurring-lifecycle/edit-scope'
-import { refusedEditMessage } from '@/fork/recurring-lifecycle/refused-edit'
 // fork #99: the Provision switch and its badge
 import { ProvisionBadge } from '@/fork/recurring-provision/provision-badge'
 import { ProvisionField } from '@/fork/recurring-provision/provision-field'
+import { countryName } from '@/lib/country-name'
 
 const TH = 'text-xs font-medium text-muted-foreground py-3'
+
+/** The frequencies the API treats as month-based: they take a day of the
+ *  month or a business day. */
+const MONTH_BASED_FREQUENCIES: string[] = ['monthly', 'quarterly', 'semiannual', 'yearly', 'biennial', 'triennial']
 
 /** Compact list cap within the API's 1-50 bound. */
 const RECENT_CHANGES_LIMIT = 20
@@ -96,9 +107,9 @@ function PriceChangeRow({
   const { mask } = usePrivacyMode()
   const increase = event.direction === 'increase'
   const effectColor = seriesType === 'credit'
-    ? (increase ? 'text-emerald-600' : 'text-rose-500')
+    ? (increase ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400')
     : seriesType === 'debit'
-      ? (increase ? 'text-rose-500' : 'text-emerald-600')
+      ? (increase ? 'text-rose-700 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400')
       : 'text-muted-foreground'
   const oldAmount = mask(formatCurrency(Number(event.previous_amount), event.currency, locale))
   const newAmount = mask(formatCurrency(Number(event.current_amount), event.currency, locale))
@@ -134,6 +145,20 @@ function PriceChangeRow({
   )
 }
 
+/** The recurring fields share the kit's keyboard, focus and menu behavior. */
+function RecurringSelect({
+  id, className, placeholder, children, ...props
+}: React.ComponentProps<typeof Select> & { id: string; className?: string; placeholder?: string }) {
+  return (
+    <Select {...props}>
+      <SelectTrigger id={id} className={cn('w-full', className)}>
+        <SelectValue placeholder={placeholder} />
+      </SelectTrigger>
+      <SelectContent position="popper" align="start">{children}</SelectContent>
+    </Select>
+  )
+}
+
 function SectionCard({ children }: { children: React.ReactNode }) {
   return (
     <div className="bg-card rounded-xl border border-border shadow-sm overflow-hidden">
@@ -158,6 +183,7 @@ export default function RecurringPage() {
     <div>
       <PageHeader section={t('recurring.title')} title={t('recurring.title')} />
       <RecurringTab />
+      <CardRecurringSection />
     </div>
   )
 }
@@ -173,6 +199,8 @@ function RecurringTab() {
   const queryClient = useQueryClient()
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<RecurringTransaction | null>(null)
+  // A bill being copied: the create dialog opens with its fields, as a new bill.
+  const [duplicating, setDuplicating] = useState<RecurringTransaction | null>(null)
   const [historySeries, setHistorySeries] = useState<RecurringTransaction | null>(null)
 
   const { data: recurringList, isError: recurringListFailed } = useQuery({
@@ -184,9 +212,25 @@ function RecurringTab() {
   const lifecycle = useLifecycleActions({
     canWrite,
     schedules: allRecurring,
-    onEdit: (rt) => { setEditing(rt); setDialogOpen(true) },
+    onEdit: (rt) => { setEditing(rt); setDuplicating(null); setDialogOpen(true) },
+    onDuplicate: (rt) => { setEditing(null); setDuplicating(rt); setDialogOpen(true) },
     onEditDone: () => { setDialogOpen(false); setEditing(null) },
   })
+
+  // `?source=detected` (the notification's link, ADR 0077) shows only the
+  // records Securo created from patterns in the transactions.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const onlyDetected = searchParams.get('source') === 'detected'
+  // Fork F-005: that link lists them whatever their tab, since a detected record starts paused.
+  const shownList: LifecycleRecurring[] = useMemo(
+    () => (onlyDetected ? (recurringList ?? []).filter((rt) => rt.source === 'detected') : shownRecurring),
+    [onlyDetected, recurringList, shownRecurring],
+  )
+  const showAll = () => {
+    const next = new URLSearchParams(searchParams)
+    next.delete('source')
+    setSearchParams(next, { replace: true })
+  }
 
   const { data: recentChanges, isPending: recentChangesPending, isError: recentChangesFailed } =
     useQuery({
@@ -213,7 +257,7 @@ function RecurringTab() {
   const { data: allCategoriesList } = useQuery({
     queryKey: ['categories', 'management'],
     queryFn: categoriesApi.listIncludingHidden,
-    enabled: Boolean(editing?.category_id),
+    enabled: Boolean((editing ?? duplicating)?.category_id),
   })
 
   const { data: categoryGroupsList } = useQuery({
@@ -225,6 +269,14 @@ function RecurringTab() {
     queryKey: ['accounts'],
     queryFn: () => accountsApi.list(),
   })
+  // The list above leaves closed accounts out; a bill on one needs its name.
+  const { data: accountsWithClosed } = useQuery({
+    queryKey: ['accounts', 'closed'],
+    queryFn: () => accountsApi.list(true),
+    enabled: Boolean(
+      editing?.account_id && accountsList && !accountsList.some((acc) => acc.id === editing.account_id)
+    ),
+  })
 
   const createMutation = useMutation({
     mutationFn: (data: Partial<RecurringTransaction>) => recurringApi.create(data),
@@ -232,6 +284,7 @@ function RecurringTab() {
       invalidateFinancialQueries(queryClient)
       queryClient.invalidateQueries({ queryKey: ['recurring'] })
       setDialogOpen(false)
+      setDuplicating(null)
       toast.success(t('recurring.created'))
     },
     onError: (err: unknown, data) => toast.error(isTransferSchedule(data) ? extractApiError(err, t('common.error')) : t('common.error')),
@@ -247,8 +300,9 @@ function RecurringTab() {
       setEditing(null)
       toast.success(t('recurring.updated'))
     },
-    // Fork #58: a refusal's reason (refusedEditMessage) for plain schedules too.
-    onError: (err: unknown, data) => toast.error(isTransferSchedule(data) ? extractApiError(err, t('common.error')) : refusedEditMessage(err, t('common.error'))),
+    // Says why an edit was refused (an ended bill switched back on, dates out
+    // of order) instead of a generic error.
+    onError: (err: unknown) => toast.error(extractApiError(err, t('common.error'))),
   })
 
   const generateMutation = useMutation({
@@ -268,10 +322,16 @@ function RecurringTab() {
       semiannual: t('recurring.semiannual'),
       weekly: t('recurring.weekly'),
       biweekly: t('recurring.biweekly'),
+      fourweekly: t('recurring.fourweekly'),
       yearly: t('recurring.yearly'),
+      biennial: t('recurring.biennial'),
+      triennial: t('recurring.triennial'),
     }
     return map[f] ?? f
   }
+
+  const nextDateLabel = (rt: RecurringTransaction) =>
+    new Date((rt.next_due_date ?? rt.next_occurrence) + 'T00:00:00').toLocaleDateString(dateLocale)
 
   return (
     <>
@@ -281,35 +341,50 @@ function RecurringTab() {
           action={
             canWrite ? (
               <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="gap-1.5 h-8"
-                  onClick={() => generateMutation.mutate()}
-                  disabled={generateMutation.isPending}
-                  aria-label={t('recurring.generatePending')}
-                  title={t('recurring.generatePending')}
-                >
-                  <RefreshCw size={12} />
-                  <span className="hidden sm:inline">{t('recurring.generatePending')}</span>
-                </Button>
-                <Button
-                  size="sm"
-                  className="gap-1.5 h-8"
-                  onClick={() => { setEditing(null); setDialogOpen(true) }}
-                  aria-label={t('recurring.add')}
-                  title={t('recurring.add')}
-                >
-                  <Plus size={13} /> <span className="hidden sm:inline">{t('recurring.add')}</span>
-                </Button>
+                <Hint label={t('recurring.generatePending')}>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="gap-1.5 h-8"
+                    onClick={() => generateMutation.mutate()}
+                    disabled={generateMutation.isPending}
+                    aria-label={t('recurring.generatePending')}
+                  >
+                    <RefreshCw size={12} />
+                    <span className="hidden sm:inline">{t('recurring.generatePending')}</span>
+                  </Button>
+                </Hint>
+                <Hint label={t('recurring.add')}>
+                  <Button
+                    size="sm"
+                    className="gap-1.5 h-8 bg-accent-foreground text-card hover:bg-foreground"
+                    onClick={() => { setEditing(null); setDuplicating(null); setDialogOpen(true) }}
+                    aria-label={t('recurring.add')}
+                  >
+                    <Plus size={13} /> <span className="hidden sm:inline">{t('recurring.add')}</span>
+                  </Button>
+                </Hint>
               </div>
             ) : undefined
           }
         />
-        {allRecurring.length > 0 && <RecurringMonthSummary />}
-        <OverdueSection schedules={allRecurring} canWrite={canWrite} />
-        {allRecurring.length > 0 && <StatusTabs tab={tab} counts={counts} onChange={setTab} />}
-        {shownRecurring.length > 0 ? (
+        {allRecurring.length > 0 && (
+          <RecurringMonthSummary source={onlyDetected ? 'detected' : undefined} />
+        )}
+        {!onlyDetected && <OverdueSection schedules={allRecurring} canWrite={canWrite} />}
+        {!onlyDetected && allRecurring.length > 0 && <StatusTabs tab={tab} counts={counts} onChange={setTab} />}
+        {onlyDetected && (
+          <div
+            className="px-4 sm:px-5 py-2.5 border-b border-border flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground"
+            data-testid="recurring-detected-filter"
+          >
+            <span>{t('recurring.detectedFilter')}</span>
+            <Button variant="ghost" size="sm" className="h-7" onClick={showAll}>
+              {t('recurring.showAll')}
+            </Button>
+          </div>
+        )}
+        {shownList.length > 0 ? (
           <table className="w-full">
             <thead>
               <tr className="border-b border-border">
@@ -327,25 +402,43 @@ function RecurringTab() {
               </tr>
             </thead>
             <tbody>
-              {shownRecurring.map((rt) => (
+              {shownList.map((rt) => (
                 <tr key={rt.id} className="border-b border-border last:border-0 hover:bg-muted transition-colors">
                   <td className="py-3 ps-4 sm:ps-5 text-sm font-medium text-foreground">
                     <span className="inline-flex flex-wrap items-center gap-2">
                       {rt.description}
                       {isSplitByCategory(rt) && <CategorySplitBadge tx={rt} />}
                       {rt.is_provision && <ProvisionBadge />}
+                      {rt.source === 'detected' && (
+                        <span className="text-xs font-semibold px-2 py-0.5 rounded-full border bg-primary/5 text-primary border-primary/20">
+                          {t('recurring.detected')}
+                        </span>
+                      )}
                     </span>
                     {isTransferSchedule(rt) && <TransferRoute schedule={rt} accounts={accountsList ?? []} />}
                     <SeriesSince rt={rt} all={allRecurring} />
+                    {/* Below md the frequency and next date columns are hidden,
+                        and below sm the status one: they sit under the name. */}
+                    <div className="md:hidden mt-1 flex flex-col items-start gap-0.5 text-xs font-normal text-muted-foreground">
+                      {!rt.is_active && (
+                        <span className="sm:hidden font-semibold px-2 py-0.5 rounded-full border bg-muted text-foreground border-border">
+                          {t('recurring.inactive')}
+                        </span>
+                      )}
+                      <span>{frequencyText(t, rt.frequency, rt.interval, frequencyLabel(rt.frequency))}</span>
+                      <span className="tabular-nums whitespace-nowrap">{nextDateLabel(rt)}</span>
+                    </div>
                   </td>
                   <td className={`py-3 text-xs sm:text-sm font-bold tabular-nums ${isTransferSchedule(rt) ? 'text-foreground' : rt.type === 'credit' ? 'text-amount-positive' : 'text-amount-negative'}`}>
                     {mask(ltrAmount(`${isTransferSchedule(rt) ? '' : rt.type === 'credit' ? '+' : '−'}${formatCurrency(rt.amount, rt.currency, locale)}`))}
                     {rt.currency !== userCurrency && rt.amount_primary != null && (
                       <div className="flex items-center gap-1 text-xs font-normal text-muted-foreground">
                         <span>{mask(formatCurrency(rt.amount_primary, userCurrency, locale))}</span>
-                        <span title={t('recurring.fxEstimate', { rate: rt.fx_rate_used?.toFixed(4) ?? '–' })}>
-                          <Info size={11} className="inline opacity-60" />
-                        </span>
+                        <Hint label={t('recurring.fxEstimate', { rate: rt.fx_rate_used?.toFixed(4) ?? '–' })}>
+                          <button type="button" aria-label={t('recurring.fxEstimate', { rate: rt.fx_rate_used?.toFixed(4) ?? '–' })} className="rounded text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                            <Info size={11} aria-hidden />
+                          </button>
+                        </Hint>
                       </div>
                     )}
                   </td>
@@ -355,14 +448,14 @@ function RecurringTab() {
                     </span>
                   </td>
                   <td className="py-3 text-xs text-muted-foreground tabular-nums hidden md:table-cell">
-                    {new Date(rt.next_occurrence + 'T00:00:00').toLocaleDateString(dateLocale)}
+                    {nextDateLabel(rt)}
                   </td>
                   <td className="py-3 hidden sm:table-cell">
                     <span className={cn(
                       'text-xs font-semibold px-2 py-0.5 rounded-full border',
                       rt.is_active
-                        ? 'bg-emerald-50 text-emerald-600 border-emerald-100'
-                        : 'bg-muted text-muted-foreground border-border'
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-800'
+                        : 'bg-muted text-foreground border-border'
                     )}>
                       {rt.deleted_at
                         ? t('fork.recurringLifecycle.deletedOn', { date: new Date(rt.deleted_at).toLocaleDateString(dateLocale) })
@@ -372,15 +465,16 @@ function RecurringTab() {
                   {/* Price history is reachable for every row, including
                       read-only workspaces. */}
                   <td className="py-3 pe-2 text-end">
-                    <button
-                      type="button"
-                      className="p-1.5 rounded-md text-muted-foreground hover:text-primary hover:bg-primary/5 transition-colors"
-                      onClick={() => setHistorySeries(rt)}
-                      aria-label={t('recurring.viewPriceHistory')}
-                      title={t('recurring.viewPriceHistory')}
-                    >
-                      <History size={13} />
-                    </button>
+                    <Hint label={t('recurring.viewPriceHistory')}>
+                      <button
+                        type="button"
+                        className="p-1.5 rounded-md text-muted-foreground hover:text-primary hover:bg-primary/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 disabled:pointer-events-none"
+                        onClick={() => setHistorySeries(rt)}
+                        aria-label={t('recurring.viewPriceHistory')}
+                      >
+                        <History size={13} />
+                      </button>
+                    </Hint>
                   </td>
                   {/* Fork F-005 (Q14): the row menu; Occurrences is there in read-only workspaces too. */}
                   <td className="py-3 pe-4 sm:pe-5 text-end">
@@ -392,7 +486,9 @@ function RecurringTab() {
           </table>
         ) : (
           <p className="text-sm text-muted-foreground text-center py-10">
-            {tab === 'active' ? t('recurring.empty') : t(`fork.recurringLifecycle.empty.${tab}`)}
+            {onlyDetected
+              ? t(recurringList?.length ? 'recurring.detectedEmpty' : 'recurring.empty')
+              : tab === 'active' ? t('recurring.empty') : t(`fork.recurringLifecycle.empty.${tab}`)}
           </p>
         )}
       </SectionCard>
@@ -475,20 +571,24 @@ function RecurringTab() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={dialogOpen} onOpenChange={() => { setDialogOpen(false); setEditing(null) }}>
-        <DialogContent>
+      <Dialog open={dialogOpen} onOpenChange={() => { setDialogOpen(false); setEditing(null); setDuplicating(null) }}>
+        {/* Bounded to the viewport as a flex column, so the form body scrolls
+            and the footer stays reachable however many rules are shown. */}
+        <DialogContent className="flex flex-col max-h-[calc(100dvh-2rem)] overflow-hidden sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{editing ? t('recurring.edit') : t('recurring.add')}</DialogTitle>
           </DialogHeader>
           <RecurringForm
-            key={editing?.id ?? 'new'}
+            key={editing?.id ?? (duplicating ? `copy-${duplicating.id}` : 'new')}
             recurring={editing}
+            initial={duplicating ? duplicateInitial(duplicating) : null}
             categories={categoriesList ?? []}
             categoryGroups={categoryGroupsList ?? []}
             currentCategory={allCategoriesList?.find(
-              (category) => category.id === editing?.category_id
+              (category) => category.id === (editing ?? duplicating)?.category_id
             )}
             accounts={accountsList ?? []}
+            currentAccount={accountsWithClosed?.find((acc) => acc.id === editing?.account_id)}
             onSave={(data) => {
               if (editing) {
                 if (lifecycle.askScope(editing as LifecycleRecurring, data)) return  // fork F-005 (Q16)
@@ -497,7 +597,7 @@ function RecurringTab() {
                 createMutation.mutate(data)
               }
             }}
-            onCancel={() => { setDialogOpen(false); setEditing(null) }}
+            onCancel={() => { setDialogOpen(false); setEditing(null); setDuplicating(null) }}
             loading={createMutation.isPending || updateMutation.isPending}
           />
         </DialogContent>
@@ -519,12 +619,24 @@ export type RecurringInitialValues = Partial<
     | 'frequency'
     | 'weekend_adjustment'
     | 'day_of_month'
+    | 'business_day'
+    | 'count_saturdays'
+    | 'holiday_calendar'
+    | 'grace_days'
+    | 'match_keywords'
+    | 'amount_tolerance_percent'
     | 'start_date'
     | 'end_date'
     | 'category_id'
     | 'account_id'
     | 'is_active'
     | 'auto_generate'
+    // Fork F-004, #88, #99, #121: a copied schedule keeps them.
+    | 'interval'
+    | 'destination_account_id'
+    | 'destination_amount'
+    | 'is_provision'
+    | 'provision_include_group'
   >
 > & {
   /**
@@ -532,6 +644,46 @@ export type RecurringInitialValues = Partial<
    * read lines so the form opens with the same parts it will save.
    */
   category_lines?: TransactionCategoryLine[]
+}
+
+/**
+ * What the form opens with to copy a bill: every rule of the original except
+ * its id and its history, starting today. Saving creates a new bill.
+ */
+function duplicateInitial(source: RecurringTransaction): RecurringInitialValues {
+  // With no day set, a monthly bill falls on its start date's day (the
+  // backend derives it); pin that day before the start date moves to today.
+  const impliedDay =
+    source.frequency === 'monthly' && source.day_of_month == null && source.business_day == null
+      ? Number(source.start_date.slice(8, 10))
+      : source.day_of_month
+  return {
+    description: source.description,
+    amount: source.amount,
+    currency: source.currency,
+    type: source.type,
+    frequency: source.frequency,
+    weekend_adjustment: source.weekend_adjustment,
+    day_of_month: impliedDay,
+    business_day: source.business_day,
+    count_saturdays: source.count_saturdays,
+    holiday_calendar: source.holiday_calendar,
+    grace_days: source.grace_days,
+    match_keywords: source.match_keywords,
+    amount_tolerance_percent: source.amount_tolerance_percent,
+    start_date: localDateString(),
+    end_date: null,
+    category_id: source.category_id,
+    account_id: source.account_id,
+    is_active: source.is_active,
+    auto_generate: source.auto_generate,
+    category_lines: source.category_lines,
+    interval: source.interval,
+    destination_account_id: source.destination_account_id,
+    destination_amount: source.destination_amount,
+    is_provision: source.is_provision ?? false,
+    provision_include_group: source.provision_include_group,
+  }
 }
 
 type RecurringFormProps = {
@@ -542,6 +694,8 @@ type RecurringFormProps = {
   categoryGroups: CategoryGroup[]
   currentCategory?: Category
   accounts: { id: string; name: string; display_name?: string | null; currency?: string; is_closed?: boolean }[]
+  /** The account of the bill being edited, offered even when it is closed. */
+  currentAccount?: Pick<Account, 'id' | 'name' | 'display_name' | 'is_closed'>
   onSave: (data: Partial<RecurringTransaction>) => void
   onCancel: () => void
   loading: boolean
@@ -572,11 +726,12 @@ function RecurringFormFields({
   categoryGroups,
   currentCategory,
   accounts,
+  currentAccount,
   onSave,
   onCancel,
   loading,
 }: RecurringFormProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { user } = useAuth()
   const userCurrency = user?.preferences?.currency_display ?? 'USD'
   const sortedAccounts = useMemo(() => sortAccountsByDisplayName(accounts), [accounts])
@@ -609,26 +764,81 @@ function RecurringFormFields({
     const list = supportedCurrencies?.length
       ? supportedCurrencies
       : [{ code: userCurrency, symbol: userCurrency, name: userCurrency, flag: '' }]
-    return list.some((option) => option.code === currency)
-      ? list
+    const options = list.some((option) => option.code === currency)
+      ? [...list]
       : [{ code: currency, symbol: currency, name: currency, flag: '' }, ...list]
+    return options
   }, [supportedCurrencies, userCurrency, currency])
   const wasTransfer = isTransferSchedule(recurring)
-  const [type, setType] = useState<ScheduleKind>(wasTransfer ? TRANSFER_TYPE : recurring?.type ?? initial?.type ?? 'debit')
+  const [type, setType] = useState<ScheduleKind>(wasTransfer || isTransferSchedule(initial) ? TRANSFER_TYPE : recurring?.type ?? initial?.type ?? 'debit')
   const isTransfer = type === TRANSFER_TYPE
-  const [destinationId, setDestinationId] = useState(recurring?.destination_account_id ?? '')
+  const [destinationId, setDestinationId] = useState(recurring?.destination_account_id ?? initial?.destination_account_id ?? '')
   const [receivedAmount, setReceivedAmount] = useState(
-    recurring?.destination_amount != null ? formatAmountInput(Number(recurring.destination_amount), displayLocale, 2, 2) : '',
+    (recurring ?? initial)?.destination_amount != null
+      ? formatAmountInput(Number((recurring ?? initial)?.destination_amount), displayLocale, 2, 2)
+      : '',
   )
   const parsedReceived = parseAmountInput(receivedAmount, displayLocale)
   const [frequency, setFrequency] = useState(recurring?.frequency ?? initial?.frequency ?? 'monthly')
-  const [repeatEvery, setRepeatEvery] = useState(recurring?.interval ?? 1)  // fork #88
+  const [repeatEvery, setRepeatEvery] = useState(recurring?.interval ?? initial?.interval ?? 1)  // fork #88
   const [weekendAdjustment, setWeekendAdjustment] = useState<RecurringTransaction['weekend_adjustment']>(
     recurring?.weekend_adjustment ?? initial?.weekend_adjustment ?? 'none'
   )
   const [dayOfMonth, setDayOfMonth] = useState(
     recurring?.day_of_month?.toString() ?? initial?.day_of_month?.toString() ?? ''
   )
+  const [dayRule, setDayRule] = useState<'calendar' | 'business'>(
+    (recurring?.business_day ?? initial?.business_day) ? 'business' : 'calendar',
+  )
+  const [businessDay, setBusinessDay] = useState(
+    recurring?.business_day?.toString() ?? initial?.business_day?.toString() ?? '5',
+  )
+  const [countSaturdays, setCountSaturdays] = useState(recurring?.count_saturdays ?? initial?.count_saturdays ?? false)
+  // holiday_calendar is "BR" or "BR-SP": the country, then an optional subdivision.
+  const initialHolidayCalendar = recurring?.holiday_calendar ?? initial?.holiday_calendar
+  const [holidayCountry, setHolidayCountry] = useState(initialHolidayCalendar?.split('-')[0] ?? '')
+  const [holidayRegion, setHolidayRegion] = useState(
+    initialHolidayCalendar?.split('-').slice(1).join('-') ?? ''
+  )
+  // Country names follow the UI language, not the currency-derived display
+  // locale: a Hindi UI with BRL amounts should still read "ब्राज़ील".
+  const uiLocale = i18n.language
+  const {
+    data: holidayCalendars,
+    isError: holidayCalendarsFailed,
+    refetch: refetchHolidayCalendars,
+    isFetching: holidayCalendarsFetching,
+  } = useQuery({
+    queryKey: ['holiday-calendars'],
+    queryFn: recurringApi.holidayCalendars,
+    staleTime: Infinity,
+  })
+  const holidayCountries = useMemo(
+    () =>
+      (holidayCalendars ?? [])
+        .map((c) => ({ ...c, name: countryName(c.country, uiLocale) }))
+        .sort((a, b) => a.name.localeCompare(b.name, uiLocale)),
+    [holidayCalendars, uiLocale]
+  )
+  const holidayRegions = useMemo(
+    () =>
+      [...(holidayCountries.find((c) => c.country === holidayCountry)?.subdivisions ?? [])].sort((a, b) =>
+        a.name.localeCompare(b.name, uiLocale)
+      ),
+    [holidayCountries, holidayCountry, uiLocale]
+  )
+  const holidayCalendar = holidayCountry ? (holidayRegion ? `${holidayCountry}-${holidayRegion}` : holidayCountry) : null
+  const [graceDays, setGraceDays] = useState(
+    recurring?.grace_days?.toString() ?? initial?.grace_days?.toString() ?? '0',
+  )
+  const [amountTolerance, setAmountTolerance] = useState(
+    recurring?.amount_tolerance_percent?.toString() ?? initial?.amount_tolerance_percent?.toString() ?? '0',
+  )
+  const [matchKeywords, setMatchKeywords] = useState(recurring?.match_keywords ?? initial?.match_keywords ?? '')
+  // The same frequencies the API treats as month-based (yearly included), so
+  // an unchanged save never drops a business day or calendar the API accepted.
+  const monthBased = MONTH_BASED_FREQUENCIES.includes(frequency)
+  const useBusinessDay = monthBased && dayRule === 'business'
   const [startDate, setStartDate] = useState(recurring?.start_date ?? initial?.start_date ?? localDateString())
   const [endDate, setEndDate] = useState(recurring?.end_date ?? initial?.end_date ?? '')
   const [categoryId, setCategoryId] = useState(recurring?.category_id ?? initial?.category_id ?? '')
@@ -643,10 +853,16 @@ function RecurringFormFields({
     : null
   // A transfer moves money in its source account's currency.
   const effectiveCurrency = isTransfer ? sourceAccount?.currency ?? currency : currency
+  const unlistedAccount =
+    currentAccount && !accounts.some((acc) => acc.id === currentAccount.id) ? currentAccount : null
+  // An account with no option reads as none, so the field asks for one: the
+  // browser would show the first account while Save sent the hidden one.
+  const selectedAccountId =
+    accountId === unlistedAccount?.id || accounts.some((acc) => acc.id === accountId) ? accountId : ''
   const [isActive, setIsActive] = useState(recurring?.is_active ?? initial?.is_active ?? true)
   const [autoGenerate, setAutoGenerate] = useState(recurring?.auto_generate ?? initial?.auto_generate ?? true)
-  const [isProvision, setIsProvision] = useState(recurring?.is_provision ?? false)  // fork #99
-  const [includeGroup, setIncludeGroup] = useState(recurring?.provision_include_group ?? false)  // fork #121
+  const [isProvision, setIsProvision] = useState(recurring?.is_provision ?? initial?.is_provision ?? false)  // fork #99
+  const [includeGroup, setIncludeGroup] = useState(recurring?.provision_include_group ?? initial?.provision_include_group ?? false)  // fork #121
   // Split across categories, as in the transaction dialog: every occurrence
   // the schedule generates starts with these parts.
   const [lineRows, setLineRows] = useState<CategoryLineRow[] | null>(() => {
@@ -678,13 +894,20 @@ function RecurringFormFields({
     setLineRows(null)
   }
 
-  const selectClass = 'w-full border border-border rounded-lg px-3 py-2 text-sm bg-card text-foreground focus:outline-none focus:ring-2 focus:ring-primary'
+  // ISO dates compare as text. Ending on the start day is one occurrence.
+  const endBeforeStart = endDate !== '' && endDate < startDate
+  // A bill an older version saved ending before its start still shows the
+  // error, but only a change of its dates is blocked: pausing or renaming it
+  // saves, and the unchanged dates stay out of the edit the API checks.
+  const datesChanged =
+    !recurring || startDate !== recurring.start_date || endDate !== (recurring.end_date ?? '')
+  const selectClass = 'w-full border border-border rounded-lg px-3 py-2 text-sm bg-card text-foreground hover:bg-muted/50 focus:outline-none focus:ring-2 focus:ring-primary'
 
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault()
-        if (parsedAmount == null) return
+        if (parsedAmount == null || (datesChanged && endBeforeStart)) return
         if (showReceived && parsedReceived == null) return
         onSave({
           description,
@@ -695,10 +918,17 @@ function RecurringFormFields({
           interval: repeatEvery,  // fork #88
           weekend_adjustment: weekendAdjustment,
           day_of_month: dayOfMonth ? parseInt(dayOfMonth) : null,
-          start_date: startDate,
-          end_date: endDate || null,
+          business_day: useBusinessDay && businessDay ? parseInt(businessDay) : null,
+          count_saturdays: useBusinessDay && countSaturdays,
+          // The selector only shows for month-based frequencies; a calendar
+          // left over from before a frequency change must not be saved unseen.
+          holiday_calendar: monthBased ? holidayCalendar : null,
+          grace_days: graceDays ? parseInt(graceDays) : 0,
+          amount_tolerance_percent: amountTolerance ? parseFloat(amountTolerance) : 0,
+          match_keywords: matchKeywords.trim() || null,
+          ...(datesChanged ? { start_date: startDate, end_date: endDate || null } : {}),
           category_id: lineRows ? null : categoryId || null,
-          account_id: accountId || null,
+          account_id: (isTransfer ? accountId : selectedAccountId) || null,
           is_active: isActive,
           auto_generate: autoGenerate,
           is_provision: isProvision,  // fork #99
@@ -711,13 +941,14 @@ function RecurringFormFields({
           ...transferPayload(type, wasTransfer, destinationId, showReceived ? parsedReceived : keptReceived),
         } as Partial<RecurringTransaction>)
       }}
-      className="space-y-4"
+      className="flex flex-col flex-1 min-h-0"
     >
+      <div className="space-y-4 overflow-y-auto overscroll-contain flex-1 min-h-0 -mx-1 px-1 pb-2">
       <div className="space-y-2">
         <Label htmlFor="recurring-description">{t('recurring.description')}</Label>
         <Input id="recurring-description" value={description} onChange={(e) => setDescription(e.target.value)} required />
       </div>
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="space-y-2">
           <Label htmlFor="recurring-amount">{t('recurring.amount')}</Label>
           <Input
@@ -737,20 +968,24 @@ function RecurringFormFields({
           )}
         </div>
         <div className="space-y-2">
-          <Label>{t('recurring.currency')}</Label>
-          <select className={selectClass} value={effectiveCurrency} onChange={(e) => setCurrency(e.target.value)} disabled={isTransfer}>
-            {currencyOptions.map((c) => (
-              <option key={c.code} value={c.code}>{c.flag} {c.name}</option>
-            ))}
-          </select>
+          <Label htmlFor="recurring-currency">{t('recurring.currency')}</Label>
+          <CurrencySelect
+            id="recurring-currency"
+            className={selectClass}
+            value={effectiveCurrency}
+            onChange={setCurrency}
+            options={currencyOptions}
+            disabled={isTransfer}
+          />
         </div>
         <div className="space-y-2">
-          <Label>{t('recurring.type')}</Label>
-          <select
+          <Label htmlFor="recurring-type">{t('recurring.type')}</Label>
+          <RecurringSelect
+            id="recurring-type"
             className={selectClass}
             value={type}
-            onChange={(e) => {
-              const next = e.target.value as ScheduleKind
+            onValueChange={(value) => {
+              const next = value as ScheduleKind
               // A transfer has no category: it is never income or expense.
               if (next === TRANSFER_TYPE) {
                 setLineRows(null)
@@ -759,52 +994,165 @@ function RecurringFormFields({
               setType(next)
             }}
           >
-            <option value="debit">{t('recurring.expense')}</option>
-            <option value="credit">{t('recurring.income')}</option>
-            <option value={TRANSFER_TYPE}>{t('fork.recurringTransfers.typeTransfer')}</option>
-          </select>
+            <SelectItem value="debit">{t('recurring.expense')}</SelectItem>
+            <SelectItem value="credit">{t('recurring.income')}</SelectItem>
+            <SelectItem value={TRANSFER_TYPE}>{t('fork.recurringTransfers.typeTransfer')}</SelectItem>
+          </RecurringSelect>
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="space-y-2">
-          <Label>{t('recurring.frequency')}</Label>
-          <select className={selectClass} value={frequency} onChange={(e) => setFrequency(e.target.value as RecurringTransaction['frequency'])}>
-            <option value="monthly">{t('recurring.monthly')}</option>
-            <option value="quarterly">{t('recurring.quarterly')}</option>
-            <option value="semiannual">{t('recurring.semiannual')}</option>
-            <option value="weekly">{t('recurring.weekly')}</option>
-            <option value="biweekly">{t('recurring.biweekly')}</option>
-            <option value="yearly">{t('recurring.yearly')}</option>
-          </select>
+          <Label htmlFor="recurring-frequency">{t('recurring.frequency')}</Label>
+          <RecurringSelect
+            id="recurring-frequency"
+            className={selectClass}
+            value={frequency}
+            onValueChange={(value) => {
+              setFrequency(value as RecurringTransaction['frequency'])
+              if (isMultiPeriod(value)) setRepeatEvery(1)  // fork #88
+            }}
+          >
+            <SelectItem value="monthly">{t('recurring.monthly')}</SelectItem>
+            <SelectItem value="quarterly">{t('recurring.quarterly')}</SelectItem>
+            <SelectItem value="semiannual">{t('recurring.semiannual')}</SelectItem>
+            <SelectItem value="weekly">{t('recurring.weekly')}</SelectItem>
+            <SelectItem value="biweekly">{t('recurring.biweekly')}</SelectItem>
+            <SelectItem value="fourweekly">{t('recurring.fourweekly')}</SelectItem>
+            <SelectItem value="yearly">{t('recurring.yearly')}</SelectItem>
+            <SelectItem value="biennial">{t('recurring.biennial')}</SelectItem>
+            <SelectItem value="triennial">{t('recurring.triennial')}</SelectItem>
+          </RecurringSelect>
         </div>
-        {(frequency === 'monthly' || frequency === 'quarterly' || frequency === 'semiannual') && (
+        {monthBased && (
           <div className="space-y-2">
-            <Label>{t('recurring.dayOfMonth')}</Label>
-            <Input type="number" min="1" max="31" value={dayOfMonth} onChange={(e) => setDayOfMonth(e.target.value)} />
+            <Label htmlFor="recurring-day-rule">{t('recurring.dayRule')}</Label>
+            <RecurringSelect
+              id="recurring-day-rule"
+              className={selectClass}
+              value={dayRule}
+              onValueChange={(value) => setDayRule(value as 'calendar' | 'business')}
+            >
+              <SelectItem value="calendar">{t('recurring.dayRuleCalendar')}</SelectItem>
+              <SelectItem value="business">{t('recurring.dayRuleBusiness')}</SelectItem>
+            </RecurringSelect>
+          </div>
+        )}
+        {monthBased && (useBusinessDay ? (
+          <div className="space-y-2">
+            <Label htmlFor="recurring-business-day">{t('recurring.businessDay')}</Label>
+            <Input id="recurring-business-day" type="number" min="1" max="23" value={businessDay} onChange={(e) => setBusinessDay(e.target.value)} required />
+          </div>
+        ) : (
+          <div className="space-y-2">
+            <Label htmlFor="recurring-day-of-month">{t('recurring.dayOfMonth')}</Label>
+            <Input id="recurring-day-of-month" type="number" min="1" max="31" value={dayOfMonth} onChange={(e) => setDayOfMonth(e.target.value)} />
+          </div>
+        ))}
+        <div className="space-y-2">
+          <Label htmlFor="recurring-weekend-adjustment">{t('recurring.weekendAdjustment')}</Label>
+          <RecurringSelect
+            id="recurring-weekend-adjustment"
+            className={selectClass}
+            value={weekendAdjustment}
+            onValueChange={(value) => setWeekendAdjustment(value as RecurringTransaction['weekend_adjustment'])}
+          >
+            <SelectItem value="none">{t('recurring.weekendAdjustmentNone')}</SelectItem>
+            <SelectItem value="previous_friday">{t('recurring.weekendAdjustmentPreviousFriday')}</SelectItem>
+            <SelectItem value="next_monday">{t('recurring.weekendAdjustmentNextMonday')}</SelectItem>
+          </RecurringSelect>
+        </div>
+        {monthBased && (
+          <div className="space-y-2">
+            <Label htmlFor="recurring-holiday-calendar">{t('recurring.holidayCalendar')}</Label>
+            <RecurringSelect
+              id="recurring-holiday-calendar"
+              className={selectClass}
+              value={holidayCountry || '__none__'}
+              onValueChange={(value) => { setHolidayCountry(value === '__none__' ? '' : value); setHolidayRegion('') }}
+            >
+              <SelectItem value="__none__">{t('recurring.holidayCalendarNone')}</SelectItem>
+              {/* Keep a saved calendar selectable while the list loads. */}
+              {holidayCountry && !holidayCountries.some((c) => c.country === holidayCountry) && (
+                <SelectItem value={holidayCountry}>{countryName(holidayCountry, uiLocale)}</SelectItem>
+              )}
+              {holidayCountries.map((c) => (
+                <SelectItem key={c.country} value={c.country}>{c.name}</SelectItem>
+              ))}
+            </RecurringSelect>
+            {/* A failed request is not an empty list: say so, and offer to retry. */}
+            {holidayCalendarsFailed && !holidayCalendars && (
+              <div role="alert" className="flex items-center justify-between gap-2 text-xs text-destructive">
+                <span>{t('recurring.holidayCalendarsLoadError')}</span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={holidayCalendarsFetching}
+                  onClick={() => { void refetchHolidayCalendars() }}
+                >
+                  {t('common.retry')}
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+        {monthBased && holidayCountry && (holidayRegions.length > 0 || holidayRegion) && (
+          <div className="space-y-2">
+            <Label htmlFor="recurring-holiday-region">{t('recurring.holidayRegion')}</Label>
+            <RecurringSelect
+              id="recurring-holiday-region"
+              className={selectClass}
+              value={holidayRegion || '__none__'}
+              onValueChange={(value) => setHolidayRegion(value === '__none__' ? '' : value)}
+            >
+              <SelectItem value="__none__">{t('recurring.holidayRegionNational')}</SelectItem>
+              {holidayRegion && !holidayRegions.some((r) => r.code === holidayRegion) && (
+                <SelectItem value={holidayRegion}>{holidayRegion}</SelectItem>
+              )}
+              {holidayRegions.map((r) => (
+                <SelectItem key={r.code} value={r.code}>
+                  {r.name === r.code ? r.code : `${r.name} (${r.code})`}
+                </SelectItem>
+              ))}
+            </RecurringSelect>
           </div>
         )}
       </div>
-      <IntervalField frequency={frequency} value={repeatEvery} onChange={setRepeatEvery} />{/* fork #88 */}
-      <div className="space-y-2">
-        <Label>{t('recurring.weekendAdjustment')}</Label>
-        <select
-          className={selectClass}
-          value={weekendAdjustment}
-          onChange={(e) => setWeekendAdjustment(e.target.value as RecurringTransaction['weekend_adjustment'])}
-        >
-          <option value="none">{t('recurring.weekendAdjustmentNone')}</option>
-          <option value="previous_friday">{t('recurring.weekendAdjustmentPreviousFriday')}</option>
-          <option value="next_monday">{t('recurring.weekendAdjustmentNextMonday')}</option>
-        </select>
-      </div>
-      <div className="grid grid-cols-2 gap-4">
+      {!isMultiPeriod(frequency) && <IntervalField frequency={frequency} value={repeatEvery} onChange={setRepeatEvery} />}{/* fork #88 */}
+      {monthBased && holidayCountry === 'BR' && (
+        <p className="text-xs text-muted-foreground -mt-2">{t('recurring.holidayCalendarBRHelp')}</p>
+      )}
+      {useBusinessDay && (
+        <div className="flex items-start gap-3">
+          <Switch id="recurring-countSaturdays" checked={countSaturdays} onCheckedChange={setCountSaturdays} aria-labelledby="recurring-countSaturdays-label" />
+          <div>
+            <Label id="recurring-countSaturdays-label" htmlFor="recurring-countSaturdays">{t('recurring.countSaturdays')}</Label>
+            <span id="recurring-countSaturdays-help" className="block text-xs text-muted-foreground">{t('recurring.countSaturdaysHelp')}</span>
+          </div>
+        </div>
+      )}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="space-y-2">
-          <Label>{t('recurring.startDate')}</Label>
-          <DatePickerInput value={startDate} onChange={setStartDate} className="w-full justify-start" />
+          <Label id="recurring-start-date-label" htmlFor="recurring-start-date">{t('recurring.startDate')}</Label>
+          <DatePickerInput id="recurring-start-date" labelledBy="recurring-start-date-label" value={startDate} onChange={setStartDate} className="w-full justify-start" />
         </div>
         <div className="space-y-2">
-          <Label>{t('recurring.endDate')}</Label>
-          <DatePickerInput value={endDate} onChange={setEndDate} placeholder={t('recurring.endDate')} className="w-full justify-start" />
+          <Label id="recurring-end-date-label" htmlFor="recurring-end-date">{t('recurring.endDate')}</Label>
+          <DatePickerInput
+            id="recurring-end-date"
+            clearable
+            value={endDate}
+            onChange={setEndDate}
+            minDate={startDate}
+            labelledBy="recurring-end-date-label"
+            placeholder={t('recurring.endDate')}
+            className="w-full justify-start"
+          />
+          {endBeforeStart && (
+            <p role="alert" className="text-xs text-destructive">
+              {t('recurring.endBeforeStart')}
+            </p>
+          )}
         </div>
       </div>
       {isTransfer ? (
@@ -824,10 +1172,10 @@ function RecurringFormFields({
           selectClass={selectClass}
         />
       ) : (
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="space-y-2">
           <div className="flex items-center justify-between min-h-5">
-            <Label>{t('recurring.category')}</Label>
+            <Label htmlFor="recurring-category">{t('recurring.category')}</Label>
             {!lineRows && (
               <button
                 type="button"
@@ -838,7 +1186,7 @@ function RecurringFormFields({
                   setLineRows([first, emptyRow()])
                   setCategoryId('')
                 }}
-                className="text-xs text-primary hover:underline font-medium cursor-pointer"
+                className="text-xs text-accent-foreground hover:underline font-medium cursor-pointer"
               >
                 {t('categoryLines.start')}
               </button>
@@ -850,6 +1198,7 @@ function RecurringFormFields({
             </div>
           ) : (
             <CategorySelect
+              id="recurring-category"
               value={categoryId}
               onChange={setCategoryId}
               categories={categories}
@@ -861,18 +1210,26 @@ function RecurringFormFields({
           )}
         </div>
         <div className="space-y-2">
-          <Label>{t('recurring.account')}</Label>
-          <select
+          <Label htmlFor="recurring-account">{t('recurring.account')}</Label>
+          <RecurringSelect
+            id="recurring-account"
             className={selectClass}
-            value={accountId}
-            onChange={(e) => setAccountId(e.target.value)}
+            value={selectedAccountId}
+            onValueChange={(value) => setAccountId(value)}
+            placeholder={t('transactions.createCounterpartSelectAccount')}
             required
           >
-            {!accountId && <option value="" disabled hidden>{t('transactions.createCounterpartSelectAccount')}</option>}
             {sortedAccounts.map((acc) => (
-              <option key={acc.id} value={acc.id}>{getAccountName(acc)}</option>
+              <SelectItem key={acc.id} value={acc.id}>{getAccountName(acc)}</SelectItem>
             ))}
-          </select>
+            {unlistedAccount && (
+              <SelectItem value={unlistedAccount.id}>
+                {unlistedAccount.is_closed
+                  ? t('recurring.closedAccountOption', { name: getAccountName(unlistedAccount) })
+                  : getAccountName(unlistedAccount)}
+              </SelectItem>
+            )}
+          </RecurringSelect>
         </div>
       </div>
       )}
@@ -891,23 +1248,44 @@ function RecurringFormFields({
           groups={categoryGroups}
         />
       )}
+      <div className="space-y-3 rounded-lg border border-border p-3">
+        <div>
+          <p className="text-sm font-medium text-foreground">{t('recurring.matching')}</p>
+          <p className="text-xs text-muted-foreground">{t('recurring.matchingHelp')}</p>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="space-y-2">
+            <Label htmlFor="recurring-grace-days">{t('recurring.graceDays')}</Label>
+            <Input id="recurring-grace-days" type="number" min="0" max="15" value={graceDays} onChange={(e) => setGraceDays(e.target.value)} />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="recurring-amount-tolerance">{t('recurring.amountTolerance')}</Label>
+            <Input id="recurring-amount-tolerance" type="number" min="0" max="50" step="0.01" value={amountTolerance} onChange={(e) => setAmountTolerance(e.target.value)} />
+          </div>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="recurring-match-keywords">{t('recurring.matchKeywords')}</Label>
+          <Input id="recurring-match-keywords"
+            value={matchKeywords}
+            onChange={(e) => setMatchKeywords(e.target.value)}
+            placeholder={t('recurring.matchKeywordsPlaceholder')}
+            maxLength={500}
+          />
+          <p className="text-xs text-muted-foreground">{t('recurring.matchKeywordsHelp')}</p>
+        </div>
+      </div>
       {/* fork #99: a provision is never generated, so the switch has nothing to do */}
       {!isProvision && (
-      <label className="flex items-start gap-2 cursor-pointer">
-        <input
-          type="checkbox"
-          checked={autoGenerate}
-          onChange={(e) => setAutoGenerate(e.target.checked)}
-          className="h-4 w-4 mt-0.5 rounded border-border"
-        />
-        <span className="text-sm text-foreground">
-          {t('recurring.autoGenerate')}
-          <span className="block text-xs text-muted-foreground">{t('recurring.autoGenerateHelp')}</span>
-        </span>
-      </label>
+        <div className="flex items-start gap-3">
+          <Switch id="recurring-autoGenerate" checked={autoGenerate} onCheckedChange={setAutoGenerate} aria-labelledby="recurring-autoGenerate-label" />
+          <div>
+            <Label id="recurring-autoGenerate-label" htmlFor="recurring-autoGenerate">{t('recurring.autoGenerate')}</Label>
+            <span id="recurring-autoGenerate-help" className="block text-xs text-muted-foreground">{t('recurring.autoGenerateHelp')}</span>
+          </div>
+        </div>
       )}
       {/* fork #99: made from a transaction, the schedule takes that row as an occurrence; a provision never does */}
-      {!initial && (
+      {(!initial || initial.is_provision !== undefined) && (
       <ProvisionField
         checked={isProvision}
         onChange={setIsProvision}
@@ -921,19 +1299,17 @@ function RecurringFormFields({
       />
       )}
       {recurring && (
-        <label className="flex items-center gap-2 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={isActive}
-            onChange={(e) => setIsActive(e.target.checked)}
-            className="h-4 w-4 rounded border-border"
-          />
-          <span className="text-sm text-foreground">{t('recurring.active')}</span>
-        </label>
+        <div className="flex items-start gap-3">
+          <Switch id="recurring-isActive" checked={isActive} onCheckedChange={setIsActive} aria-labelledby="recurring-isActive-label" />
+          <div>
+            <Label id="recurring-isActive-label" htmlFor="recurring-isActive">{t('recurring.active')}</Label>
+          </div>
+        </div>
       )}
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onCancel}>{t('common.cancel')}</Button>
-        <Button type="submit" disabled={loading || !linesValid}>
+      </div>
+      <DialogFooter className="pt-4 border-t border-border">
+        <Button type="button" variant="outline" onClick={onCancel} disabled={loading}>{t('common.cancel')}</Button>
+        <Button type="submit" className="bg-accent-foreground text-card hover:bg-foreground" disabled={loading || !linesValid}>
           {loading ? t('common.loading') : t('common.save')}
         </Button>
       </DialogFooter>

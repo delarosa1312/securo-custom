@@ -24,15 +24,16 @@ from app.models.recurring_transaction import RecurringTransaction
 class PartActivity:
     part: RecurringTransaction
     active: bool
+    pointer: Optional[date] = None  # where a detected part resumes from (#172)
 
 
 _KEEP = object()
 
 
-def has_occurrences_left(part: RecurringTransaction, end_date: Any = _KEEP) -> bool:
+def has_occurrences_left(part: RecurringTransaction, end_date: Any = _KEEP, pointer: Optional[date] = None) -> bool:
     """``end_date``: the end an update is about to set (clearing it and resuming is one save)."""
     end = part.end_date if end_date is _KEEP else end_date
-    return end is None or part.next_occurrence <= end
+    return end is None or (pointer or part.next_occurrence) <= end
 
 
 async def plan(
@@ -41,6 +42,8 @@ async def plan(
     """Every part whose activity a pause or resume of ``rec`` sets, rec included; None unless rec is the
     current part of a split series (a part with no predecessor is never split, or an earlier part whose
     activity the #58 guard refuses before this runs). Empty when the series already reads that way."""
+    from app.core.app_clock import app_today
+    from app.fork.detected_recurring import resume_from
     from app.fork.recurring_series import chain, current_part
 
     if rec.deleted_at is not None or rec.predecessor_id is None:
@@ -54,9 +57,11 @@ async def plan(
         return []
     items = []
     for part in parts:
-        target = active and has_occurrences_left(part, end_date if part.id == rec.id else _KEEP)
+        pointer = resume_from(part, app_today()) if active and not part.is_active else None
+        end = end_date if part.id == rec.id else _KEEP
+        target = active and has_occurrences_left(part, end, pointer)
         if bool(part.is_active) != target or part.id == rec.id:
-            items.append(PartActivity(part, target))
+            items.append(PartActivity(part, target, pointer))
     return items
 
 
@@ -77,6 +82,8 @@ async def follow(session: AsyncSession, rec: RecurringTransaction, changes: dict
             changes["is_active"] = item.active
         else:
             item.part.is_active = item.active
+            if item.active and item.pointer is not None:
+                item.part.next_occurrence = item.pointer
     if value and not has_occurrences_left(rec, end):
         changes["is_active"] = False
 

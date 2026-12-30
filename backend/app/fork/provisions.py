@@ -28,7 +28,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.app_clock import app_today
 from app.models.recurring_transaction import RecurringTransaction
 from app.models.transaction import Transaction
-from app.services._query_filters import counts_as_pnl, line_amount, line_category_id, with_category_lines
+from app.services._query_filters import (
+    counts_as_pnl,
+    line_amount,
+    line_category_id,
+    money_back_ids,
+    with_category_lines,
+)
 
 ZERO = Decimal("0")
 CENT = Decimal("0.01")
@@ -39,7 +45,7 @@ NEEDS_ONE_EXPENSE_CATEGORY = (
 
 
 # More than one occurrence in a month would each subtract the same month's spending.
-SEVERAL_A_MONTH = ("weekly", "biweekly")
+SEVERAL_A_MONTH = ("weekly", "biweekly", "fourweekly")
 NOT_SEVERAL_A_MONTH = "A provision counts what its month has left, so it cannot repeat weekly or every two weeks."
 
 
@@ -311,14 +317,20 @@ async def load(
     first = _first_month(today)
     last = _next_month(_next_month(max(end, today)))  # dated() reads one month past the range
     category = line_category_id()
-    rows = (await session.execute(
-        with_category_lines(
+    from app.fork import linked_refunds
+
+    # A refund linked to its purchase counts in the purchase's month (D-053), so linked rows are read one by one.
+    shares = await linked_refunds.counted_shares(session, workspace_id)
+
+    def spending(*keys):
+        return with_category_lines(
             select(
                 category,
                 Transaction.date,
                 Transaction.type,
                 Transaction.currency,
                 func.sum(func.abs(line_amount())),
+                *keys,
             ).select_from(Transaction)
         ).where(
             Transaction.workspace_id == workspace_id,
@@ -329,13 +341,24 @@ async def load(
             category.in_(list(in_scope)),
             counts_as_pnl(category),
         # Grouped by day, not month: the same SQL on SQLite and PostgreSQL; months are formed below.
-        ).group_by(category, Transaction.date, Transaction.type, Transaction.currency)
-    )).all()
+        ).group_by(category, Transaction.date, Transaction.type, Transaction.currency, *keys)
+
+    rows: list[tuple[Any, ...]] = [
+        (*row, Decimal(1)) for row in (await session.execute(spending().where(Transaction.id.not_in(list(shares))))).all()
+    ]
+    if shares:
+        rows += [
+            (*row[:-1], shares[row[-1]])
+            for row in (await session.execute(spending(Transaction.id).where(Transaction.id.in_(list(shares))))).all()
+        ]
+    money_back = await money_back_ids(session, [row[0] for row in rows if row[2] == "credit"])
     rates: dict[tuple[str, str, date], Optional[Decimal]] = {}
-    for category_id, on, tx_type, currency, total in rows:
-        amount = Decimal(str(total or 0))
+    for category_id, on, tx_type, currency, total, share in rows:
+        if tx_type == "credit" and category_id not in money_back:
+            continue  # income, not money back
+        amount = Decimal(str(total or 0)) * share
         for scope, rule_currency in [(sc, cur) for sc in in_scope.get(category_id, ()) for cur in wanted.get(sc, ())]:
-            converted: Optional[Decimal] = amount
+            converted: Decimal = amount
             if currency != rule_currency:
                 day = min(on, today)
                 if (currency, rule_currency, day) not in rates:

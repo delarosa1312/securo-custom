@@ -19,6 +19,8 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any, Optional
 
+from sqlalchemy import func
+
 from app.core.currency import normalize_currency_code
 
 MAP_KEY = "workspace_currency"
@@ -80,6 +82,19 @@ def currency_in(user, workspace_id: Optional[uuid.UUID]) -> str:
     from app.core.config import get_settings
 
     return resolve_currency(user.preferences, get_settings().default_currency, workspace_id)
+
+
+def stored_currency_sql(preferences, workspace_id: Optional[uuid.UUID]):
+    """SQL: `stored_currency` for one workspace, NULL when none was saved; None when no workspace is given."""
+    if workspace_id is None:
+        return None
+    return func.nullif(func.upper(preferences[(MAP_KEY, str(workspace_id))].as_string()), "")
+
+
+def has_workspace_currencies(preferences):
+    """SQL: whether the user saved a currency for some workspace, so `currency_display` alone cannot
+    say a row is in its owner's currency and `currency_in` has to read it."""
+    return preferences[MAP_KEY].as_string().is_not(None)
 
 
 def with_workspace_currency(

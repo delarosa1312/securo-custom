@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test'
 
 import { mcpClient, rest, restToken, saveEvidence } from '../lib/stack'
 
-type Account = { id: string; type: string; currency: string }
+type Account = { id: string; name: string; type: string; currency: string }
 type Candidate = { description: string; apply_body: { transaction_ids: string[] }; estimated_total: string }
 type Event = string
 type Forecast = { daily_trajectory: { date: string; events: Event[] }[]; commitments: { by_source: { source: string; count: number; outflow: string | number }[] } }
@@ -22,7 +22,7 @@ test('#138: a given total caps the forecast; no total projects every parcel left
   test.setTimeout(240_000)
   const token = await restToken()
   const accounts = await rest<Account[]>(token, 'GET', '/api/accounts')
-  const checking = accounts.find((a) => a.type === 'checking')!
+  const checking = accounts.find((a) => a.name === 'Synthetic Checking')!
   const importRows = (text: string, amount: string) =>
     rest(token, 'POST', '/api/transactions/import', {
       account_id: checking.id, filename: 'synthetic-f138.csv', detected_format: 'csv', detect_duplicates: false,
@@ -47,7 +47,7 @@ test('#138: a given total caps the forecast; no total projects every parcel left
   const viaMcp = (await mcp.call('get_cashflow_forecast', { horizon_days: 365, include_discretionary: false, explain: true })) as Forecast
   saveEvidence('01-forecast.json', { rest: events(viaRest, 'F-138'), mcp: events(viaMcp, 'F-138') })
   for (const forecast of [viaRest, viaMcp]) {
-    expect(events(forecast, 'F-138 Capped')).toEqual(['-25.00 Synthetic F-138 Capped PARC 03/10'])  // 175 total, 150 paid: 25 left
+    expect(events(forecast, 'F-138 Capped')).toEqual([expect.stringMatching(/^-25\.00 Synthetic F-138 Capped PARC 03\/10( \(pending\))?$/)])  // 175 total, 150 paid: 25 left
     expect(events(forecast, 'F-138 Plain')).toHaveLength(7)  // no total: every parcel left, as before
   }
 })

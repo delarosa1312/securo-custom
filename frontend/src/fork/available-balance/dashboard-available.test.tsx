@@ -50,6 +50,11 @@ vi.mock('@/hooks/use-privacy-mode', () => ({
 }))
 vi.mock('@/contexts/auth-context', () => ({ useAuth: () => ({ user: { preferences: { currency_display: 'USD' } } }) }))
 const collectionFilter = vi.hoisted(() => ({ activeAccountIds: null as string[] | null, activeWalletIds: null as string[] | null }))
+vi.mock('@/contexts/workspace-context', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/contexts/workspace-context')>()),
+  useWorkspace: () => ({ canWrite: true, hasModule: () => true }),
+}))
+vi.mock('@/components/getting-started-card', () => ({ GettingStartedCard: () => null }))
 vi.mock('@/contexts/collection-filter-context', () => ({ useCollectionFilter: () => collectionFilter }))
 
 function account(overrides: Partial<Account>): Account {
